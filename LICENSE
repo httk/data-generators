@@ -1,0 +1,158 @@
+httk Open Database Generator License version 1.0
+
+Copyright (c) 2026 the httk data-generators AUTHORS
+
+------------------------------------------------------------------
+1. Definitions
+------------------------------------------------------------------
+
+"Software"
+    means the source code, build scripts, documentation, and
+    associated materials distributed under this License.
+
+"Output"
+    means any database, dataset, file, or collection of data
+    generated in whole or in part through execution of the Software
+    or any modified version thereof.
+
+"Modified Version"
+    means any work based on or derived from the Software.
+
+"Original Project"
+    means the httk data-generators project distributed under
+    this License.
+
+"CC-BY-4.0"
+    means the Creative Commons Attribution 4.0 International
+    Public License, as published by Creative Commons Corporation,
+    or any successor organization thereto, the canonical text of
+    which is available at:
+
+        https://creativecommons.org/licenses/by/4.0/
+
+------------------------------------------------------------------
+2. Grant of Rights
+------------------------------------------------------------------
+
+Permission is granted to use, study, modify, and redistribute the
+Software, subject to the conditions below.
+
+This License is a copyleft license. Any redistribution of the
+Software or Modified Versions must occur exclusively under this
+License.
+
+No additional legal or technical restrictions may be imposed.
+
+------------------------------------------------------------------
+3. Copyleft Requirement
+------------------------------------------------------------------
+
+Redistributions of the Software or Modified Versions must:
+
+(a) retain all copyright notices;
+
+(b) clearly document modifications;
+
+(c) license the entire work under this License;
+
+(d) provide complete corresponding source code.
+
+------------------------------------------------------------------
+4. Output Licensing Requirement
+------------------------------------------------------------------
+
+As a condition of exercising rights granted under this License,
+any Output generated using the Software or any Modified Version
+may be redistributed only under CC-BY-4.0.
+
+Redistributions of Output must include a copy of the CC-BY-4.0
+license text or a reference to its canonical URL, together with
+all attribution notices and attribution information provided
+with the Output.
+
+The required attribution ("BY") MUST include:
+
+    - reference to the Original Project;
+    - identification of the Software as the generating system;
+    - citation of the original authors or copyright holders;
+    - version information where reasonably available.
+
+Modified Versions may add attribution describing additional
+contributors, but attribution to the Original Project MUST NOT
+be removed or diminished.
+
+Required attribution must be presented in a reasonable manner
+appropriate to the medium of redistribution and must not be
+obscured or rendered ineffective.
+
+No additional legal or technical restrictions may be imposed on
+the redistribution or use of Output beyond those permitted under
+CC-BY-4.0.
+
+------------------------------------------------------------------
+5. Source Availability Triggered by Output Distribution
+------------------------------------------------------------------
+
+Any party distributing Output generated using a Modified Version
+of the Software must make publicly available, at no charge:
+
+    - the exact source code of the Software used to generate the 
+      Output including the modifications.
+
+Such source code must remain licensed under this License.
+
+------------------------------------------------------------------
+6. Database Rights and Copyright
+------------------------------------------------------------------
+
+The Outputs produced by the Original Project constitute databases
+protected under:
+
+    - Directive 96/9/EC of the European Parliament and Council
+      on the legal protection of databases; and
+    - applicable national implementations thereof.
+
+The database reflects substantial human and computational
+investment in verification, validation, normalization,
+presentation, and maintenance and presentation of scientific 
+and technical data.
+
+Extraction or reutilization of substantial parts of distributed
+Outputs without compliance with CC-BY-4.0 constitutes infringement
+of database rights and copyright.
+
+Independent creation of equivalent factual information is not
+restricted by this License.
+
+------------------------------------------------------------------
+7. Acceptance
+------------------------------------------------------------------
+
+Use of the Software constitutes acceptance of this License.
+
+------------------------------------------------------------------
+8. No Warranty
+------------------------------------------------------------------
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+
+------------------------------------------------------------------
+9. Termination
+------------------------------------------------------------------
+
+Violation of this License automatically terminates granted rights.
+
+Rights may be reinstated upon cessation of violations and cure
+within a reasonable period.
+
+------------------------------------------------------------------
+10. Governing Law
+------------------------------------------------------------------
+
+This License shall be governed by and interpreted in accordance
+with applicable copyright and database-right legislation in the
+jurisdiction where enforcement is sought.
+
+------------------------------------------------------------------
+END OF LICENSE
+------------------------------------------------------------------
