@@ -1,0 +1,1295 @@
+"""extract_spacegroup_data.py
+
+Extracts comprehensive space group and Wyckoff position data from cctbx for all
+530 Hall symbol settings, writing spacegroup_data.json.
+
+The setting list is derived from sgtbx.space_group_symbol_iterator(), which
+yields exactly 530 entries.  The 3 SG 68 origin-choice-1 pairs that share an
+identical Hall symbol (Ccca/Cccb, Abaa/Acaa, Bbcb/Bbab) produce only one JSON
+entry each via deduplication; their HM symbols are mapped to the e-glide
+notation (Ccce, Aeaa, Bbeb) via E_GLIDE_RENAMES.
+
+Keys in spacegroup_data.json are the Hall symbols in computer notation
+(e.g. 'p_1', '-p_2y', 'c_-2yc'), with underscores representing spaces.
+"""
+
+import json
+import re
+from fractions import Fraction
+
+from cctbx import sgtbx, uctbx
+from cctbx.sgtbx import harker
+import numpy as np
+
+
+# -------
+# Helpers
+# -------
+
+VARS = ("x", "y", "z")
+
+E_GLIDE_RENAMES = {
+    "Abm2": "Aem2", "Aba2": "Aea2",
+    "Cmca": "Cmce", "Cmma": "Cmme", "Ccca": "Ccce",
+    # SG 68 non-reference settings (A- and B-centred faces; e-glide ITA 2002):
+    "Abaa": "Aeaa", "Bbcb": "Bbeb",
+}
+
+
+def parse_linear(expr):
+    expr = expr.replace(" ", "")
+    parts = re.findall(r'[+-]?[^+-]+', expr)
+    coeffs = {v: Fraction(0) for v in VARS}
+    const = Fraction(0)
+    for p in parts:
+        if not p or p == "+":
+            continue
+        # Strip leading '+' sign (e.g. "+y" -> "y", "+1/2*x" -> "1/2*x")
+        if p.startswith("+"):
+            p = p[1:]
+        if "*" in p:
+            a, v = p.split("*", 1)
+            coeffs[v] += Fraction(a)
+        elif p in VARS:
+            coeffs[p] += 1
+        elif p.startswith("-") and p[1:] in VARS:
+            coeffs[p[1:]] -= 1
+        else:
+            const += Fraction(p)
+    coeffs = {v: a for v, a in coeffs.items() if a}
+    return coeffs, const
+
+
+def gauss_solve_rational(A, b):
+    m = len(A)
+    n = len(A[0]) if m else 0
+    M = [A[i][:] + [b[i]] for i in range(m)]
+    r = 0
+    pivots = [-1] * n
+    for c in range(n):
+        piv = None
+        for i in range(r, m):
+            if M[i][c] != 0:
+                piv = i
+                break
+        if piv is None:
+            continue
+        M[r], M[piv] = M[piv], M[r]
+        pivots[c] = r
+        f = M[r][c]
+        M[r] = [v / f for v in M[r]]
+        for i in range(m):
+            if i != r and M[i][c] != 0:
+                f = M[i][c]
+                M[i] = [M[i][j] - f * M[r][j] for j in range(n + 1)]
+        r += 1
+        if r == m:
+            break
+    for i in range(m):
+        if all(M[i][j] == 0 for j in range(n)) and M[i][n] != 0:
+            return None
+    x = [Fraction(0) for _ in range(n)]
+    for c in range(n):
+        pr = pivots[c]
+        if pr != -1:
+            x[c] = M[pr][n]
+    return x
+
+
+def proportional_ratio(v1, v2):
+    """If v1 = r * v2 for some Fraction r, return r.  Else None."""
+    ratio = None
+    for a, b in zip(v1, v2):
+        if b == 0:
+            if a != 0:
+                return None
+        else:
+            r = Fraction(a, 1) / Fraction(b, 1) if not isinstance(a, Fraction) else a / b
+            if ratio is None:
+                ratio = r
+            elif r != ratio:
+                return None
+    return ratio
+
+
+def _canon_const(f):
+    """Canonicalize a constant Fraction to [0, 1) range."""
+    return f % 1
+
+
+def fmt_fraction(f):
+    f = _canon_const(f)
+    if f.denominator == 1:
+        return str(f.numerator) if f.numerator != 0 else "0"
+    return str(f)
+
+
+def fmt_param_expr(coeff, name, const):
+    const = _canon_const(const)
+    pieces = []
+    if coeff != 0:
+        if coeff == 1:
+            pieces.append(name)
+        elif coeff == -1:
+            pieces.append("-" + name)
+        elif coeff.denominator == 1:
+            # Integer coefficient: "2x" not "2*x"
+            pieces.append(str(coeff.numerator) + name)
+        else:
+            pieces.append(str(coeff) + "*" + name)
+    if const != 0:
+        pieces.append(str(const))
+    if not pieces:
+        return "0"
+    return "+".join(pieces).replace("+-", "-")
+
+
+def _canonicalize_affine(aff):
+    """Canonicalize translation components to [0, 1)."""
+    a = [row[:] for row in aff]
+    for i in range(3):
+        t = a[i][3] % 1.0
+        if abs(t - 1.0) < 1e-10:
+            t = 0.0
+        a[i][3] = t
+    return a
+
+
+def _affine_sort_key(aff):
+    """Sort key with rounding to avoid float precision issues."""
+    return tuple(round(x, 10) for row in aff for x in row)
+
+
+def _canonicalize_and_sort_affines(affines):
+    """Canonicalize translations to [0,1) and sort deterministically."""
+    canon = [_canonicalize_affine(a) for a in affines]
+    return sorted(canon, key=_affine_sort_key)
+
+
+# ---------------------------------------------------------------------------
+# Oriented site-symmetry symbols
+# ---------------------------------------------------------------------------
+
+# R-trigonal space group numbers (hexagonal axes)
+R_TRIGONAL = {146, 148, 155, 160, 161, 166, 167}
+
+
+def crystal_system(sgn):
+    if sgn <= 2:
+        return "triclinic"
+    if sgn <= 15:
+        return "monoclinic"
+    if sgn <= 74:
+        return "orthorhombic"
+    if sgn <= 142:
+        return "tetragonal"
+    if sgn <= 167:
+        return "r-trigonal" if sgn in R_TRIGONAL else "p-trigonal"
+    if sgn <= 194:
+        return "hexagonal"
+    return "cubic"
+
+
+def _is_parallel(ev, ref):
+    """True if integer tuple ev is parallel (or anti-parallel) to ref."""
+    a, b, c = ev
+    d, e, f = ref
+    return (b * f - c * e == 0 and c * d - a * f == 0 and a * e - b * d == 0)
+
+
+def _dir_slot_ortho(ev):
+    """Return slot index 0=[100], 1=[010], 2=[001] for orthorhombic."""
+    if _is_parallel(ev, (1, 0, 0)):
+        return 0
+    if _is_parallel(ev, (0, 1, 0)):
+        return 1
+    if _is_parallel(ev, (0, 0, 1)):
+        return 2
+    return None
+
+
+def _dir_slot_tetragonal(ev):
+    """Return (slot, sub) for tetragonal.
+    slot 0 = [001], slot 1 = {100}, slot 2 = {110}.
+    sub 0 = first sub-direction, sub 1 = second.
+    For slot 0, sub is always 0.
+    For slot 1: sub 0 = [100], sub 1 = [010].
+    For slot 2: sub 0 = [110], sub 1 = [1-10].
+    """
+    if _is_parallel(ev, (0, 0, 1)):
+        return (0, 0)
+    if _is_parallel(ev, (1, 0, 0)):
+        return (1, 0)
+    if _is_parallel(ev, (0, 1, 0)):
+        return (1, 1)
+    if _is_parallel(ev, (1, 1, 0)):
+        return (2, 0)
+    if _is_parallel(ev, (1, -1, 0)):
+        return (2, 1)
+    return None
+
+
+# Hexagonal <100> representatives (3-index): ±(1,0,0), ±(0,1,0), ±(1,1,0)
+_HEX_100 = [(1, 0, 0), (0, 1, 0), (1, 1, 0)]
+# Hexagonal <210> representatives: ±(1,-1,0), ±(2,1,0), ±(1,2,0)
+_HEX_210 = [(1, -1, 0), (2, 1, 0), (1, 2, 0)]
+
+
+def _dir_slot_hex(ev):
+    """Return slot index for P-trigonal / hexagonal.
+    0 = [001], 1 = <100>, 2 = <210>.
+    """
+    if _is_parallel(ev, (0, 0, 1)):
+        return 0
+    for ref in _HEX_100:
+        if _is_parallel(ev, ref):
+            return 1
+    for ref in _HEX_210:
+        if _is_parallel(ev, ref):
+            return 2
+    return None
+
+
+def _dir_slot_rtrig(ev):
+    """Return slot index for R-trigonal. 0 = [001], 1 = perpendicular."""
+    if _is_parallel(ev, (0, 0, 1)):
+        return 0
+    if ev[2] == 0:
+        return 1
+    return None
+
+
+# Cubic <100>, <111>, <110> families
+_CUBIC_100 = [(1, 0, 0), (0, 1, 0), (0, 0, 1)]
+_CUBIC_111 = [(1, 1, 1), (1, 1, -1), (1, -1, 1), (-1, 1, 1)]
+_CUBIC_110 = [(1, 1, 0), (1, -1, 0), (1, 0, 1), (1, 0, -1), (0, 1, 1), (0, 1, -1)]
+
+
+def _dir_slot_cubic(ev):
+    """Return slot index for cubic. 0 = <100>, 1 = <111>, 2 = <110>."""
+    for ref in _CUBIC_100:
+        if _is_parallel(ev, ref):
+            return 0
+    for ref in _CUBIC_111:
+        if _is_parallel(ev, ref):
+            return 1
+    for ref in _CUBIC_110:
+        if _is_parallel(ev, ref):
+            return 2
+    return None
+
+
+def _slot_symbol(rot_types, mirror, abbreviate_2m, abbreviate_all=False):
+    """Build symbol for a single direction (or direction family with 1 orbit).
+    rot_types: set of rotation types (e.g., {2, -4}, {3, -6})
+    mirror: True if mirror perpendicular to this direction
+    abbreviate_2m: True if 2/m should be abbreviated to m
+    abbreviate_all: True if ANY n/m should be abbreviated to m (e.g., 4/m → m)
+    """
+    if not rot_types and not mirror:
+        return "."
+
+    has_neg6 = -6 in rot_types
+    has_neg4 = -4 in rot_types
+    has_neg3 = -3 in rot_types
+    proper = {t for t in rot_types if t > 0}
+    max_proper = max(proper) if proper else 0
+
+    # 6-fold: proper 6 takes priority over -6
+    if max_proper >= 6:
+        if mirror:
+            return "m" if abbreviate_all else "6/m"
+        return "6"
+    if has_neg6:
+        return "-6"
+
+    # 4-fold: proper 4 takes priority over -4
+    if max_proper >= 4:
+        if mirror:
+            return "m" if abbreviate_all else "4/m"
+        return "4"
+    if has_neg4:
+        if mirror:
+            return "m" if abbreviate_all else "4/m"
+        return "-4"
+
+    if has_neg3:
+        return "-3"
+
+    # Proper rotation + optional mirror
+    if max_proper > 0:
+        if mirror:
+            if (abbreviate_2m or abbreviate_all) and max_proper == 2:
+                return "m"
+            return f"{max_proper}/m"
+        return str(max_proper)
+
+    if mirror:
+        return "m"
+
+    return "."
+
+
+def _orbit_sym_sort_key(sym):
+    """Sort key for orbit symbols within a family slot.
+    Higher-order rotations first, then mirrors, then 2-folds last.
+    """
+    order = {
+        '6/m': 0, '-6': 1, '6': 2,
+        '4/m': 3, '-4': 4, '4': 5,
+        '-3': 6, '3': 7,
+        '2/m': 8,
+        'm': 9,
+        '2': 10,
+    }
+    return order.get(sym, 5)
+
+
+def _get_site_symmetry(sgn, wp, sg):
+    """Get site symmetry object for a Wyckoff position using a generic point."""
+    csys = crystal_system(sgn)
+    scale = 500
+    if csys == "triclinic":
+        uc_params = (scale, scale * 1.2, scale * 1.4, 80, 85, 75)
+    elif csys == "monoclinic":
+        uc_params = (scale, scale * 1.2, scale * 1.4, 90, 95, 90)
+    elif csys == "orthorhombic":
+        uc_params = (scale, scale * 1.2, scale * 1.4, 90, 90, 90)
+    elif csys == "tetragonal":
+        uc_params = (scale, scale, scale * 1.4, 90, 90, 90)
+    elif csys in ("p-trigonal", "r-trigonal", "hexagonal"):
+        uc_params = (scale, scale, scale * 1.4, 90, 90, 120)
+    else:  # cubic
+        uc_params = (scale, scale, scale, 90, 90, 90)
+
+    uc = uctbx.unit_cell(uc_params)
+    sop = wp.special_op()
+    r = np.array(sop.r().as_double()).reshape(3, 3)
+    t = np.array(sop.t().as_double())
+    p = np.array([0.1234, 0.2567, 0.3891])
+    site = tuple(r @ p + t)
+    return sgtbx.site_symmetry(uc, sg, site)
+
+
+def _classify_elements(ss):
+    """Classify site symmetry matrices into (elements, has_inv).
+    elements: list of (type, ev_tuple) for non-identity, non-inversion.
+    """
+    elements = []
+    has_inv = False
+    for s in ss.matrices():
+        ri = sgtbx.rot_mx_info(s.r())
+        t = ri.type()
+        if t == 1:
+            continue
+        if t == -1:
+            has_inv = True
+            continue
+        elements.append((t, tuple(ri.ev())))
+    return elements, has_inv
+
+
+def _count_mirror_slots(slot_data_list):
+    """Count how many slots have at least one mirror."""
+    return sum(1 for sd in slot_data_list if sd[1])
+
+
+def _build_simple_slots(elements, n_slots, dir_slot_fn, has_inv, csys):
+    """Build symbols for crystal systems with single-direction slots.
+    Used for orthorhombic, P-trigonal, hexagonal, R-trigonal.
+    """
+    slot_rots = [set() for _ in range(n_slots)]
+    slot_mirror = [False] * n_slots
+    for t, ev in elements:
+        s = dir_slot_fn(ev)
+        if s is None:
+            continue
+        if t == -2:
+            slot_mirror[s] = True
+        else:
+            slot_rots[s].add(t)
+
+    n_mirror_slots = sum(1 for i in range(n_slots) if slot_mirror[i])
+    if csys in ("p-trigonal", "r-trigonal", "hexagonal"):
+        has_neg3 = any(t == -3 for t, _ in elements)
+        abbrev = has_neg3 or n_mirror_slots >= 2
+    else:
+        abbrev = n_mirror_slots >= 2 and has_inv
+
+    parts = []
+    for i in range(n_slots):
+        parts.append(_slot_symbol(slot_rots[i], slot_mirror[i], abbrev))
+
+    return "".join(parts)
+
+
+def oriented_sitesym(sgn, wp, sg):
+    """Compute the oriented site-symmetry symbol."""
+    csys = crystal_system(sgn)
+
+    # Triclinic / monoclinic: return unoriented symbol directly
+    if csys in ("triclinic", "monoclinic"):
+        pgt = wp.point_group_type()
+        return pgt if pgt else "1"
+
+    ss = _get_site_symmetry(sgn, wp, sg)
+    if ss.n_matrices() == 1:
+        return "1"
+
+    elements, has_inv = _classify_elements(ss)
+
+    # Handle inversion-only case
+    if has_inv and not elements:
+        return "-1"
+
+    if csys == "orthorhombic":
+        sym = _build_simple_slots(elements, 3, _dir_slot_ortho, has_inv, csys)
+    elif csys == "tetragonal":
+        sym = _oriented_tetragonal(elements, has_inv, ss)
+    elif csys in ("p-trigonal", "hexagonal"):
+        sym = _build_simple_slots(elements, 3, _dir_slot_hex, has_inv, csys)
+    elif csys == "r-trigonal":
+        sym = _build_simple_slots(elements, 2, _dir_slot_rtrig, has_inv, csys)
+    elif csys == "cubic":
+        sym = _oriented_cubic(elements, has_inv, ss)
+    else:
+        return wp.point_group_type()
+
+    return sym if sym != "..." and sym != ".." and sym.replace(".", "") else "1"
+
+
+def _oriented_tetragonal(elements, has_inv, ss):
+    """Build oriented symbol for tetragonal.
+    Slots: [001], {100}=[100]+[010], {110}=[110]+[1-10].
+    Uses orbit computation to determine sub-direction equivalence.
+    """
+    slot0_rots = set()
+    slot0_mirror = False
+    sub_rots = [[set(), set()], [set(), set()]]
+    sub_mirror = [[False, False], [False, False]]
+
+    for t, ev in elements:
+        slot_sub = _dir_slot_tetragonal(ev)
+        if slot_sub is None:
+            continue
+        slot, sub = slot_sub
+        if slot == 0:
+            if t == -2:
+                slot0_mirror = True
+            else:
+                slot0_rots.add(t)
+        else:
+            si = slot - 1
+            if t == -2:
+                sub_mirror[si][sub] = True
+            else:
+                sub_rots[si][sub].add(t)
+
+    n_mirror_slots = 0
+    if slot0_mirror:
+        n_mirror_slots += 1
+    for si in range(2):
+        if sub_mirror[si][0] or sub_mirror[si][1]:
+            n_mirror_slots += 1
+    abbrev = n_mirror_slots >= 2 and has_inv
+
+    s0 = _slot_symbol(slot0_rots, slot0_mirror, abbrev)
+
+    # Determine sub-direction equivalence via orbit computation
+    ss_matrices = list(ss.matrices())
+    families = [[(1, 0, 0), (0, 1, 0)], [(1, 1, 0), (1, -1, 0)]]
+
+    def _build_family_slot(si, orbits):
+        if len(orbits) == 1:
+            # Sub-dirs equivalent → combine and write once
+            rots = sub_rots[si][0] | sub_rots[si][1]
+            mir = sub_mirror[si][0] or sub_mirror[si][1]
+            return _slot_symbol(rots, mir, abbrev)
+        else:
+            # Sub-dirs independent
+            sym0 = _slot_symbol(sub_rots[si][0], sub_mirror[si][0], abbrev)
+            sym1 = _slot_symbol(sub_rots[si][1], sub_mirror[si][1], abbrev)
+            if sym0 == "." and sym1 == ".":
+                return "."
+            if sym0 == ".":
+                return sym1  # only one has element → write it once
+            if sym1 == ".":
+                return sym0
+            # Both have elements → sort: 2-fold before mirror (tetragonal convention)
+            def _tet_sort(s):
+                if s == '2': return 0
+                if s == 'm': return 1
+                return _orbit_sym_sort_key(s)
+            syms = sorted([sym0, sym1], key=_tet_sort)
+            return "".join(syms)
+
+    s1 = _build_family_slot(0, _compute_orbits(families[0], ss_matrices))
+    s2 = _build_family_slot(1, _compute_orbits(families[1], ss_matrices))
+
+    return s0 + s1 + s2
+
+
+def _canonical_dir(ev):
+    """Canonical form: first nonzero component positive."""
+    for i in range(3):
+        if ev[i] != 0:
+            if ev[i] < 0:
+                return tuple(-x for x in ev)
+            return ev
+    return ev
+
+
+def _apply_rot_to_dir(rot_matrix_flat, d):
+    """Apply a 3x3 rotation (as flat 9-tuple) to direction d, return canonical result."""
+    r = rot_matrix_flat
+    result = (
+        int(round(r[0] * d[0] + r[1] * d[1] + r[2] * d[2])),
+        int(round(r[3] * d[0] + r[4] * d[1] + r[5] * d[2])),
+        int(round(r[6] * d[0] + r[7] * d[1] + r[8] * d[2])),
+    )
+    return result
+
+
+def _compute_orbits(dirs, ss_matrices):
+    """Partition directions into orbits under site symmetry.
+    Returns list of lists: each sub-list is one orbit of canonical directions.
+    """
+    # Union-Find
+    canon_dirs = [_canonical_dir(d) for d in dirs]
+    idx_map = {cd: i for i, cd in enumerate(canon_dirs)}
+    parent = list(range(len(dirs)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    def union(i, j):
+        ri, rj = find(i), find(j)
+        if ri != rj:
+            parent[ri] = rj
+
+    rot_mats = [s.r().as_double() for s in ss_matrices]
+    for r in rot_mats:
+        for i, d in enumerate(dirs):
+            d_new = _apply_rot_to_dir(r, d)
+            cd_new = _canonical_dir(d_new)
+            if cd_new in idx_map:
+                union(i, idx_map[cd_new])
+
+    # Build orbits
+    orbits = {}
+    for i in range(len(dirs)):
+        ri = find(i)
+        orbits.setdefault(ri, []).append(canon_dirs[i])
+
+    # Sort orbits by the canonical index of their first member
+    return [orbits[k] for k in sorted(orbits.keys())]
+
+
+def _dir_element(canon_dir, elements):
+    """Determine the symmetry element at a given canonical direction.
+    Returns (rot_types: set, has_mirror: bool).
+    """
+    rots = set()
+    mirror = False
+    for t, ev in elements:
+        if _is_parallel(ev, canon_dir):
+            if t == -2:
+                mirror = True
+            else:
+                rots.add(t)
+    return rots, mirror
+
+
+def _oriented_cubic(elements, has_inv, ss):
+    """Build oriented symbol for cubic.
+    3 slots: <100>, <111>, <110>.
+    Uses orbit-based approach with two-pass abbreviation.
+    """
+    families = [
+        [(1, 0, 0), (0, 1, 0), (0, 0, 1)],                                            # <100>
+        [(1, 1, 1), (1, 1, -1), (1, -1, 1), (-1, 1, 1)],                               # <111>
+        [(1, 1, 0), (1, -1, 0), (1, 0, 1), (1, 0, -1), (0, 1, 1), (0, 1, -1)],         # <110>
+    ]
+
+    ss_matrices = list(ss.matrices())
+
+    # First pass: compute orbits and raw elements per orbit, count mirror orbits
+    has_neg3 = any(t == -3 for t, _ in elements)
+    family_orbit_data = []
+    total_mirror_orbits = 0
+    for family in families:
+        orbits = _compute_orbits(family, ss_matrices)
+        orbit_elems = []
+        for orbit in orbits:
+            rep = orbit[0]
+            rots, mir = _dir_element(rep, elements)
+            orbit_elems.append((rots, mir))
+            if mir:
+                total_mirror_orbits += 1
+        family_orbit_data.append(orbit_elems)
+
+    # Abbreviation rules for cubic:
+    # abbreviate_all: n/m → m for any n (when -3 present, rotations are redundant)
+    # abbreviate_2m: 2/m → m (when -3 present OR multiple mirror orbits)
+    abbreviate_all = has_neg3
+    abbreviate_2m = has_neg3 or total_mirror_orbits >= 2
+
+    # Second pass: compute symbols with correct abbreviation
+    slot_syms = []
+    for orbit_elems in family_orbit_data:
+        orbit_symbols = []
+        for rots, mir in orbit_elems:
+            sym = _slot_symbol(rots, mir, abbreviate_2m, abbreviate_all)
+            orbit_symbols.append(sym)
+
+        # Filter out empty orbits (skip "." within a family)
+        non_trivial = [s for s in orbit_symbols if s != "."]
+        if not non_trivial:
+            slot_syms.append(".")
+        else:
+            non_trivial.sort(key=_orbit_sym_sort_key)
+            slot_syms.append("".join(non_trivial))
+
+    return "".join(slot_syms)
+
+
+# ---------------------------------------------------------------------------
+# Hall symbol entry list (from cctbx iterator)
+# ---------------------------------------------------------------------------
+
+def build_hall_entries():
+    """Build entry list from cctbx space_group_symbol_iterator.
+
+    Returns 527 unique entries (530 iterator entries minus 3 duplicate Hall
+    symbols for SG 68 origin-choice-1 settings).
+
+    Each entry is a 5-tuple:
+        (n_c, iter_universal_hm, hall_key, n_c_aliases, all_iter_universal_hms)
+
+    For the 527 - 3 = 524 non-duplicate entries:
+        n_c_aliases          = []
+        all_iter_universal_hms = [single iter_universal_hm]
+
+    For the 3 SG 68 origin-choice-1 entries that share a Hall symbol:
+        n_c_aliases            = [n_c of the dropped duplicate entry]
+        all_iter_universal_hms = [hm_primary, hm_duplicate]  (old-style, e.g.
+                                  ["C c c a :1", "C c c b :1"] for Ccce)
+
+    hall_key uses underscores for spaces and is lowercase, e.g. 'p_2y'.
+    n_c follows the ITA labelling convention, e.g. '68:1', '68:1cab'.
+    iter_universal_hm is the raw string from s.universal_hermann_mauguin(),
+        e.g. 'C c c a :1' — note: old-style (a/b) notation from cctbx.
+    """
+    # First pass: collect all 530 iterator entries in order
+    raw = []
+    for s in sgtbx.space_group_symbol_iterator():
+        hall_sym = s.hall().strip()
+        hall_key = hall_sym.replace(' ', '_').lower()
+        ext = s.extension() or ''
+        if ext == '\x00':
+            ext = ''
+        qual = s.qualifier() or ''
+        suffix = ext + qual
+        n_c = f"{s.number()}:{suffix}" if suffix else str(s.number())
+        raw.append((n_c, s.universal_hermann_mauguin(), hall_key))
+
+    # Second pass: deduplicate, collecting alias info for duplicate Hall keys
+    seen = {}   # hall_key → index in result
+    result = []
+    n_c_alias_map  = {}   # hall_key → [n_c of dropped duplicates]
+    all_hm_map     = {}   # hall_key → [hm of primary, hm of each duplicate]
+
+    for n_c, hm, hall_key in raw:
+        if hall_key not in seen:
+            seen[hall_key] = len(result)
+            result.append((n_c, hm, hall_key))
+            n_c_alias_map[hall_key] = []
+            all_hm_map[hall_key]    = [hm]
+        else:
+            n_c_alias_map[hall_key].append(n_c)
+            all_hm_map[hall_key].append(hm)
+
+    return [
+        (n_c, hm, hall_key,
+         n_c_alias_map[hall_key],
+         all_hm_map[hall_key])
+        for n_c, hm, hall_key in result
+    ]
+
+
+def _short_hm_from_universal(universal_hm, ita):
+    """Derive a compact HM symbol from an iterator universal_hm string.
+
+    Like setting_hm_symbol() but operates on the iterator string rather than
+    sgi, and does NOT apply E_GLIDE_RENAMES — giving the old-style a/b name.
+
+    Example: 'C c c b :1' + ita=68 → 'Cccb'
+    """
+    raw = universal_hm
+    if ":" in raw:
+        raw = raw[:raw.index(":")]
+    parts = raw.split()
+    if not (ita <= 2 or 143 <= ita <= 167):
+        parts = [p for p in parts if p != "1"]
+    return "".join(parts)
+
+
+# ---------------------------------------------------------------------------
+# Hall symbol → LaTeX
+# ---------------------------------------------------------------------------
+
+def _hall_generator_latex(token):
+    """LaTeX for one Hall generator/origin-shift token (not the lattice letter).
+
+    Converts:
+      - Leading '-' before digit N  →  \\bar{N}   (improper rotation / roto-inversion)
+      - Digit N followed by digit n  →  N_{n}      (screw axis, e.g. 31 → 3_{1})
+      - '"' in axis codes           →  ''          (double prime: [010]-perp direction)
+    All other characters pass through unchanged.
+    """
+    improper = token.startswith('-')
+    s = token[1:] if improper else token
+
+    if not s or not s[0].isdigit():
+        return token   # shouldn't occur in standard Hall symbols
+
+    n = s[0]
+    rest = s[1:]
+
+    if rest and rest[0].isdigit():
+        screw, codes = rest[0], rest[1:]
+    else:
+        screw, codes = None, rest
+
+    codes_latex = codes.replace('"', "''")
+    rot = ('\\bar{' + n + '}') if improper else n
+    if screw:
+        rot += '_{' + screw + '}'
+    return rot + codes_latex
+
+
+def hall_key_to_latex(hall_key):
+    """Return a LaTeX math-mode string for the Hall symbol.
+
+    Suitable for MathJax/KaTeX without surrounding $ delimiters.
+
+    Conventions
+    -----------
+    - Lattice letter      : \\mathrm{L}   (upright roman)
+    - Improper rotation -N: \\bar{N}
+    - Screw axis Nn       : N_{n}   (e.g. '31' → '3_{1}', '61' → '6_{1}')
+    - Axis-direction '"'  : ''      (double prime; the [010]-perp direction in Hall)
+    - Origin-shift vector : (a,b,c) (comma-separated integers, parenthesised)
+    - Token separator     : \\,     (thin space)
+
+    Examples
+    --------
+    'p_1'              → '\\\\mathrm{P}\\\\,1'
+    '-p_1'             → '-\\\\mathrm{P}\\\\,1'
+    'p_-2y'            → '\\\\mathrm{P}\\\\,\\\\bar{2}y'
+    '-p_4bc_2bc_3'     → '-\\\\mathrm{P}\\\\,4bc\\\\,2bc\\\\,3'
+    'p_31_2_(0_0_4)'   → '\\\\mathrm{P}\\\\,3_{1}\\\\,2\\\\,(0,0,4)'
+    'r_3_-2"'          → "\\\\mathrm{R}\\\\,3\\\\,\\\\bar{2}''"
+    'c_2_2_-1ac'       → '\\\\mathrm{C}\\\\,2\\\\,2\\\\,\\\\bar{1}ac'
+    """
+    tokens = hall_key.replace('_', ' ').split()
+    parts = []
+    i = 0
+
+    while i < len(tokens):
+        token = tokens[i]
+
+        if i == 0:
+            # Lattice symbol: [-]L
+            if token.startswith('-'):
+                parts.append('-\\mathrm{' + token[1:].upper() + '}')
+            else:
+                parts.append('\\mathrm{' + token.upper() + '}')
+
+        elif token.startswith('('):
+            # Explicit origin-shift vector spanning 1–3 tokens: (0 0 4) → (0,0,4)
+            inner = [token.lstrip('(')]
+            while not inner[-1].endswith(')'):
+                i += 1
+                inner.append(tokens[i])
+            inner[-1] = inner[-1].rstrip(')')
+            parts.append('(' + ','.join(inner) + ')')
+
+        else:
+            parts.append(_hall_generator_latex(token))
+
+        i += 1
+
+    return '\\,'.join(parts)
+
+
+# ---------------------------------------------------------------------------
+# Short HM symbol for the specific setting loaded
+# ---------------------------------------------------------------------------
+
+def setting_hm_symbol(sgi):
+    """Short Hermann-Mauguin symbol for the given space_group_info.
+
+    Same stripping logic as the legacy short_hm_symbol(), but operates on the
+    setting-specific sgi rather than always loading the standard ITA setting.
+    """
+    raw = sgi.type().lookup_symbol()
+    if ":" in raw:
+        raw = raw[:raw.index(":")]
+    ita = sgi.type().number()
+    parts = raw.split()
+    # For non-triclinic / non-trigonal groups, strip standalone "1" entries
+    if not (ita <= 2 or 143 <= ita <= 167):
+        parts = [p for p in parts if p != "1"]
+    symbol = "".join(parts)
+    return E_GLIDE_RENAMES.get(symbol, symbol)
+
+
+# ---------------------------------------------------------------------------
+# Orbit expression formatting
+# ---------------------------------------------------------------------------
+
+def fmt_orbit_row(sol, forms, k):
+    """Format one coordinate of an orbit position as an algebraic string.
+
+    sol   : list of Fraction coefficients, one per form (may be empty)
+    forms : list of (cvec, const, name) from simplify_wyckoff
+    k     : Fraction constant from the raw symmetry-op expression
+    """
+    if not forms:
+        # No free parameters: coordinate is purely a constant
+        return fmt_fraction(k)
+
+    const_correction = sum(sol[j] * forms[j][1] for j in range(len(sol)))
+    display_const = _canon_const(k - const_correction)
+
+    pieces = []
+    for j in range(len(sol)):
+        coeff = sol[j]
+        if coeff == 0:
+            continue
+        name = forms[j][2]  # parameter name: 'x', 'y', or 'z'
+        if coeff == 1:
+            pieces.append(name)
+        elif coeff == -1:
+            pieces.append("-" + name)
+        elif coeff.denominator == 1:
+            pieces.append(str(coeff.numerator) + name)
+        else:
+            pieces.append(str(coeff) + "*" + name)
+
+    if display_const != 0:
+        pieces.append(str(display_const))
+
+    if not pieces:
+        return "0"
+
+    return "+".join(pieces).replace("+-", "-")
+
+
+# ---------------------------------------------------------------------------
+# Extended Wyckoff extraction: affines + full orbit_xyz strings
+# ---------------------------------------------------------------------------
+
+def simplify_wyckoff(wp, sg):
+    """Compute Wyckoff data for one position.
+
+    Returns
+    -------
+    first_orbit : str
+        Algebraic expression for the representative site (matches old_data
+        first_orbit convention).
+    orbit_affine : list of 4×4 float lists
+        Affine matrices for each orbit position, canonicalized and sorted.
+        orbit_affine[0] corresponds to first_orbit.
+    hasfreedom : list of bool, length 3
+        True for each of (x, y, z) that introduces a new free parameter.
+    orbit_xyz : list of str
+        Full orbit as algebraic strings, same order as orbit_affine.
+        orbit_xyz[0] == first_orbit.
+    """
+    ops = wp.unique_ops(sg)
+    sop_xyz = str(wp.special_op()).split(",")
+
+    # --- Identify free parameter forms from special_op ---
+    sop_parsed = []
+    for expr in sop_xyz:
+        c, k = parse_linear(expr)
+        sop_parsed.append((c, k))
+
+    forms = []           # list of (cvec_tuple, const_Fraction, param_name)
+    param_names_list = ["x", "y", "z"]
+    hasfreedom = [False, False, False]
+    component_map = []   # parallel to sop_parsed
+
+    for i, (c, k) in enumerate(sop_parsed):
+        if not c:
+            component_map.append(None)
+            continue
+        cvec = tuple(c.get(v, Fraction(0)) for v in VARS)
+        found = False
+        for fi, (fvec, _fconst, _fname) in enumerate(forms):
+            ratio = proportional_ratio(cvec, fvec)
+            if ratio is not None:
+                component_map.append((fi, ratio))
+                found = True
+                break
+        if not found:
+            fi = len(forms)
+            name = param_names_list[i]
+            forms.append((cvec, k, name))
+            component_map.append((fi, Fraction(1)))
+            hasfreedom[i] = True
+
+    n_forms = len(forms)
+
+    # --- Build first_orbit from special_op (same as legacy script) ---
+    first_orbit_parts = []
+    for i, (c, k) in enumerate(sop_parsed):
+        mapping = component_map[i]
+        if mapping is None:
+            first_orbit_parts.append(fmt_fraction(k))
+        else:
+            fi, ratio = mapping
+            _fvec, fconst, fname = forms[fi]
+            display_const = k - ratio * fconst
+            first_orbit_parts.append(fmt_param_expr(ratio, fname, display_const))
+    first_orbit = ",".join(first_orbit_parts)
+
+    # Pre-build the coefficient matrix once (used for all ops)
+    A_mat = (
+        [[forms[j][0][vi] for j in range(n_forms)] for vi in range(3)]
+        if n_forms else []
+    )
+
+    # --- Build (affine, orbit_xyz_string) pairs for each op ---
+    pairs = []
+    for op in ops:
+        affine = [[0.0] * 4 for _ in range(4)]
+        affine[3][3] = 1.0
+        orbit_parts = []
+
+        for row_idx, expr in enumerate(op.as_xyz().split(",")):
+            c, k = parse_linear(expr)
+            coeff_vec = [c.get(v, Fraction(0)) for v in VARS]
+
+            if n_forms > 0:
+                sol = gauss_solve_rational(A_mat, coeff_vec)
+                if sol is None:
+                    # Fallback: shouldn't happen for valid crystallographic data
+                    sol = [Fraction(0)] * n_forms
+            else:
+                sol = []
+
+            # Orbit expression for this coordinate
+            orbit_parts.append(fmt_orbit_row(sol, forms, k))
+
+            # Affine coefficients
+            const_correction = Fraction(0)
+            for j in range(n_forms):
+                coeff = sol[j]
+                col = param_names_list.index(forms[j][2])
+                affine[row_idx][col] = float(coeff)
+                const_correction += coeff * forms[j][1]
+            affine[row_idx][3] = float(k - const_correction)
+
+        pairs.append((affine, ",".join(orbit_parts)))
+
+    # --- Canonicalize translations and sort pairs together ---
+    canon_pairs = [(_canonicalize_affine(a), xyz) for a, xyz in pairs]
+    canon_pairs.sort(key=lambda p: _affine_sort_key(p[0]))
+
+    # Ensure first_orbit is orbit_xyz[0] (rotate if needed)
+    idx = next(
+        (i for i, (_, xyz) in enumerate(canon_pairs) if xyz == first_orbit),
+        None,
+    )
+    if idx is None:
+        # first_orbit not found verbatim; leave sorted order as-is
+        pass
+    elif idx != 0:
+        canon_pairs = (
+            [canon_pairs[idx]]
+            + canon_pairs[:idx]
+            + canon_pairs[idx + 1:]
+        )
+
+    orbit_affine = [a for a, _ in canon_pairs]
+    orbit_xyz = [xyz for _, xyz in canon_pairs]
+
+    return first_orbit, orbit_affine, hasfreedom, orbit_xyz
+
+
+# ---------------------------------------------------------------------------
+# Per-space-group extraction (one Hall symbol)
+# ---------------------------------------------------------------------------
+
+def wyckoff_for_hall(hall_key, sgi):
+    """Extract all Wyckoff data for the space group given by its Hall key.
+
+    Parameters
+    ----------
+    hall_key : str
+        Key from the ITA table (underscores for spaces).
+    sgi : sgtbx.space_group_info
+        Already-loaded space group info for this hall_key.
+
+    Returns
+    -------
+    dict mapping Wyckoff letter → WyckoffObject
+    """
+    sg = sgi.type().group()
+    ita = sgi.type().number()
+    wt = sgi.wyckoff_table()
+
+    wyckoff = {}
+    for i in range(wt.size()):
+        wp = wt.position(i)
+        letter = wp.letter()
+        if letter == "@":
+            letter = "A"
+
+        first_orbit, orbit_affine, hasfreedom, orbit_xyz = simplify_wyckoff(
+            wp, sg
+        )
+        sitesym = oriented_sitesym(ita, wp, sg)
+
+        wyckoff[letter] = {
+            "multiplicity": wp.multiplicity(),
+            "sitesym": sitesym,
+            "hasfreedom": hasfreedom,
+            "first_orbit": first_orbit,
+            "orbit_affine": orbit_affine,
+            "orbit_xyz": orbit_xyz,
+        }
+
+    # --- Special case: SG 224:2 (-p_4bc_2bc_3) ---
+    # cctbx and ITA assign opposite Wyckoff letters for WP i vs j; swap to
+    # match old_data convention (same fix as in the legacy script).
+    if hall_key == "-p_4bc_2bc_3" and "i" in wyckoff and "j" in wyckoff:
+        wyckoff["i"], wyckoff["j"] = wyckoff["j"], wyckoff["i"]
+
+    # --- Special case: SG 98 (i_4bw_2bw), WP e ---
+    # old_data uses the sign convention -x,x,0 rather than cctbx's x,-x,0.
+    # Flip the x parameter sign throughout WP e to match.
+    if hall_key == "i_4bw_2bw" and "e" in wyckoff:
+        _flip_sg98_wp_e(wyckoff["e"])
+
+    return wyckoff
+
+
+def _flip_x_sign(coord_str):
+    """Flip the sign of 'x' ↔ '-x' in a single coordinate expression.
+
+    Only applied to the simple cases that appear in WP e of SG 98.
+    """
+    if coord_str == "x":
+        return "-x"
+    if coord_str == "-x":
+        return "x"
+    return coord_str
+
+
+def _flip_sg98_wp_e(wp_e):
+    """In-place: flip x-parameter sign in WP e of SG 98 to match old_data."""
+    wp_e["first_orbit"] = "-x,x,0"
+
+    # Flip x-column (column 0) in all affine matrices, then re-sort
+    for aff in wp_e["orbit_affine"]:
+        for row in range(3):
+            aff[row][0] = -aff[row][0]
+    wp_e["orbit_affine"] = [
+        a for a in _canonicalize_and_sort_affines(wp_e["orbit_affine"])
+    ]
+
+    # Flip x ↔ -x in all orbit_xyz strings
+    new_orbit_xyz = []
+    for xyz_str in wp_e["orbit_xyz"]:
+        coords = xyz_str.split(",")
+        new_orbit_xyz.append(",".join(_flip_x_sign(c) for c in coords))
+    wp_e["orbit_xyz"] = new_orbit_xyz
+
+    # Move "-x,x,0" to position 0 to preserve first_orbit convention
+    idx = next(
+        (i for i, s in enumerate(wp_e["orbit_xyz"]) if s == "-x,x,0"), None
+    )
+    if idx is not None and idx != 0:
+        wp_e["orbit_xyz"] = (
+            [wp_e["orbit_xyz"][idx]]
+            + [s for i, s in enumerate(wp_e["orbit_xyz"]) if i != idx]
+        )
+
+
+# ---------------------------------------------------------------------------
+# Space-group property extraction
+# ---------------------------------------------------------------------------
+
+LAUE_CLASS_TO_CRYSTAL_SYSTEM = {
+    "-1":    "triclinic",
+    "2/m":   "monoclinic",
+    "mmm":   "orthorhombic",
+    "4/m":   "tetragonal",
+    "4/mmm": "tetragonal",
+    "-3":    "trigonal",
+    "-3m":   "trigonal",
+    "6/m":   "hexagonal",
+    "6/mmm": "hexagonal",
+    "m-3":   "cubic",
+    "m-3m":  "cubic",
+}
+
+_ROT_TYPE_LABELS = {
+    1: "1", -1: "-1", 2: "2", -2: "m",
+    3: "3", -3: "-3", 4: "4", -4: "-4",
+    6: "6", -6: "-6",
+}
+
+
+def _rot_type_str(r_type):
+    return _ROT_TYPE_LABELS.get(r_type, str(r_type))
+
+
+def _extract_symops(sg):
+    """Representative symmetry operations (n_smx ops via sg.smx()).
+
+    Returns list of dicts with keys: xyz, rot_type, sense, axis,
+    screw_glide, origin_shift.
+    """
+    ops = []
+    for s in sg.smx():
+        ri = sgtbx.rot_mx_info(s.r())
+        ti = sgtbx.translation_part_info(s)
+        ops.append({
+            "xyz":          s.as_xyz(),
+            "rot_type":     _rot_type_str(ri.type()),
+            "sense":        ri.sense(),
+            "axis":         list(ri.ev()),
+            "screw_glide":  str(ti.intrinsic_part()),
+            "origin_shift": str(ti.origin_shift()),
+        })
+    return ops
+
+
+def _extract_harker_planes(sg):
+    """Harker planes in fractional Patterson coordinates.
+
+    Returns list of dicts with keys: algebraic, normal, point.
+    """
+    hp = harker.planes_fractional(sg)
+    return [
+        {
+            "algebraic": plane.algebraic(),
+            "normal":    list(plane.n),
+            "point":     list(plane.p.as_double()),
+        }
+        for plane in hp.list
+    ]
+
+
+def extract_sg_properties(sgi):
+    """All space-group-level properties for one setting.
+
+    Returns a dict meant to be merged into the per-Hall-symbol output entry.
+    """
+    sg = sgi.type().group()
+    sg_type = sgi.type()
+
+    match = sg.match_tabulated_settings()
+    laue_class = sg.laue_group_type()
+
+    # Structure seminvariants (shared object needed for grid factors)
+    ss = sgtbx.structure_seminvariants(sg)
+    eucl_sg = sg_type.expand_addl_generators_of_euclidean_normalizer(True, True)
+
+    return {
+        # Labels and classification
+        "schoenflies":       match.schoenflies(),
+        "qualifier":         match.qualifier(),
+        "universal_hm":      sg_type.universal_hermann_mauguin_symbol(),
+        "point_group":       sg.point_group_type(),
+        "laue_class":        laue_class,
+        "crystal_system":    LAUE_CLASS_TO_CRYSTAL_SYSTEM.get(laue_class, "unknown"),
+        # Counts
+        "n_ltr":             sg.n_ltr(),
+        "n_smx":             sg.n_smx(),
+        "order_z":           sg.order_z(),
+        # Flags
+        "is_centric":        bool(sg.is_centric()),
+        "is_chiral":         bool(sg.is_chiral()),
+        "is_enantiomorphic": bool(sg_type.is_enantiomorphic()),
+        "is_reference_setting": bool(sgi.is_reference_setting()),
+        # Asymmetric unit (brick)
+        "asym_unit":         str(sgtbx.brick(sg_type)),
+        # Representative symmetry operations
+        "symops":            _extract_symops(sg),
+        # Harker planes (Patterson map)
+        "harker_planes":     _extract_harker_planes(sg),
+        # Structure seminvariants
+        "structure_seminvariants": [
+            {"vector": list(vm.v), "modulus": int(vm.m)}
+            for vm in ss.vectors_and_moduli()
+        ],
+        # Grid factors for the space group, ss-vectors, and Euclidean normalizer
+        "grid_factors": {
+            "space_group": list(sg.gridding()),
+            "seminvariant": list(ss.gridding()),
+            "euclidean":   list(eucl_sg.refine_gridding(ss.gridding())),
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
+
+def main():
+    entries = build_hall_entries()
+    total = len(entries)
+    output = {}
+
+    for idx, (n_c, hm_entry, hall_key, n_c_aliases, all_iter_hms) in enumerate(entries, 1):
+        hall_sym = hall_key.replace("_", " ")
+        sgi = sgtbx.space_group_info(symbol=f"Hall: {hall_sym}")
+        ita = sgi.type().number()
+        hm_symbol = setting_hm_symbol(sgi)
+
+        print(f"[{idx:3d}/{total}] {hall_key:<32s} ITA {ita:3d}  {hm_symbol}",
+              flush=True)
+
+        wyckoff = wyckoff_for_hall(hall_key, sgi)
+        props = extract_sg_properties(sgi)
+
+        entry = {
+            "n_c": n_c,
+            "ita_number": ita,
+            "short_hm_symbol": hm_symbol,
+            "hall_latex": hall_key_to_latex(hall_key),
+            **props,
+            "wyckoff": wyckoff,
+        }
+
+        # For the 3 SG 68 origin-choice-1 entries that share a Hall symbol,
+        # record all old-style a/b aliases so consumers can look up either name.
+        if n_c_aliases:
+            entry["n_c_aliases"] = n_c_aliases
+            entry["short_hm_symbol_aliases"] = [
+                _short_hm_from_universal(h, ita) for h in all_iter_hms
+            ]
+            entry["universal_hm_aliases"] = all_iter_hms
+
+        output[hall_key] = entry
+
+    out_path = "spacegroup_data.json"
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(output, f, ensure_ascii=False, indent=2)
+
+    alias_count = sum(1 for v in output.values() if "n_c_aliases" in v)
+    print(f"\nWrote {out_path}  ({len(output)} Hall symbol entries, "
+          f"{alias_count} with e-glide alias fields)")
+
+
+if __name__ == "__main__":
+    main()
