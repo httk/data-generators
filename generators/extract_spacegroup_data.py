@@ -742,13 +742,14 @@ def _short_hm_from_universal(universal_hm, ita):
 # ---------------------------------------------------------------------------
 
 def _hall_generator_latex(token):
-    """LaTeX for one Hall generator/origin-shift token (not the lattice letter).
+    """LaTeX for one Hall generator token (not the lattice letter).
 
     Converts:
-      - Leading '-' before digit N  →  \\bar{N}   (improper rotation / roto-inversion)
-      - Digit N followed by digit n  →  N_{n}      (screw axis, e.g. 31 → 3_{1})
-      - '"' in axis codes           →  ''          (double prime: [010]-perp direction)
-    All other characters pass through unchanged.
+      - Leading '-' before digit N    →  \\overline{N}       (improper rotation)
+      - Digit N followed by digit k   →  Nk                  (screw: '31', '61', etc.)
+      - '"' in codes                  →  ^{\\prime\\prime}   (superscript double-prime)
+      - '*' in codes                  →  ^{*}                (superscript star)
+      - Remaining letter codes        →  _{\\mathrm{codes}}  (subscript in upright font)
     """
     improper = token.startswith('-')
     s = token[1:] if improper else token
@@ -759,41 +760,58 @@ def _hall_generator_latex(token):
     n = s[0]
     rest = s[1:]
 
+    # A digit immediately following the rotation order is the screw index
+    # (e.g. 31, 32, 61, 65); rendered as a two-character number, not a subscript.
     if rest and rest[0].isdigit():
-        screw, codes = rest[0], rest[1:]
+        rotation_str = n + rest[0]
+        codes = rest[1:]
     else:
-        screw, codes = None, rest
+        rotation_str = n
+        codes = rest
 
-    codes_latex = codes.replace('"', "''")
-    rot = ('\\bar{' + n + '}') if improper else n
-    if screw:
-        rot += '_{' + screw + '}'
-    return rot + codes_latex
+    # Direction markers become superscripts; letter codes become a subscript.
+    superscript = ''
+    subscript_chars = ''
+    for ch in codes:
+        if ch == '"':
+            superscript += '^{\\prime\\prime}'
+        elif ch == '*':
+            superscript += '^{*}'
+        else:
+            subscript_chars += ch
+
+    result = ('\\overline{' + rotation_str + '}') if improper else rotation_str
+    result += superscript
+    if subscript_chars:
+        result += '_{\\mathrm{' + subscript_chars + '}}'
+    return result
 
 
 def hall_key_to_latex(hall_key):
-    """Return a LaTeX math-mode string for the Hall symbol.
+    """Return a LaTeX inline-math string for the Hall symbol.
 
-    Suitable for MathJax/KaTeX without surrounding $ delimiters.
+    Wraps the result in \\(...\\) for MathJax/KaTeX.
 
     Conventions
     -----------
-    - Lattice letter      : \\mathrm{L}   (upright roman)
-    - Improper rotation -N: \\bar{N}
-    - Screw axis Nn       : N_{n}   (e.g. '31' → '3_{1}', '61' → '6_{1}')
-    - Axis-direction '"'  : ''      (double prime; the [010]-perp direction in Hall)
-    - Origin-shift vector : (a,b,c) (comma-separated integers, parenthesised)
-    - Token separator     : \\,     (thin space)
+    - Lattice letter        : \\mathrm{L}              (upright roman)
+    - Inverted lattice -L   : \\overline{\\mathrm{L}}
+    - Improper rotation -N  : \\overline{N}
+    - Screw axis Nk         : Nk  (e.g. '31', '61'; digit as two-char number)
+    - Translation/axis codes: _{\\mathrm{codes}}       (subscript in upright font)
+    - Direction marker '"'  : ^{\\prime\\prime}        (superscript double-prime)
+    - Direction marker '*'  : ^{*}                     (superscript star)
+    - Origin-shift vector   : (a\\ b\\ c)              (space-separated integers)
+    - Token separator       : \\                        (escaped space in math mode)
 
     Examples
     --------
-    'p_1'              → '\\\\mathrm{P}\\\\,1'
-    '-p_1'             → '-\\\\mathrm{P}\\\\,1'
-    'p_-2y'            → '\\\\mathrm{P}\\\\,\\\\bar{2}y'
-    '-p_4bc_2bc_3'     → '-\\\\mathrm{P}\\\\,4bc\\\\,2bc\\\\,3'
-    'p_31_2_(0_0_4)'   → '\\\\mathrm{P}\\\\,3_{1}\\\\,2\\\\,(0,0,4)'
-    'r_3_-2"'          → "\\\\mathrm{R}\\\\,3\\\\,\\\\bar{2}''"
-    'c_2_2_-1ac'       → '\\\\mathrm{C}\\\\,2\\\\,2\\\\,\\\\bar{1}ac'
+    'p_1'              → '\\(\\mathrm{P}\\ 1\\)'
+    '-p_1'             → '\\(\\overline{\\mathrm{P}}\\ 1\\)'
+    'p_-2y'            → '\\(\\mathrm{P}\\ \\overline{2}_{\\mathrm{y}}\\)'
+    'p_31_2_(0_0_4)'   → '\\(\\mathrm{P}\\ 31\\ 2\\ (0\\ 0\\ 4)\\)'
+    'r_3_-2"'          → '\\(\\mathrm{R}\\ 3\\ \\overline{2}^{\\prime\\prime}\\)'
+    'c_2_2_-1ac'       → '\\(\\mathrm{C}\\ 2\\ 2\\ \\overline{1}_{\\mathrm{ac}}\\)'
     """
     tokens = hall_key.replace('_', ' ').split()
     parts = []
@@ -805,25 +823,97 @@ def hall_key_to_latex(hall_key):
         if i == 0:
             # Lattice symbol: [-]L
             if token.startswith('-'):
-                parts.append('-\\mathrm{' + token[1:].upper() + '}')
+                parts.append('\\overline{\\mathrm{' + token[1:].upper() + '}}')
             else:
                 parts.append('\\mathrm{' + token.upper() + '}')
 
         elif token.startswith('('):
-            # Explicit origin-shift vector spanning 1–3 tokens: (0 0 4) → (0,0,4)
+            # Explicit origin-shift vector spanning 1–3 tokens: (0 0 4) → (0\ 0\ 4)
             inner = [token.lstrip('(')]
             while not inner[-1].endswith(')'):
                 i += 1
                 inner.append(tokens[i])
             inner[-1] = inner[-1].rstrip(')')
-            parts.append('(' + ','.join(inner) + ')')
+            parts.append('(' + '\\ '.join(inner) + ')')
 
         else:
             parts.append(_hall_generator_latex(token))
 
         i += 1
 
-    return '\\,'.join(parts)
+    return '\\(' + '\\ '.join(parts) + '\\)'
+
+
+def spacegroup_symbol_to_latex(s: str) -> str:
+    """
+    Format BNS or international space-group symbols into math-mode LaTeX.
+    Examples: Pnma, R-3c, P4_2/mnm, Cmcm, I4_1cd, P-42_1m, P6_3mc, P4/nbm,
+              and BNS variants with primes or left subscripts (_P, _I, ...).
+    """
+    if not s:
+        return s
+    s = s.strip()
+
+    # Trailing parenthetical (e.g., " (194.268)") kept OUTSIDE math
+    m = re.search(r'\s*(\([^)]+\))\s*$', s)
+    suffix = ""
+    if m:
+        suffix = " " + m.group(1)
+        s = s[:m.start()].strip()
+
+    # Normalize any stray TeX
+    s = s.replace("$", "").replace(r"\_", "_")
+
+    # Outer star marker once
+    has_star = "ˣ" in s
+    s = s.replace("ˣ", "")
+
+    # Collapse runs of primes to ^{\prime...}
+    s = s.replace("′", "'").replace("’", "'")
+    def primes_repl(m):
+        n = len(m.group(0))
+        return "^{\\prime" + ("\\prime" * (n - 1)) + "}"
+    s = re.sub(r"'+", primes_repl, s)
+
+    # Rotoinversions: -<digit> -> \overline{<digit>}
+    s = re.sub(r'-(\d)', r'\\overline{\1}', s)
+
+    # --- FIXED UNDERSCORE HANDLING ---
+    # 1) Screw axes: subscript exactly ONE digit after '_' (e.g., 4_2 -> 4_{2})
+    s = re.sub(r'_(\d)', r'_{\1}', s)
+    # 2) BNS left subscripts like _P, _I, _C ... (single letter only)
+    s = re.sub(r'_(?=[A-Za-z])([A-Za-z])', r'_{\1}', s)
+    # ----------------------------------
+
+    # Wrap bare letter runs in \mathrm{...}, skipping LaTeX macros
+    def add_mathrm(expr: str) -> str:
+        out = []
+        i = 0
+        while i < len(expr):
+            if expr[i] == '\\':  # copy \macro name intact
+                j = i + 1
+                while j < len(expr) and expr[j].isalpha():
+                    j += 1
+                out.append(expr[i:j])
+                i = j
+            elif expr[i].isalpha():
+                j = i
+                while j < len(expr) and expr[j].isalpha():
+                    j += 1
+                out.append(r'\mathrm{' + expr[i:j] + '}')
+                i = j
+            else:
+                out.append(expr[i])
+                i += 1
+        return ''.join(out)
+
+    body = add_mathrm(s)
+
+    # Build final
+    latex = f"${{{body}}}$" if not has_star else f"${{{body}}}^{{*}}$"
+    if suffix:
+        latex += suffix
+    return latex
 
 
 # ---------------------------------------------------------------------------
