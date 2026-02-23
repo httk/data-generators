@@ -1294,11 +1294,14 @@ def extract_sg_properties(sgi):
     ss = sgtbx.structure_seminvariants(sg)
     eucl_sg = sg_type.expand_addl_generators_of_euclidean_normalizer(True, True)
 
+    universal_hm = sg_type.universal_hermann_mauguin_symbol()
+
     return {
         # Labels and classification
         "schoenflies":       match.schoenflies(),
         "qualifier":         match.qualifier(),
-        "universal_hm":      sg_type.universal_hermann_mauguin_symbol(),
+        "universal_hm":      universal_hm,
+        "universal_hm_latex": spacegroup_symbol_to_latex(universal_hm),
         "point_group":       sg.point_group_type(),
         "laue_class":        laue_class,
         "crystal_system":    LAUE_CLASS_TO_CRYSTAL_SYSTEM.get(laue_class, "unknown"),
@@ -1356,6 +1359,7 @@ def main():
             "n_c": n_c,
             "ita_number": ita,
             "short_hm_symbol": hm_symbol,
+            "short_hm_symbol_latex": spacegroup_symbol_to_latex(hm_symbol),
             "hall_latex": hall_key_to_latex(hall_key),
             **props,
             "wyckoff": wyckoff,
@@ -1365,10 +1369,15 @@ def main():
         # record all old-style a/b aliases so consumers can look up either name.
         if n_c_aliases:
             entry["n_c_aliases"] = n_c_aliases
-            entry["short_hm_symbol_aliases"] = [
-                _short_hm_from_universal(h, ita) for h in all_iter_hms
+            short_aliases = [_short_hm_from_universal(h, ita) for h in all_iter_hms]
+            entry["short_hm_symbol_aliases"] = short_aliases
+            entry["short_hm_symbol_aliases_latex"] = [
+                spacegroup_symbol_to_latex(s) for s in short_aliases
             ]
             entry["universal_hm_aliases"] = all_iter_hms
+            entry["universal_hm_aliases_latex"] = [
+                spacegroup_symbol_to_latex(h) for h in all_iter_hms
+            ]
 
         output[hall_key] = entry
 
