@@ -44,6 +44,8 @@ Fraction values are serialised as "numerator/denominator" strings
 
 import functools
 import json
+import multiprocessing as mp
+import os
 import sys
 import time
 from fractions import Fraction
@@ -66,17 +68,15 @@ from generators.barnighausen      import barnighausen_step as _orig_std_step
 from generators.barnighausen_hall import barnighausen_step_hall
 
 # ---------------------------------------------------------------------------
-# Performance: cache the two most expensive repeated calls.
+# Performance: cache barnighausen_step and _cb_op_matrices.
 #
-# 1. barnighausen_step(from_ita, to_ita) — the core computation.
-#    With 530 Hall entries there are at most 230×230 ≈ 53 000 unique ITA
-#    pairs.  Many Hall entries share the same ITA number (axis choices,
-#    origin choices), so without caching the same ITA pair is recomputed
-#    dozens of times.
+# barnighausen_step(from_ita, to_ita) is called once per (from_ita, to_ita)
+# pair.  Many Hall entries share the same ITA number (axis choices, origin
+# choices), so within each worker process the same ITA pair is encountered
+# many times and the lru_cache avoids recomputing it.
 #
-# 2. _cb_op_matrices(hall_symbol) — cctbx call that extracts
-#    change-of-basis matrices.  Each Hall symbol appears in O(n) pairs,
-#    but the result depends only on the symbol itself.
+# _cb_op_matrices(hall_symbol) is called once per Hall symbol encountered
+# by a worker; the lru_cache avoids repeated cctbx lookups.
 #
 # Both are patched into generators.barnighausen_hall so that
 # barnighausen_step_hall() transparently benefits from the cache.
@@ -111,10 +111,54 @@ def _convert(obj):
 
 
 # ---------------------------------------------------------------------------
+# Worker globals (set in main before each Pool creation; inherited via fork)
+# ---------------------------------------------------------------------------
+
+_G_ita_numbers: list = []   # used by ITA-phase workers
+_G_hall_keys: list = []     # used by Hall-phase workers
+_G_ita_for: dict = {}       # used by Hall-phase workers
+_G_valid_ita_pairs: frozenset = frozenset()  # used by Hall-phase workers
+
+
+def _worker_init():
+    print(f"  worker started  pid={os.getpid()}  ppid={os.getppid()}", flush=True)
+
+
+# ---------------------------------------------------------------------------
+# ITA pre-computation worker
+# ---------------------------------------------------------------------------
+
+def _check_ita_row(g: int) -> tuple:
+    """Find all h values for which barnighausen_step(g, h) is non-empty."""
+    valid_h = [h for h in _G_ita_numbers if _orig_std_step(g, h)]
+    return g, valid_h
+
+
+# ---------------------------------------------------------------------------
+# Hall-phase worker
+# ---------------------------------------------------------------------------
+
+def _process_from_hall(from_hall: str) -> tuple:
+    """Compute all Hall-pair results for one supergroup Hall key."""
+    from_ita = _G_ita_for[from_hall]
+    row: dict = {}
+    for to_hall in _G_hall_keys:
+        to_ita = _G_ita_for[to_hall]
+        if (from_ita, to_ita) not in _G_valid_ita_pairs:
+            continue
+        results = barnighausen_step_hall(from_hall, to_hall)
+        if results:
+            row[to_hall] = _convert(results)
+    return from_hall, row
+
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 
 def main():
+    global _G_ita_numbers, _G_hall_keys, _G_ita_for, _G_valid_ita_pairs
+
     sg_json_path = Path("data/spacegroup_data.json")
     out_path     = Path("data/barnighausen_hall.json")
 
@@ -131,39 +175,90 @@ def main():
     n         = len(hall_keys)
     print(f"  {n} Hall entries → {n * n:,} pairs to examine", flush=True)
 
-    output = {}    # { from_hall: { to_hall: [list of transform dicts] } }
+    ncpus = os.cpu_count() or 1
+
+    # ------------------------------------------------------------------
+    # Phase 1: find all valid (g, h) ITA pairs in parallel.
+    #
+    # Each worker receives one supergroup ITA number g and checks all 230
+    # possible subgroup ITA numbers h.  Results are collected into a
+    # frozenset used as an O(1) pre-filter in Phase 2.
+    # ------------------------------------------------------------------
+    ita_numbers = sorted(set(ita_for.values()))
+    m = len(ita_numbers)
+
+    # Set the global read by _check_ita_row BEFORE creating the pool.
+    _G_ita_numbers = ita_numbers
+
+    print(
+        f"Pre-computing valid ITA pairs"
+        f"  ({m}×{m}={m*m:,} checks, {ncpus} workers,"
+        f"  start_method={mp.get_start_method()}) ...",
+        flush=True,
+    )
+
+    valid_ita_pairs_list: list = []
+    t_ita = time.monotonic()
+
+    with mp.Pool(processes=ncpus, initializer=_worker_init) as ita_pool:
+        for gi, (g, valid_h) in enumerate(
+            ita_pool.imap_unordered(_check_ita_row, ita_numbers, chunksize=1),
+            1,
+        ):
+            valid_ita_pairs_list.extend((g, h) for h in valid_h)
+            elapsed = time.monotonic() - t_ita
+            rate    = gi / elapsed if elapsed > 0 else 0
+            eta     = (m - gi) / rate if rate > 0 else 0
+            print(
+                f"  ITA [{gi:3d}/{m}]  g={g:<4d}"
+                f"  found={len(valid_ita_pairs_list)}  ETA {eta:.0f}s",
+                flush=True,
+            )
+
+    valid_ita_pairs = frozenset(valid_ita_pairs_list)
+    elapsed_ita = time.monotonic() - t_ita
+    print(
+        f"  {len(valid_ita_pairs)} valid ITA pairs found in {elapsed_ita:.1f}s",
+        flush=True,
+    )
+
+    # ------------------------------------------------------------------
+    # Phase 2: Hall-level computation in parallel.
+    #
+    # Set all worker globals BEFORE creating the pool so that forked
+    # children inherit the fully initialised state.
+    # ------------------------------------------------------------------
+    _G_hall_keys = hall_keys
+    _G_ita_for = ita_for
+    _G_valid_ita_pairs = valid_ita_pairs
+
+    print(
+        f"Processing {n} supergroups"
+        f"  ({ncpus} workers, main pid={os.getpid()}) ...",
+        flush=True,
+    )
+
+    output: dict = {}
     stored = 0
-    t0     = time.monotonic()
+    t0 = time.monotonic()
 
-    for i, from_hall in enumerate(hall_keys, 1):
-        from_ita = ita_for[from_hall]
-        row      = {}
+    with mp.Pool(processes=ncpus, initializer=_worker_init) as pool:
+        for i, (from_hall, row) in enumerate(
+            pool.imap_unordered(_process_from_hall, hall_keys, chunksize=1),
+            1,
+        ):
+            if row:
+                output[from_hall] = row
+                stored += len(row)
 
-        for to_hall in hall_keys:
-            to_ita = ita_for[to_hall]
-
-            # ITA-level pre-filter (cached): avoid triggering the cctbx
-            # change-of-basis lookups inside barnighausen_step_hall for pairs
-            # that are certainly not subgroup relationships.
-            if not _std_step_cached(from_ita, to_ita):
-                continue
-
-            results = barnighausen_step_hall(from_hall, to_hall)
-            if results:
-                row[to_hall] = _convert(results)
-                stored += 1
-
-        if row:
-            output[from_hall] = row
-
-        elapsed = time.monotonic() - t0
-        rate    = i / elapsed if elapsed > 0 else 0
-        eta     = (n - i) / rate if rate > 0 else 0
-        print(
-            f"  [{i:3d}/{n}]  {from_hall:<32s}"
-            f"  stored={stored}  ETA {eta:.0f}s",
-            flush=True,
-        )
+            elapsed = time.monotonic() - t0
+            rate    = i / elapsed if elapsed > 0 else 0
+            eta     = (n - i) / rate if rate > 0 else 0
+            print(
+                f"  [{i:3d}/{n}]  {from_hall:<32s}"
+                f"  stored={stored}  ETA {eta:.0f}s",
+                flush=True,
+            )
 
     print(f"\nWriting {out_path} ...", flush=True)
     with open(out_path, "w", encoding="utf-8") as f:
