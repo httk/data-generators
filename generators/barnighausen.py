@@ -287,6 +287,84 @@ def _rot_and_inject_ok(h_ops_np, P):
     return True
 
 
+def _precompute_for_P(h_ops_np, P):
+    """Precompute all P-dependent quantities for the subgroup check.
+
+    Returns (r_keys, I_minus_R_G_stack, Pt_H_stack) where:
+      r_keys           : list of n_ops Python-int tuples  (rotation keys)
+      I_minus_R_G_stack: ndarray (n_ops, 3, 3) int64  — (I - R_G) per H-op
+      Pt_H_stack       : ndarray (n_ops, 3)    int64  — P @ t_H mod 12 per H-op
+
+    Returns None if:
+      • det(P) == 0
+      • any H-op yields a non-integer R_G  (rotation filter)
+      • (R_G, P*t_H mod 12) pairs not all distinct  (injectivity filter)
+
+    Injectivity guaranteed for *all* p once this check passes:
+      • If R_G_i == R_G_j and Pt_H_i != Pt_H_j → t_G_i - t_G_j = Pt_H_i - Pt_H_j ≠ 0
+      • If R_G_i != R_G_j → r_key_i != r_key_j → op_keys differ regardless of p
+    So the image_set check is not needed in _check_p0_precomp / _check_precomp.
+    """
+    det = _det3(P)
+    if det == 0:
+        return None
+    P_np  = np.array([[P[i][j] for j in range(3)] for i in range(3)], dtype=np.int64)
+    P_adj = np.array(_adj3(P), dtype=np.int64)
+
+    n_ops       = len(h_ops_np)
+    I_minus_R_G = np.empty((n_ops, 3, 3), dtype=np.int64)
+    Pt_H        = np.empty((n_ops, 3),    dtype=np.int64)
+    r_keys      = []
+    seen        = set()                     # (r_key, pt_h_key) injectivity guard
+
+    for i, (R_H, t_H_n) in enumerate(h_ops_np):
+        R_G_det = P_np @ R_H @ P_adj
+        if np.any(R_G_det % det != 0):
+            return None                     # non-integer rotation
+        R_G_n    = R_G_det // det
+        Pt_H_n   = (P_np @ t_H_n) % 12
+
+        r_key    = tuple(R_G_n.flatten().tolist())
+        pt_h_key = tuple(Pt_H_n.tolist())
+        inj_key  = (r_key, pt_h_key)
+        if inj_key in seen:
+            return None                     # non-injective for any p
+        seen.add(inj_key)
+
+        I_minus_R_G[i] = _I3_NP - R_G_n
+        Pt_H[i]        = Pt_H_n
+        r_keys.append(r_key)
+
+    return (r_keys, I_minus_R_G, Pt_H)
+
+
+def _check_p0_precomp(g_ops_set, precomp):
+    """Check H ≤ G for origin shift p = 0 using precomputed P data.
+
+    For p = 0: t_G = P @ t_H mod 1, which is exactly Pt_H (already stored).
+    No matmul needed.  Injectivity guaranteed by _precompute_for_P.
+    """
+    r_keys, _imrg, Pt_H = precomp
+    for r_key, t_arr in zip(r_keys, Pt_H):
+        if (r_key, tuple(t_arr.tolist())) not in g_ops_set:
+            return False
+    return True
+
+
+def _check_precomp(g_ops_set, precomp, p_n):
+    """Check H ≤ G for origin shift p_n (int64 ×12 vector) using precomputed data.
+
+    Vectorised: t_G for all H-ops computed in one numpy broadcast matmul.
+    Injectivity guaranteed by _precompute_for_P (image_set not needed).
+    """
+    r_keys, I_minus_R_G, Pt_H = precomp
+    t_G = (I_minus_R_G @ p_n + Pt_H) % 12         # (n_ops, 3) int64
+    for r_key, t_arr in zip(r_keys, t_G):
+        if (r_key, tuple(t_arr.tolist())) not in g_ops_set:
+            return False
+    return True
+
+
 def _check_subgroup_fast(g_ops_set, h_ops_np, P, p):
     """Check if H ≤ G under the transformation (P, p) using integer arithmetic.
 
@@ -972,16 +1050,25 @@ def barnighausen_step(from_sg, to_sg):
     #
     # Two passes per det level:
     #   Pass 1 (p=0): fast — handles virtually all standard ITA cases.
-    #   Pass 2 (small non-trivial p): only for P matrices that already passed
-    #     the p-independent rotation/injectivity check (_rot_and_inject_ok).
-    #     This keeps the non-subgroup case fast: P matrices with a non-integer
-    #     R_G can never become valid by changing p, so they are pre-screened.
+    #   Pass 2 (small non-trivial p): only for P matrices that pass the
+    #     rotation+injectivity check but fail the p=0 membership check.
+    #
+    # _precompute_for_P() combines _rot_and_inject_ok with the per-P setup
+    # (det, P_np, P_adj, R_G_n, I-R_G, P*t_H) so that Pass 2 trials with
+    # different origin shifts reuse this work instead of recomputing it.
+    # Injectivity is provably guaranteed for all p once _precompute_for_P
+    # succeeds, so the per-op image_set check is not needed in the inner loops.
     # -----------------------------------------------------------------------
     valid_raw = []   # list of (P, p) — no splitting computed yet
     found_det = None
 
-    p0 = _origin_shifts_p0()[0]          # [Fraction(0), Fraction(0), Fraction(0)]
+    p0           = _origin_shifts_p0()[0]    # [Fraction(0), Fraction(0), Fraction(0)]
     p_nontrivial = _origin_shifts_nontrivial()
+    # Encode all non-trivial shifts as int64 ×12 vectors (done once, not per call).
+    p_nontrivial_n = [
+        np.array([int(v * 12) for v in p], dtype=np.int64)
+        for p in p_nontrivial
+    ]
 
     for n in [1, 2, 3, 4, 6, 8]:
         if found_det is not None and n > found_det:
@@ -991,26 +1078,29 @@ def barnighausen_step(from_sg, to_sg):
         compat = [P for P in candidates if _lattice_compat(P, cen_G, cen_H)]
 
         # Pass 1: p = 0.
-        # Also collect P matrices that pass rotation+injectivity but fail the
-        # translation check — these are candidates for pass 2.
-        trans_fail_cands = []
+        # _precompute_for_P returns None when rotation check or injectivity fails
+        # (replacing the separate _rot_and_inject_ok call).  For P matrices that
+        # pass but fail the p=0 membership check, save (P, precomp) for Pass 2.
+        trans_fail_cands = []   # list of (P, precomp)
         for P in compat:
-            if _check_subgroup_fast(g_ops_set, h_ops_np, P, p0):
+            precomp = _precompute_for_P(h_ops_np, P)
+            if precomp is None:
+                continue                         # rotation or injectivity failed
+            if _check_p0_precomp(g_ops_set, precomp):
                 valid_raw.append((P, p0))
                 found_det = n
-            elif found_det is None and _rot_and_inject_ok(h_ops_np, P):
-                # Rotation and injectivity are fine; only translation failed.
+            elif found_det is None:
+                # Rotation and injectivity are fine; only membership failed.
                 # A non-trivial origin shift might fix this.
-                trans_fail_cands.append(P)
+                trans_fail_cands.append((P, precomp))
 
         # Pass 2: small non-trivial origin shifts.
         # Only runs when pass 1 found nothing AND there are rotation-compatible
-        # P matrices — skipped entirely for the non-subgroup case when every P
-        # has a non-integer R_G.
+        # P matrices.  Precomputed P data is reused across all p trials.
         if found_det is None and trans_fail_cands:
-            for P in trans_fail_cands:
-                for p in p_nontrivial:
-                    if _check_subgroup_fast(g_ops_set, h_ops_np, P, p):
+            for P, precomp in trans_fail_cands:
+                for p, p_n in zip(p_nontrivial, p_nontrivial_n):
+                    if _check_precomp(g_ops_set, precomp, p_n):
                         valid_raw.append((P, p))
                         found_det = n
                         break   # one p per P is sufficient
@@ -1072,3 +1162,54 @@ def barnighausen_step(from_sg, to_sg):
     result.sort(key=lambda r: [r["transformation_matrix"][i][j]
                                for i in range(3) for j in range(3)])
     return result
+
+
+def barnighausen_rotation_compatible(from_sg, to_sg):
+    """Fast rotation-only pre-filter for barnighausen_step(from_sg, to_sg).
+
+    Returns True if there exists a candidate P matrix (det ∈ {1,2,3,4,6,8})
+    such that every H-rotation R_H satisfies:
+        P @ R_H @ P⁻¹  is an integer matrix whose rows land in G's rotation
+        group, and the mapping over all H-ops is injective.
+
+    If this returns False, barnighausen_step(from_sg, to_sg) is guaranteed
+    to return [].  Use this as a cheap pre-filter before the full step.
+
+    Unlike barnighausen_step this function:
+      - does NOT search origin shifts (no Pass-2 translation sweep),
+      - does NOT compute Wyckoff splittings, and
+      - returns a bool rather than a list of transform dicts.
+
+    Always returns True for from_sg == to_sg (trivial identity embedding).
+
+    Correctness argument
+    --------------------
+    barnighausen_step can only find a valid (P, p) if _rot_and_inject_ok(P)
+    passes first (it is a p-independent necessary condition, checked before
+    Pass 2 begins).  If no P passes _rot_and_inject_ok for any allowed
+    determinant, Pass 2 is never entered and the function returns [].
+    This pre-filter checks exactly that necessary condition, so it has no
+    false negatives.
+    """
+    if from_sg == to_sg:
+        return True
+
+    sgi_G = sgtbx.space_group_info(number=from_sg)
+    sgi_H = sgtbx.space_group_info(number=to_sg)
+    sg_G  = sgi_G.type().group()
+    sg_H  = sgi_H.type().group()
+
+    # Same order-divisibility guard as barnighausen_step.
+    if sg_G.order_z() % sg_H.order_z() != 0:
+        return False
+
+    cen_G    = _centering_vecs(sg_G)
+    cen_H    = _centering_vecs(sg_H)
+    h_ops_np = _precompute_h_ops(sg_H)
+
+    for n in [1, 2, 3, 4, 6, 8]:
+        for P in _candidate_P_matrices(n):
+            if _lattice_compat(P, cen_G, cen_H) and _rot_and_inject_ok(h_ops_np, P):
+                return True
+
+    return False
