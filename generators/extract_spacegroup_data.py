@@ -1253,6 +1253,151 @@ def _flip_sg98_wp_e(wp_e):
 
 
 # ---------------------------------------------------------------------------
+# Wyckoff sets
+#
+# Two Wyckoff positions α and β belong to the same Wyckoff set iff there
+# exists an operation in the Euclidean normalizer N_E(G) that maps a site in
+# α to a site in β.  Sets are computed by union-find over all operations of
+# the normalizer (represented as a space group by cctbx).
+#
+# Note: _wp_pos_key / _wp_orbit / _wp_find_wyckoff mirror the identically-
+# named helpers in barnighausen.py.  They are duplicated here because
+# barnighausen.py already imports simplify_wyckoff from this module, making
+# a reverse import circular.
+# ---------------------------------------------------------------------------
+
+# Generic (irrational) point used to produce a representative site for each WP.
+_WP_GEN = [0.12345678, 0.23456789, 0.34567891]
+
+
+def _wp_pos_key(pos):
+    """Round position to 5 dp for deduplication (same tolerance as barnighausen)."""
+    return tuple(round((x % 1.0) * 100000) for x in pos)
+
+
+def _wp_orbit(x_float, sg):
+    """Compute the full orbit of x_float under sg."""
+    seen = set()
+    orbit = []
+    for op in sg:
+        r = list(op.r().as_double())
+        t = list(op.t().as_double())
+        y = tuple(
+            (sum(r[3 * i + j] * x_float[j] for j in range(3)) + t[i]) % 1.0
+            for i in range(3)
+        )
+        key = _wp_pos_key(y)
+        if key not in seen:
+            seen.add(key)
+            orbit.append(y)
+    return orbit
+
+
+def _wp_find_wyckoff(wt, sg, x_float):
+    """Find the WP letter for point x_float.
+
+    Checks most-special WPs first; returns letter of the first WP whose
+    special_op fixes some element of orbit(x_float).
+    """
+    orbit = _wp_orbit(x_float, sg)
+    n = wt.size()
+    order = sorted(range(n), key=lambda i: wt.position(i).multiplicity())
+    for i in order:
+        wp = wt.position(i)
+        sop = wp.special_op()
+        r = list(sop.r().as_double())
+        t = list(sop.t().as_double())
+        for y in orbit:
+            sop_y = tuple(
+                (sum(r[3 * k + j] * y[j] for j in range(3)) + t[k]) % 1.0
+                for k in range(3)
+            )
+            if _wp_pos_key(sop_y) == _wp_pos_key(y):
+                letter = wp.letter()
+                return "A" if letter == "@" else letter
+    letter = wt.position(0).letter()
+    return "A" if letter == "@" else letter
+
+
+def wyckoff_sets_for_sg(sgi):
+    """Compute Wyckoff sets for the space group given by sgi.
+
+    Returns a list of lists of WP letters.  Each inner list is one Wyckoff
+    set (WPs related by the Euclidean normalizer); singletons are included.
+    Groups and letters within groups are sorted alphabetically ('A' sorts
+    after 'z' in Python, so 'A' aliases for '@' land last within a group).
+
+    Algorithm
+    ---------
+    1. Build a representative point for each WP by applying its special_op
+       projector to _WP_GEN (same method as _build_wp_label_map in
+       barnighausen_hall.py).
+    2. Apply every operation of the Euclidean normalizer (returned by
+       expand_addl_generators_of_euclidean_normalizer) to each representative.
+    3. Determine which WP the image belongs to via _wp_find_wyckoff.
+    4. Union the source and target WPs; return the connected components.
+    """
+    sg = sgi.type().group()
+    sg_type = sgi.type()
+    wt = sgi.wyckoff_table()
+    n = wt.size()
+
+    # Build representative point for each WP
+    letters = []
+    reps = {}
+    for i in range(n):
+        wp = wt.position(i)
+        letter = "A" if wp.letter() == "@" else wp.letter()
+        letters.append(letter)
+        sop = wp.special_op()
+        r = list(sop.r().as_double())
+        t = list(sop.t().as_double())
+        x = [
+            (sum(r[3 * k + j] * _WP_GEN[j] for j in range(3)) + t[k]) % 1.0
+            for k in range(3)
+        ]
+        reps[letter] = x
+
+    # Euclidean normalizer as a (finite) space group
+    eucl_sg = sg_type.expand_addl_generators_of_euclidean_normalizer(True, True)
+
+    # Union-Find
+    parent = {l: l for l in letters}
+
+    def find(l):
+        while parent[l] != l:
+            parent[l] = parent[parent[l]]
+            l = parent[l]
+        return l
+
+    def union(a, b):
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[ra] = rb
+
+    # Apply each normalizer operation to every WP representative
+    for op in eucl_sg:
+        r = list(op.r().as_double())
+        t = list(op.t().as_double())
+        for letter, x in reps.items():
+            y = [
+                (sum(r[3 * k + j] * x[j] for j in range(3)) + t[k]) % 1.0
+                for k in range(3)
+            ]
+            target = _wp_find_wyckoff(wt, sg, y)
+            if target != letter:
+                union(letter, target)
+
+    # Collect groups in original WP-table order, sort letters within each group
+    seen_roots: dict = {}
+    for letter in letters:
+        root = find(letter)
+        seen_roots.setdefault(root, []).append(letter)
+
+    return [sorted(group) for group in seen_roots.values()]
+
+
+# ---------------------------------------------------------------------------
 # Space-group property extraction
 # ---------------------------------------------------------------------------
 
@@ -1392,6 +1537,13 @@ def main():
               flush=True)
 
         wyckoff = wyckoff_for_hall(hall_key, sgi)
+        wsets = wyckoff_sets_for_sg(sgi)
+        # Mirror the i↔j label swap applied to the wyckoff dict for SG 224:2
+        if hall_key == "-p_4bc_2bc_3":
+            wsets = [
+                ["j" if l == "i" else "i" if l == "j" else l for l in grp]
+                for grp in wsets
+            ]
         props = extract_sg_properties(sgi)
 
         # Determine whether this entry carries an e-glide rename.
@@ -1416,6 +1568,7 @@ def main():
             "hall_latex": hall_key_to_latex(hall_key),
             **props,
             "wyckoff": wyckoff,
+            "wyckoff_sets": wsets,
         }
 
         # Build legacy-alias lists.
