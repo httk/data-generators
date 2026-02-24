@@ -6,8 +6,14 @@ Extracts comprehensive space group and Wyckoff position data from cctbx for all
 The setting list is derived from sgtbx.space_group_symbol_iterator(), which
 yields exactly 530 entries.  The 3 SG 68 origin-choice-1 pairs that share an
 identical Hall symbol (Ccca/Cccb, Abaa/Acaa, Bbcb/Bbab) produce only one JSON
-entry each via deduplication; their HM symbols are mapped to the e-glide
-notation (Ccce, Aeaa, Bbeb) via E_GLIDE_RENAMES.
+entry each via deduplication.
+
+All entries whose short or universal HM symbol carries an e-glide (ITA 5th ed.
+2002) are renamed via E_GLIDE_RENAMES (e.g. Cmca → Cmce, Abm2 → Aem2).  This
+applies to SG 39, 41, 64, 67, and all settings of SG 68.  The pre-rename
+(legacy) names are preserved in short_hm_symbol_aliases / universal_hm_aliases
+alongside any duplicate iterator names, so consumers can find entries by either
+the modern or the legacy notation.
 
 Keys in spacegroup_data.json are the Hall symbols in computer notation
 (e.g. 'p_1', '-p_2y', 'c_-2yc'), with underscores representing spaces.
@@ -34,6 +40,10 @@ E_GLIDE_RENAMES = {
     # SG 68 non-reference settings (A- and B-centred faces; e-glide ITA 2002):
     "Abaa": "Aeaa", "Bbcb": "Bbeb",
 }
+
+# Reverse map: modern e-glide name → legacy pre-5th-edition name.
+# Used to look up the old name for any entry that was renamed.
+E_GLIDE_RENAMES_INV = {v: k for k, v in E_GLIDE_RENAMES.items()}
 
 
 def parse_linear(expr):
@@ -737,6 +747,35 @@ def _short_hm_from_universal(universal_hm, ita):
     return "".join(parts)
 
 
+def _rename_universal_hm(old_short, new_short, old_universal):
+    """Apply the e-glide rename (known from old_short → new_short) to a
+    universal HM string.
+
+    Works token-by-token: the i-th space-separated token of the universal HM
+    corresponds to the i-th character of the short HM.  The single character
+    that differs between old_short and new_short is replaced in the matching
+    token (e.g. "2_1/a" → "2_1/e", or "b" → "e").
+
+    A trailing origin-choice suffix (" :1", " :2", …) is preserved unchanged.
+    """
+    # Preserve any trailing " :N" suffix
+    suffix = ""
+    uhm = old_universal.strip()
+    colon_idx = uhm.rfind(" :")
+    if colon_idx != -1:
+        suffix = uhm[colon_idx:]
+        uhm = uhm[:colon_idx]
+
+    tokens = uhm.split()
+    for pos, (old_c, new_c) in enumerate(zip(old_short, new_short)):
+        if old_c != new_c:
+            if pos < len(tokens):
+                tokens[pos] = tokens[pos].replace(old_c, new_c, 1)
+            break  # exactly one character changes per e-glide rename
+
+    return " ".join(tokens) + suffix
+
+
 # ---------------------------------------------------------------------------
 # Hall symbol → LaTeX
 # ---------------------------------------------------------------------------
@@ -1355,6 +1394,20 @@ def main():
         wyckoff = wyckoff_for_hall(hall_key, sgi)
         props = extract_sg_properties(sgi)
 
+        # Determine whether this entry carries an e-glide rename.
+        # old_hm_symbol is the pre-5th-edition (legacy) short HM name, or None.
+        old_hm_symbol = E_GLIDE_RENAMES_INV.get(hm_symbol)
+
+        # Apply the same rename to the universal HM when needed, recording
+        # the old form for the aliases list.
+        old_universal_hm = props["universal_hm"]
+        if old_hm_symbol:
+            new_universal_hm = _rename_universal_hm(
+                old_hm_symbol, hm_symbol, old_universal_hm
+            )
+            props["universal_hm"] = new_universal_hm
+            props["universal_hm_latex"] = spacegroup_symbol_to_latex(new_universal_hm)
+
         entry = {
             "n_c": n_c,
             "ita_number": ita,
@@ -1365,18 +1418,43 @@ def main():
             "wyckoff": wyckoff,
         }
 
-        # For the 3 SG 68 origin-choice-1 entries that share a Hall symbol,
-        # record all old-style a/b aliases so consumers can look up either name.
+        # Build legacy-alias lists.
+        #
+        # Two sources of legacy names, not mutually exclusive:
+        #
+        # 1. e-glide rename (ITA 5th ed. 2002): applies to SG 39, 41, 64, 67,
+        #    68 (all settings).  old_hm_symbol holds the pre-rename short name.
+        #
+        # 2. Duplicate Hall symbol (SG 68 origin-choice-1 only): the iterator
+        #    produces two HM names for the same Hall symbol (e.g. Ccca/Cccb).
+        #    all_iter_hms holds both raw iterator strings.
+        #
+        # For SG 68 primary settings both sources apply; the iterator strings
+        # already include the e-glide old name, so we use them as the complete
+        # alias list and avoid duplicating it.
+
         if n_c_aliases:
+            # SG 68 duplicate-Hall entries: iterator gives us all old names.
             entry["n_c_aliases"] = n_c_aliases
             short_aliases = [_short_hm_from_universal(h, ita) for h in all_iter_hms]
+            universal_aliases = list(all_iter_hms)
+        elif old_hm_symbol:
+            # Pure e-glide rename (SG 39, 41, 64, 67; SG 68 A/B settings).
+            short_aliases = [old_hm_symbol]
+            universal_aliases = [old_universal_hm]
+        else:
+            short_aliases = []
+            universal_aliases = []
+
+        if short_aliases:
             entry["short_hm_symbol_aliases"] = short_aliases
             entry["short_hm_symbol_aliases_latex"] = [
                 spacegroup_symbol_to_latex(s) for s in short_aliases
             ]
-            entry["universal_hm_aliases"] = all_iter_hms
+        if universal_aliases:
+            entry["universal_hm_aliases"] = universal_aliases
             entry["universal_hm_aliases_latex"] = [
-                spacegroup_symbol_to_latex(h) for h in all_iter_hms
+                spacegroup_symbol_to_latex(h) for h in universal_aliases
             ]
 
         output[hall_key] = entry
@@ -1385,9 +1463,9 @@ def main():
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(output, f, ensure_ascii=False, indent=2)
 
-    alias_count = sum(1 for v in output.values() if "n_c_aliases" in v)
+    alias_count = sum(1 for v in output.values() if "short_hm_symbol_aliases" in v)
     print(f"\nWrote {out_path}  ({len(output)} Hall symbol entries, "
-          f"{alias_count} with e-glide alias fields)")
+          f"{alias_count} with legacy HM alias fields)")
 
 
 if __name__ == "__main__":
