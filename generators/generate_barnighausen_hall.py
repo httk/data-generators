@@ -201,8 +201,8 @@ def main():
     )
     args = parser.parse_args()
 
-    sg_json_path = Path("data/spacegroup_data.json")
-    out_path     = Path("data/barnighausen_hall.json")
+    sg_json_path = Path("spacegroup_data.json")
+    out_path     = Path("barnighausen_hall.json")
 
     print(f"Loading {sg_json_path} ...", flush=True)
     with open(sg_json_path, encoding="utf-8") as f:
@@ -233,7 +233,7 @@ def main():
     # Slow path: fall back to brute-force 230×230 barnighausen_step calls
     # in parallel (may take hours on slow hardware).
     # ------------------------------------------------------------------
-    ita_ref_path = _ROOT / "wpsplittings_ita.json"
+    ita_ref_path = Path("wpsplittings_ita.json")
 
     if ita_ref_path.exists():
         print(f"Loading valid ITA pairs from {ita_ref_path} ...", flush=True)
