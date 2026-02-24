@@ -1,6 +1,6 @@
 PYTHON ?= python3
 
-data: spgpinfo_sitesym_orbits_affine.json spacegroup_data.json
+data: spgpinfo_sitesym_orbits_affine.json spacegroup_data.json barnighausen_hall.json
 
 clean:
 	find . -name "*.pyc" -print0 | xargs -0 rm -f
@@ -14,6 +14,9 @@ spgpinfo_sitesym_orbits_affine.json:
 
 spacegroup_data.json:
 	cd data && $(PYTHON) ../generators/extract_spacegroup_data.py
+
+barnighausen_hall.json: spacegroup_data.json
+	cd data && $(PYTHON) ../generators/generate_barnighausen_hall.py
 
 format:
 	$(PYTHON) -m ruff check generators --select F401 --fix

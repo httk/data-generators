@@ -142,6 +142,21 @@ def _get_signed_perms():
     return _SIGNED_PERMS
 
 
+# The 8 non-signed-permutation det=+1 matrices that appear in ITA t-subgroup
+# transformation tables (extracted from wpsplittings_ita.json).  These are all
+# crystallographic basis changes not expressible as signed permutations.
+_EXTRA_T_SUBGROUP_MATS = [
+    [[-1,  0,  0], [-1,  0,  1], [ 0,  1,  0]],
+    [[-1,  0,  1], [ 0,  1,  0], [-1,  0,  0]],
+    [[ 0,  0, -1], [ 0,  1,  0], [ 1,  0, -1]],
+    [[ 0,  1,  0], [-1,  0,  0], [-1,  0,  1]],
+    [[ 0,  1,  0], [-1,  0,  1], [ 0,  0,  1]],
+    [[ 0,  1,  0], [-1,  0,  1], [ 1,  0,  0]],
+    [[ 0,  1,  0], [ 1,  0, -1], [ 0,  0, -1]],
+    [[ 1,  0, -1], [ 0,  0, -1], [ 0,  1,  0]],
+]
+
+
 def _p_identity_dev(M):
     """Deviation of M from identity: 0 for I, >0 for others.  Used for sorting."""
     return (sum((M[i][i] - 1)**2 for i in range(3))
@@ -163,9 +178,11 @@ def _candidate_P_matrices(n):
             result.append([list(row) for row in M])
 
     if n == 1:
-        # Identity first, then remaining signed permutation matrices
-        _add([[1, 0, 0], [0, 1, 0], [0, 0, 1]])
+        # 24 signed permutation matrices plus the 8 extra crystallographic
+        # t-subgroup matrices extracted from the ITA reference.
         for M in _get_signed_perms():
+            _add(M)
+        for M in _EXTRA_T_SUBGROUP_MATS:
             _add(M)
     else:
         hnfs = _hermite_normal_forms(n)
@@ -451,14 +468,16 @@ def _h_orbit(x_H_float, sg_H):
 def _find_wyckoff(wt_H, sg_H, x_H_float):
     """Find the H-WP letter for a point x_H_float (3-vector of floats in [0,1)).
 
-    Algorithm: x_H is in WP w iff some orbit position of x_H is a fixed point
-    of sop_w (i.e. sop_w(y) == y for some y in orbit(x_H)).  This correctly
-    handles WPs whose special_op is a non-identity projection (e.g. x,x,x
-    averages all three coords).
+    Algorithm: x_H is in WP w iff, for some y in orbit(x_H), sop_w(y) is also
+    in orbit(x_H).  This generalises the old fixed-point check sop(y)==y to
+    allow for WPs whose special_op has half-integer rotation coefficients (e.g.
+    sop = 1/2*x-1/2*y,...) where sop(y)≠y but sop(y) still lands on another
+    orbit member.
 
     Iterates from most special (smallest mult) to general; returns first match.
     """
-    orbit = list(_h_orbit(x_H_float, sg_H))   # list of snapped float tuples
+    orbit = list(_h_orbit(x_H_float, sg_H))
+    orbit_keys = {_pos_key(y) for y in orbit}
 
     n = wt_H.size()
     # Sort WPs by multiplicity ascending (most special first)
@@ -467,17 +486,15 @@ def _find_wyckoff(wt_H, sg_H, x_H_float):
     for i in order:
         wp = wt_H.position(i)
         sop = wp.special_op()
-        r = list(sop.r().as_double())
-        t = list(sop.t().as_double())
+        r_sop = list(sop.r().as_double())
+        t_sop = list(sop.t().as_double())
 
-        # Check if any orbit position y is a fixed point of sop: sop(y) ≈ y
         for y in orbit:
             sop_y = tuple(
-                (sum(r[3*i2+j] * y[j] for j in range(3)) + t[i2]) % 1.0
+                (sum(r_sop[3*i2+j] * y[j] for j in range(3)) + t_sop[i2]) % 1.0
                 for i2 in range(3)
             )
-            # Use _pos_key equality (5 dp) to check fixed-point condition
-            if _pos_key(sop_y) == _pos_key(y):
+            if _pos_key(sop_y) in orbit_keys:
                 letter = wp.letter()
                 return 'A' if letter == '@' else letter
 
@@ -489,10 +506,19 @@ def _find_wyckoff(wt_H, sg_H, x_H_float):
 def _find_wyckoff_with_h_op(wt_H, sg_H, x_H_float):
     """Like _find_wyckoff but also returns the H-op that maps x_H to canonical form.
 
-    Returns (h_letter, R_H_int_3x3, t_H_frac_3) where (R_H, t_H) is the first
-    H-op such that R_H @ x_H + t_H (mod 1) is a fixed point of the matched WP's
-    special_op.  The composed image is the canonical H-WP representative.
+    Returns (h_letter, R_H_int_3x3, t_H_frac_3) where (R_H, t_H) is the H-op
+    such that R_H @ x_H + t_H (mod 1) = sop_w(y) for the first orbit member y
+    whose sop_w image lands in orbit(x_H).
+
+    Algorithm: x_H ∈ WP w iff sop_w(y) ∈ orbit(x_H) for some y ∈ orbit(x_H).
+    The canonical representative used for orbit-distinctness is sop_w(y_match),
+    obtained from the first such y_match.  Two positions in the same H-orbit
+    produce the same sop_w(y_match) (same orbit → same canonical form) so
+    can_key is a consistent identifier for distinct H-orbits.
     """
+    orbit = list(_h_orbit(x_H_float, sg_H))
+    orbit_keys = {_pos_key(y) for y in orbit}
+
     n = wt_H.size()
     order = sorted(range(n), key=lambda idx: wt_H.position(idx).multiplicity())
 
@@ -502,18 +528,29 @@ def _find_wyckoff_with_h_op(wt_H, sg_H, x_H_float):
         r_sop = list(sop.r().as_double())
         t_sop = list(sop.t().as_double())
 
+        matched = any(
+            _pos_key(tuple(
+                (sum(r_sop[3*k+j] * y[j] for j in range(3)) + t_sop[k]) % 1.0
+                for k in range(3)
+            )) in orbit_keys
+            for y in orbit
+        )
+        if not matched:
+            continue
+
+        # Found the WP.  Use the lex-min orbit member as canonical position so
+        # that all points in the same H-orbit produce an identical can_key.
+        can_key = min(orbit_keys)
+
+        # Find the H-op that maps x_H_float to the orbit member with can_key
         for op in sg_H:
             r_h = list(op.r().as_double())
             t_h = list(op.t().as_double())
-            y = tuple(
+            img = tuple(
                 (sum(r_h[3*k+j] * x_H_float[j] for j in range(3)) + t_h[k]) % 1.0
                 for k in range(3)
             )
-            sop_y = tuple(
-                (sum(r_sop[3*k+j] * y[j] for j in range(3)) + t_sop[k]) % 1.0
-                for k in range(3)
-            )
-            if _pos_key(sop_y) == _pos_key(y):
+            if _pos_key(img) == can_key:
                 R_H_int = [[round(r_h[3*k+j]) for j in range(3)] for k in range(3)]
                 t_H_frac = [Fraction(round(x * 12), 12) for x in t_h]
                 letter = wp.letter()
@@ -789,21 +826,36 @@ def _origin_shifts_p0():
 def _origin_shifts_nontrivial():
     """Return a compact set of non-trivial origin shifts to try.
 
-    Limited to single-axis and two-axis shifts with common fractions.
+    Covers single-axis, two-axis (including 3/4 values), and three-axis
+    shifts with common crystallographic fractions.
     """
+    seen = set()
     shifts = []
+
+    def _add(p):
+        key = tuple(p)
+        if key not in seen:
+            seen.add(key)
+            shifts.append(list(p))
+
     vals = [Fraction(1, 4), Fraction(1, 2), Fraction(3, 4),
             Fraction(1, 3), Fraction(2, 3)]
     zero = Fraction(0)
     # Single-axis
     for v in vals:
         for perm in [(v, zero, zero), (zero, v, zero), (zero, zero, v)]:
-            shifts.append(list(perm))
-    # Two-axis (just half-integer combos)
-    for a in [Fraction(1, 4), Fraction(1, 2)]:
-        for b in [Fraction(1, 4), Fraction(1, 2)]:
+            _add(perm)
+    # Two-axis (extended: includes 3/4 values)
+    twovals = [Fraction(1, 4), Fraction(1, 2), Fraction(3, 4)]
+    for a in twovals:
+        for b in twovals:
             for perm in [(a, b, zero), (a, zero, b), (zero, a, b)]:
-                shifts.append(list(perm))
+                _add(perm)
+    # Three-axis
+    for a in twovals:
+        for b in twovals:
+            for c in twovals:
+                _add((a, b, c))
     return shifts
 
 
