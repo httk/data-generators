@@ -42,6 +42,7 @@ Fraction values are serialised as "numerator/denominator" strings
 (e.g. "1/2", "0", "1"), which round-trip exactly via fractions.Fraction().
 """
 
+import argparse
 import functools
 import json
 import multiprocessing as mp
@@ -67,31 +68,10 @@ import generators.barnighausen_hall as _bnh_mod
 from generators.barnighausen      import barnighausen_step as _orig_std_step
 from generators.barnighausen_hall import barnighausen_step_hall
 
-# ---------------------------------------------------------------------------
-# Performance: cache barnighausen_step and _cb_op_matrices.
-#
-# barnighausen_step(from_ita, to_ita) is called once per (from_ita, to_ita)
-# pair.  Many Hall entries share the same ITA number (axis choices, origin
-# choices), so within each worker process the same ITA pair is encountered
-# many times and the lru_cache avoids recomputing it.
-#
-# _cb_op_matrices(hall_symbol) is called once per Hall symbol encountered
-# by a worker; the lru_cache avoids repeated cctbx lookups.
-#
-# Both are patched into generators.barnighausen_hall so that
-# barnighausen_step_hall() transparently benefits from the cache.
-# ---------------------------------------------------------------------------
-
-@functools.lru_cache(maxsize=None)
-def _std_step_cached(from_ita, to_ita):
-    return _orig_std_step(from_ita, to_ita)
-
-
-# Patch cached versions into the barnighausen_hall module namespace.
-# barnighausen_step_hall() resolves both names through its module globals,
-# so replacing them here is sufficient.
-_bnh_mod.barnighausen_step   = _std_step_cached
-_bnh_mod._cb_op_matrices     = functools.lru_cache(maxsize=None)(
+# Cache _cb_op_matrices so that Phase 2 workers, which inherit this cache
+# via fork after the pre-warm loop, avoid repeating cctbx lookups on every
+# barnighausen_step_hall call.
+_bnh_mod._cb_op_matrices = functools.lru_cache(maxsize=None)(
     _bnh_mod._cb_op_matrices
 )
 
@@ -171,11 +151,55 @@ def _process_from_hall(from_hall: str) -> tuple:
 
 
 # ---------------------------------------------------------------------------
+# Single-SG profiling mode
+# ---------------------------------------------------------------------------
+
+def _run_single_sg(from_ita, hall_keys, ita_for, valid_ita_pairs):
+    """Compute and print all Hall-pair results for one ITA space group number.
+
+    Runs entirely in the main process with no pools, so a profiler sees all
+    call stacks.  Results are written as JSON to stdout; timing to stderr.
+    """
+    from_halls = [hk for hk in hall_keys if ita_for[hk] == from_ita]
+    if not from_halls:
+        print(f"No Hall symbols found for ITA {from_ita}", file=sys.stderr)
+        return
+
+    print(f"# SG {from_ita}: {len(from_halls)} Hall symbol(s): {from_halls}",
+          file=sys.stderr, flush=True)
+
+    output: dict = {}
+    t0 = time.monotonic()
+    for from_hall in from_halls:
+        for to_hall in hall_keys:
+            to_ita = ita_for[to_hall]
+            if (from_ita, to_ita) not in valid_ita_pairs:
+                continue
+            results = barnighausen_step_hall(from_hall, to_hall)
+            if results:
+                output.setdefault(from_hall, {})[to_hall] = _convert(results)
+
+    n_pairs = sum(len(v) for v in output.values())
+    print(f"# SG {from_ita}: {n_pairs} subgroup pairs  in {time.monotonic()-t0:.2f}s",
+          file=sys.stderr, flush=True)
+    print(json.dumps(output, indent=2))
+
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 
 def main():
     global _G_ita_numbers, _G_hall_keys, _G_ita_for, _G_valid_ita_pairs, _G_ita_results
+
+    parser = argparse.ArgumentParser(
+        description="Generate barnighausen_hall.json Bärnighausen tree data.")
+    parser.add_argument(
+        '--sg', type=int, metavar='N',
+        help='Profiling mode: compute and print results for ITA space group N '
+             'only; runs in the main process with no worker pools.',
+    )
+    args = parser.parse_args()
 
     sg_json_path = Path("data/spacegroup_data.json")
     out_path     = Path("data/barnighausen_hall.json")
@@ -278,6 +302,10 @@ def main():
             f"  {len(valid_ita_pairs)} valid ITA pairs found in {elapsed_ita:.1f}s",
             flush=True,
         )
+
+    if args.sg is not None:
+        _run_single_sg(args.sg, hall_keys, ita_for, valid_ita_pairs)
+        return
 
     # ------------------------------------------------------------------
     # Phase 0: Pre-compute barnighausen_step for all valid ITA pairs.
