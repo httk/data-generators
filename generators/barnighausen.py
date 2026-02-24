@@ -18,6 +18,7 @@ Output per transformation:
 Returns [] for non-subgroup pairs; identity transform for from_sg == to_sg.
 """
 
+import functools
 from collections import Counter
 from fractions import Fraction
 from itertools import permutations, product
@@ -442,26 +443,38 @@ def _pos_key(pos):
     return tuple(round((x % 1.0) * 100000) for x in pos)
 
 
+@functools.lru_cache(maxsize=None)
+def _sg_ops_arrays(sg_H):
+    """Pre-extract all ops of sg_H as numpy float64 arrays (cached by identity).
+
+    Returns (R_all, t_all): shapes (n_ops, 3, 3) and (n_ops, 3), float64.
+    Cached on the sg_H object so work is done at most once per unique group.
+    """
+    ops = list(sg_H)
+    n = len(ops)
+    R = np.empty((n, 3, 3), dtype=np.float64)
+    t = np.empty((n, 3), dtype=np.float64)
+    for i, op in enumerate(ops):
+        R[i] = np.array(op.r().as_double(), dtype=np.float64).reshape(3, 3)
+        t[i] = np.array(op.t().as_double(), dtype=np.float64)
+    return R, t
+
+
 def _h_orbit(x_H_float, sg_H):
-    """Compute the full orbit of x_H_float under sg_H.
+    """Compute the full orbit of x_H_float under sg_H (vectorised numpy version).
 
     Returns list of distinct float 3-tuples deduplicated by _pos_key.
-    This correctly handles both exact crystallographic positions and
-    generic irrational ones from free-parameter WPs.
     """
+    R_all, t_all = _sg_ops_arrays(sg_H)
+    x = np.array(x_H_float, dtype=np.float64)
+    ys = (R_all @ x + t_all) % 1.0    # shape (n_ops, 3)
     seen = set()
     orbit = []
-    for op in sg_H:
-        r = list(op.r().as_double())
-        t = list(op.t().as_double())
-        y = tuple(
-            (sum(r[3*i+j] * x_H_float[j] for j in range(3)) + t[i]) % 1.0
-            for i in range(3)
-        )
-        key = _pos_key(y)
+    for y in ys:
+        key = _pos_key(y.tolist())
         if key not in seen:
             seen.add(key)
-            orbit.append(y)
+            orbit.append(tuple(y.tolist()))
     return orbit
 
 
@@ -507,17 +520,25 @@ def _find_wyckoff_with_h_op(wt_H, sg_H, x_H_float):
     """Like _find_wyckoff but also returns the H-op that maps x_H to canonical form.
 
     Returns (h_letter, R_H_int_3x3, t_H_frac_3) where (R_H, t_H) is the H-op
-    such that R_H @ x_H + t_H (mod 1) = sop_w(y) for the first orbit member y
-    whose sop_w image lands in orbit(x_H).
+    such that R_H @ x_H + t_H (mod 1) maps to the lex-min orbit member.
 
-    Algorithm: x_H ∈ WP w iff sop_w(y) ∈ orbit(x_H) for some y ∈ orbit(x_H).
-    The canonical representative used for orbit-distinctness is sop_w(y_match),
-    obtained from the first such y_match.  Two positions in the same H-orbit
-    produce the same sop_w(y_match) (same orbit → same canonical form) so
-    can_key is a consistent identifier for distinct H-orbits.
+    Single-pass implementation: uses pre-extracted numpy arrays from
+    _sg_ops_arrays so the second loop over sg_H is eliminated.
     """
-    orbit = list(_h_orbit(x_H_float, sg_H))
-    orbit_keys = {_pos_key(y) for y in orbit}
+    R_all, t_all = _sg_ops_arrays(sg_H)
+    x = np.array(x_H_float, dtype=np.float64)
+    imgs = (R_all @ x + t_all) % 1.0   # (n_ops, 3)
+
+    # Build orbit and record first op index for each distinct position
+    seen = {}        # pos_key -> op_index of first occurrence
+    orbit = []
+    orbit_keys = set()
+    for i, y in enumerate(imgs):
+        key = _pos_key(y.tolist())
+        if key not in seen:
+            seen[key] = i
+            orbit.append(tuple(y.tolist()))
+            orbit_keys.add(key)
 
     n = wt_H.size()
     order = sorted(range(n), key=lambda idx: wt_H.position(idx).multiplicity())
@@ -538,23 +559,18 @@ def _find_wyckoff_with_h_op(wt_H, sg_H, x_H_float):
         if not matched:
             continue
 
-        # Found the WP.  Use the lex-min orbit member as canonical position so
-        # that all points in the same H-orbit produce an identical can_key.
+        # Found the WP. Use lex-min orbit key as canonical position identifier.
         can_key = min(orbit_keys)
 
-        # Find the H-op that maps x_H_float to the orbit member with can_key
-        for op in sg_H:
-            r_h = list(op.r().as_double())
-            t_h = list(op.t().as_double())
-            img = tuple(
-                (sum(r_h[3*k+j] * x_H_float[j] for j in range(3)) + t_h[k]) % 1.0
-                for k in range(3)
-            )
-            if _pos_key(img) == can_key:
-                R_H_int = [[round(r_h[3*k+j]) for j in range(3)] for k in range(3)]
-                t_H_frac = [Fraction(round(x * 12), 12) for x in t_h]
-                letter = wp.letter()
-                return ('A' if letter == '@' else letter), R_H_int, t_H_frac
+        # Retrieve op by index — no second loop over sg_H needed.
+        op_idx = seen[can_key]
+        r_h = R_all[op_idx]
+        t_h = t_all[op_idx]
+
+        R_H_int = [[round(float(r_h[k, j])) for j in range(3)] for k in range(3)]
+        t_H_frac = [Fraction(round(float(t_h[k]) * 12), 12) for k in range(3)]
+        letter = wp.letter()
+        return ('A' if letter == '@' else letter), R_H_int, t_H_frac
 
     # Fallback: identity op for general position
     letter = wt_H.position(0).letter()
@@ -725,6 +741,7 @@ def _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H, P, p):
     g_images = _g_lattice_images_in_h_cell(P)   # list of Fraction 3-tuples
 
     splitting = {}
+    h_op_cache: dict = {}   # _pos_key(tp) → (h_letter, R_H_int, t_H_frac)
 
     for ig in range(wt_G.size()):
         wp_G = wt_G.position(ig)
@@ -754,8 +771,10 @@ def _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H, P, p):
             # Enumerate all G-lattice images of this point in [0,1)^3 of H-cell
             for img in g_images:
                 tp = tuple((x_H_raw[k] + float(img[k])) % 1.0 for k in range(3))
-                h_letter, R_H_int, t_H_frac = _find_wyckoff_with_h_op(
-                    wt_H, sg_H, tp)
+                tp_key = _pos_key(tp)
+                if tp_key not in h_op_cache:
+                    h_op_cache[tp_key] = _find_wyckoff_with_h_op(wt_H, sg_H, tp)
+                h_letter, R_H_int, t_H_frac = h_op_cache[tp_key]
                 h_count[h_letter] += 1
 
                 # Compute the canonical H position (fixed point of sop_H) that

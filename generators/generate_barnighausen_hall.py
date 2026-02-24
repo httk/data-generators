@@ -118,6 +118,7 @@ _G_ita_numbers: list = []   # used by ITA-phase workers
 _G_hall_keys: list = []     # used by Hall-phase workers
 _G_ita_for: dict = {}       # used by Hall-phase workers
 _G_valid_ita_pairs: frozenset = frozenset()  # used by Hall-phase workers
+_G_ita_results: dict = {}   # Phase 0 pre-computed barnighausen_step results
 
 
 def _worker_init():
@@ -132,6 +133,23 @@ def _check_ita_row(g: int) -> tuple:
     """Find all h values for which barnighausen_step(g, h) is non-empty."""
     valid_h = [h for h in _G_ita_numbers if _orig_std_step(g, h)]
     return g, valid_h
+
+
+def _compute_ita_pair(pair: tuple) -> tuple:
+    """Compute barnighausen_step(g, h) for one ITA pair, returning ((g,h), result)."""
+    g, h = pair
+    return (g, h), _orig_std_step(g, h)
+
+
+def _fast_std_step(g: int, h: int):
+    """Fast barnighausen_step using Phase 0 pre-computed results.
+
+    Same-SG pairs (g==h) fall back to the original function which returns
+    the trivial identity transform; all other pairs use the pre-computed dict.
+    """
+    if g == h:
+        return _orig_std_step(g, h)
+    return _G_ita_results.get((g, h), [])
 
 
 # ---------------------------------------------------------------------------
@@ -157,7 +175,7 @@ def _process_from_hall(from_hall: str) -> tuple:
 # ---------------------------------------------------------------------------
 
 def main():
-    global _G_ita_numbers, _G_hall_keys, _G_ita_for, _G_valid_ita_pairs
+    global _G_ita_numbers, _G_hall_keys, _G_ita_for, _G_valid_ita_pairs, _G_ita_results
 
     sg_json_path = Path("data/spacegroup_data.json")
     out_path     = Path("data/barnighausen_hall.json")
@@ -260,6 +278,58 @@ def main():
             f"  {len(valid_ita_pairs)} valid ITA pairs found in {elapsed_ita:.1f}s",
             flush=True,
         )
+
+    # ------------------------------------------------------------------
+    # Phase 0: Pre-compute barnighausen_step for all valid ITA pairs.
+    #
+    # Running this in the parent process (with workers inheriting via fork)
+    # eliminates per-worker recomputation of barnighausen_step: without this,
+    # each worker independently recomputes every ITA pair it encounters.
+    # Phase 0 reduces total work from O(n_pairs × n_workers) to O(n_pairs).
+    # ------------------------------------------------------------------
+    phase0_pairs = sorted(p for p in valid_ita_pairs if p[0] != p[1])
+    n0 = len(phase0_pairs)
+    print(
+        f"Phase 0: pre-computing {n0} ITA pairs"
+        f"  ({ncpus} workers) ...",
+        flush=True,
+    )
+    t0_phase0 = time.monotonic()
+    _G_ita_results.clear()
+    with mp.Pool(processes=ncpus, initializer=_worker_init) as pool0:
+        for done, ((g, h), result) in enumerate(
+            pool0.imap_unordered(_compute_ita_pair, phase0_pairs, chunksize=4),
+            1,
+        ):
+            _G_ita_results[(g, h)] = result
+            if done % 50 == 0 or done == n0:
+                elapsed0 = time.monotonic() - t0_phase0
+                rate0 = done / elapsed0 if elapsed0 > 0 else 0
+                eta0  = (n0 - done) / rate0 if rate0 > 0 else 0
+                print(
+                    f"  Phase0 [{done:4d}/{n0}]"
+                    f"  stored={sum(1 for r in _G_ita_results.values() if r)}"
+                    f"  ETA {eta0:.0f}s",
+                    flush=True,
+                )
+
+    elapsed0 = time.monotonic() - t0_phase0
+    nonzero0 = sum(1 for r in _G_ita_results.values() if r)
+    print(
+        f"  Phase 0 done: {nonzero0}/{n0} pairs with results  in {elapsed0:.1f}s",
+        flush=True,
+    )
+
+    # Patch barnighausen_step to use the pre-computed dict (inherited via fork).
+    _bnh_mod.barnighausen_step = _fast_std_step
+
+    # Pre-warm WP label map cache in the parent process so Phase 2 workers
+    # inherit the fully populated cache via fork.
+    print("Pre-warming WP label map cache ...", flush=True)
+    t_warm = time.monotonic()
+    for hk in hall_keys:
+        _bnh_mod._build_wp_label_map_cached(hk.replace('_', ' '))
+    print(f"  Done in {time.monotonic() - t_warm:.1f}s", flush=True)
 
     # ------------------------------------------------------------------
     # Phase 2: Hall-level computation in parallel.

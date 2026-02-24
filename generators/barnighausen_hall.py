@@ -31,6 +31,7 @@ cb_op rotation is always a signed permutation matrix for this dataset).  The
 Fraction type is used throughout for generality.
 """
 
+import functools
 from fractions import Fraction
 import json
 from pathlib import Path
@@ -243,6 +244,20 @@ def _build_wp_label_map(sgi_hall, sg_hall, T_std_to_hall, t_std_to_hall):
     return mapping
 
 
+@functools.lru_cache(maxsize=None)
+def _build_wp_label_map_cached(hall_symbol: str) -> dict:
+    """Build and cache the std→hall WP letter mapping for one Hall symbol.
+
+    hall_symbol must be in cctbx space-separated format (e.g. '-I 4 2 3').
+    Calling this in the parent process before forking workers pre-warms
+    the cache so all workers inherit the result via fork.
+    """
+    _, _, T_inv, t_inv = _cb_op_matrices(hall_symbol)
+    sgi_hall = sgtbx.space_group_info(symbol='Hall: ' + hall_symbol)
+    sg_hall  = sgi_hall.type().group()
+    return _build_wp_label_map(sgi_hall, sg_hall, T_inv, t_inv)
+
+
 # ---------------------------------------------------------------------------
 # Wyckoff splitting transformation
 # ---------------------------------------------------------------------------
@@ -339,15 +354,9 @@ def barnighausen_step_hall(from_hall_key, to_hall_key):
     if not std_results:
         return []
 
-    # Hall-setting space group objects for WP label mapping
-    sgi_G_hall = sgtbx.space_group_info(symbol='Hall: ' + from_hall_symbol)
-    sgi_H_hall = sgtbx.space_group_info(symbol='Hall: ' + to_hall_symbol)
-    sg_G_hall  = sgi_G_hall.type().group()
-    sg_H_hall  = sgi_H_hall.type().group()
-
-    # Build WP label maps: std letter → hall letter
-    g_label_map = _build_wp_label_map(sgi_G_hall, sg_G_hall, T_G_inv, t_G_inv)
-    h_label_map = _build_wp_label_map(sgi_H_hall, sg_H_hall, T_H_inv, t_H_inv)
+    # WP label maps: std letter → hall letter (cached by Hall symbol)
+    g_label_map = _build_wp_label_map_cached(from_hall_symbol)
+    h_label_map = _build_wp_label_map_cached(to_hall_symbol)
 
     hall_wyckoff_H = sg_data[to_hall_key].get('wyckoff', {})
 
