@@ -177,50 +177,89 @@ def main():
 
     ncpus = os.cpu_count() or 1
 
-    # ------------------------------------------------------------------
-    # Phase 1: find all valid (g, h) ITA pairs in parallel.
-    #
-    # Each worker receives one supergroup ITA number g and checks all 230
-    # possible subgroup ITA numbers h.  Results are collected into a
-    # frozenset used as an O(1) pre-filter in Phase 2.
-    # ------------------------------------------------------------------
     ita_numbers = sorted(set(ita_for.values()))
     m = len(ita_numbers)
 
-    # Set the global read by _check_ita_row BEFORE creating the pool.
-    _G_ita_numbers = ita_numbers
+    # ------------------------------------------------------------------
+    # Phase 1: determine valid (g, h) ITA pairs.
+    #
+    # Fast path: if wpsplittings_ita.json exists in the project root,
+    # read the known subgroup pairs from it directly (~1 second).
+    # This file lists all ITA Bärnighausen tree entries and covers every
+    # pair that barnighausen_step can find.
+    #
+    # Slow path: fall back to brute-force 230×230 barnighausen_step calls
+    # in parallel (may take hours on slow hardware).
+    # ------------------------------------------------------------------
+    ita_ref_path = _ROOT / "wpsplittings_ita.json"
 
-    print(
-        f"Pre-computing valid ITA pairs"
-        f"  ({m}×{m}={m*m:,} checks, {ncpus} workers,"
-        f"  start_method={mp.get_start_method()}) ...",
-        flush=True,
-    )
+    if ita_ref_path.exists():
+        print(f"Loading valid ITA pairs from {ita_ref_path} ...", flush=True)
+        t_ita = time.monotonic()
+        with open(ita_ref_path, encoding="utf-8") as f:
+            ita_ref = json.load(f)
 
-    valid_ita_pairs_list: list = []
-    t_ita = time.monotonic()
+        valid_ita_pairs_set: set = set()
+        for from_ita_str, sg_entry in ita_ref.items():
+            from_ita = int(from_ita_str)
+            for rel in sg_entry["data"].values():
+                to_ita = rel["int_number"]
+                valid_ita_pairs_set.add((from_ita, to_ita))
 
-    with mp.Pool(processes=ncpus, initializer=_worker_init) as ita_pool:
-        for gi, (g, valid_h) in enumerate(
-            ita_pool.imap_unordered(_check_ita_row, ita_numbers, chunksize=1),
-            1,
-        ):
-            valid_ita_pairs_list.extend((g, h) for h in valid_h)
-            elapsed = time.monotonic() - t_ita
-            rate    = gi / elapsed if elapsed > 0 else 0
-            eta     = (m - gi) / rate if rate > 0 else 0
-            print(
-                f"  ITA [{gi:3d}/{m}]  g={g:<4d}"
-                f"  found={len(valid_ita_pairs_list)}  ETA {eta:.0f}s",
-                flush=True,
-            )
+        # Always include same-SG pairs (trivial identity embedding).
+        for g in ita_numbers:
+            valid_ita_pairs_set.add((g, g))
 
-    valid_ita_pairs = frozenset(valid_ita_pairs_list)
-    elapsed_ita = time.monotonic() - t_ita
-    print(
-        f"  {len(valid_ita_pairs)} valid ITA pairs found in {elapsed_ita:.1f}s",
-        flush=True,
-    )
+        valid_ita_pairs = frozenset(valid_ita_pairs_set)
+        elapsed_ita = time.monotonic() - t_ita
+        print(
+            f"  {len(valid_ita_pairs)} valid ITA pairs loaded in {elapsed_ita:.2f}s"
+            f"  (skipped brute-force Phase 1)",
+            flush=True,
+        )
+
+    else:
+        # ------------------------------------------------------------------
+        # Slow path: brute-force Phase 1.
+        # Each worker receives one supergroup ITA number g and checks all
+        # 230 possible subgroup ITA numbers h.  Results are collected into
+        # a frozenset used as an O(1) pre-filter in Phase 2.
+        # ------------------------------------------------------------------
+
+        # Set the global read by _check_ita_row BEFORE creating the pool.
+        _G_ita_numbers = ita_numbers
+
+        print(
+            f"Pre-computing valid ITA pairs"
+            f"  ({m}×{m}={m*m:,} checks, {ncpus} workers,"
+            f"  start_method={mp.get_start_method()}) ...",
+            flush=True,
+        )
+
+        valid_ita_pairs_list: list = []
+        t_ita = time.monotonic()
+
+        with mp.Pool(processes=ncpus, initializer=_worker_init) as ita_pool:
+            for gi, (g, valid_h) in enumerate(
+                ita_pool.imap_unordered(_check_ita_row, ita_numbers, chunksize=1),
+                1,
+            ):
+                valid_ita_pairs_list.extend((g, h) for h in valid_h)
+                elapsed = time.monotonic() - t_ita
+                rate    = gi / elapsed if elapsed > 0 else 0
+                eta     = (m - gi) / rate if rate > 0 else 0
+                print(
+                    f"  ITA [{gi:3d}/{m}]  g={g:<4d}"
+                    f"  found={len(valid_ita_pairs_list)}  ETA {eta:.0f}s",
+                    flush=True,
+                )
+
+        valid_ita_pairs = frozenset(valid_ita_pairs_list)
+        elapsed_ita = time.monotonic() - t_ita
+        print(
+            f"  {len(valid_ita_pairs)} valid ITA pairs found in {elapsed_ita:.1f}s",
+            flush=True,
+        )
 
     # ------------------------------------------------------------------
     # Phase 2: Hall-level computation in parallel.
