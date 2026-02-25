@@ -1,6 +1,6 @@
 PYTHON ?= python3
 
-data: spgpinfo_sitesym_orbits_affine.json spacegroup_data.json barnighausen_hall.json
+data: spgpinfo_sitesym_orbits_affine.json spacegroup_data.json group_to_subgroup_map.json barnighausen_hall.json
 
 clean:
 	find . -name "*.pyc" -print0 | xargs -0 rm -f
@@ -15,7 +15,10 @@ spgpinfo_sitesym_orbits_affine.json:
 spacegroup_data.json:
 	cd data && $(PYTHON) ../generators/extract_spacegroup_data.py
 
-barnighausen_hall.json: spacegroup_data.json
+group_to_subgroup_map.json: spacegroup_data.json
+	cd data && $(PYTHON) ../generators/generate_group_to_subgroup_map.py
+
+barnighausen_hall.json: spacegroup_data.json group_to_subgroup_map.json
 	cd data && $(PYTHON) ../generators/generate_barnighausen_hall.py
 
 format:
