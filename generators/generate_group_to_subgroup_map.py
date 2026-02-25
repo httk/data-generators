@@ -3,14 +3,19 @@
 
 Generate group_to_subgroup_map.json: for each ITA space group number (1–230),
 the sorted list of ITA space group numbers H such that barnighausen_step(G, H)
-returns a non-empty result (i.e. H is a genuine subgroup of G).
+returns a non-empty result at a maximal-subgroup index ∈ {2, 3, 4, 5, 7, 9}.
 
-Trivial same-group pairs (G == H) are excluded; those are always valid and
-generate_barnighausen_hall.py adds them automatically.
+Includes:
+  - t-subgroups (translationengleiche): H has smaller point group, det(P)=1
+  - k-subgroups (klassengleiche): same point group; includes centering-change
+    (e.g. P→C, I→P) and isomorphic subgroups (from_sg == to_sg, det(P) > 1)
 
-The file is small (< 100 KB) and is intended to be a stable, pre-computed
-input to generate_barnighausen_hall.py, letting it skip the expensive pair-
-filtering step (Phases 1a and 1b) on every regeneration run.
+Maximality filter: a pair (G, H) is kept only if there is no intermediate M
+such that both (G, M) and (M, H) are also valid subgroup pairs.  This matches
+the ITA definition of a maximal subgroup.
+
+The file is a stable, pre-computed input to generate_barnighausen_hall.py,
+letting it skip the expensive pair-filtering step on every regeneration run.
 
 Run from the data/ directory, same convention as the other generators:
 
@@ -29,7 +34,8 @@ group_to_subgroup_map.json in the current working directory.
     }
 
 All 230 ITA space group numbers appear as keys; values are sorted lists of
-subgroup ITA numbers.
+maximal subgroup ITA numbers (may include the same number as the key for
+isomorphic subgroups).
 """
 
 import json
@@ -147,17 +153,22 @@ def main():
     ita_numbers = list(range(1, 231))
     ncpus       = os.cpu_count() or 1
 
-    # Phase 1a: instant necessary-condition pre-filter
-    n_total  = len(ita_numbers) * (len(ita_numbers) - 1)   # excluding same-SG
-    t_1a     = time.monotonic()
-    candidates = [
+    # Phase 1a: instant necessary-condition pre-filter for cross-SG pairs.
+    # Same-SG (isomorphic) pairs are always candidates and added directly.
+    n_cross_total = len(ita_numbers) * (len(ita_numbers) - 1)
+    t_1a          = time.monotonic()
+    cross_sg = [
         (g, h) for g in ita_numbers for h in ita_numbers
         if g != h and _possible_subgroup(g, h)
     ]
+    same_sg  = [(g, g) for g in ita_numbers]   # isomorphic subgroups
+    candidates = same_sg + cross_sg
     elapsed_1a = time.monotonic() - t_1a
     print(
-        f"Phase 1a: {len(candidates):,} candidates after necessary-condition pre-filter"
-        f"  ({n_total - len(candidates):,} of {n_total:,} eliminated in {elapsed_1a:.3f}s)",
+        f"Phase 1a: {len(cross_sg):,} cross-SG candidates after necessary-condition pre-filter"
+        f"  ({n_cross_total - len(cross_sg):,} of {n_cross_total:,} eliminated in {elapsed_1a:.3f}s)",
+        f"\n          + {len(same_sg)} same-SG (isomorphic) pairs",
+        f"  → {len(candidates):,} total",
         flush=True,
     )
 
@@ -187,14 +198,52 @@ def main():
                 )
 
     elapsed_1b = time.monotonic() - t_1b
+    n_same_sg  = sum(1 for g, h in valid_pairs if g == h)
+    n_cross_sg = len(valid_pairs) - n_same_sg
     print(
-        f"Phase 1b done: {len(valid_pairs)} valid cross-SG pairs in {elapsed_1b:.1f}s",
+        f"Phase 1b done: {len(valid_pairs)} valid pairs"
+        f" ({n_cross_sg} cross-SG + {n_same_sg} isomorphic) in {elapsed_1b:.1f}s",
+        flush=True,
+    )
+
+    # -----------------------------------------------------------------------
+    # Phase 1c: maximality filter.
+    # Keep (G, H) only if there is no intermediate M such that both
+    # (G, M) and (M, H) are valid pairs.  This removes non-maximal
+    # relationships that barnighausen_step may find (e.g. subgroups at
+    # composite indices that factor through an intermediate group).
+    # O(|valid_pairs| * 230), manageable given |valid_pairs| ~ a few thousand.
+    # -----------------------------------------------------------------------
+    print("Phase 1c: maximality filter ...", flush=True)
+    t_1c = time.monotonic()
+
+    # Build adjacency: g → set of direct subgroups h (before maximality filter)
+    sub_of: dict[int, set[int]] = {g: set() for g in ita_numbers}
+    for g, h in valid_pairs:
+        sub_of[g].add(h)
+
+    maximal_pairs: set[tuple[int, int]] = set()
+    for g, h in valid_pairs:
+        # Check whether any M ≠ g, M ≠ h satisfies g→M and M→h
+        is_maximal = not any(
+            m != g and m != h and h in sub_of[m]
+            for m in sub_of[g]
+        )
+        if is_maximal:
+            maximal_pairs.add((g, h))
+
+    elapsed_1c = time.monotonic() - t_1c
+    n_removed  = len(valid_pairs) - len(maximal_pairs)
+    print(
+        f"Phase 1c done: {len(maximal_pairs)} maximal pairs"
+        f" ({n_removed} non-maximal removed) in {elapsed_1c:.1f}s",
         flush=True,
     )
 
     # Build output: all 230 SG numbers as keys, sorted subgroup lists as values.
+    # H values are always in 1–230, so iterate over ita_numbers directly.
     result = {
-        g: sorted(h for h in ita_numbers if (g, h) in valid_pairs)
+        g: sorted(h for h in ita_numbers if (g, h) in maximal_pairs)
         for g in ita_numbers
     }
 
@@ -203,7 +252,7 @@ def main():
         json.dump({str(k): v for k, v in result.items()}, f, indent=2)
 
     total = sum(len(v) for v in result.values())
-    print(f"Done.  {total} subgroup relationships stored.", flush=True)
+    print(f"Done.  {total} maximal subgroup relationships stored.", flush=True)
 
 
 if __name__ == "__main__":

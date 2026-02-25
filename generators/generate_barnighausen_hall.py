@@ -123,11 +123,8 @@ def _compute_ita_pair(pair: tuple) -> tuple:
 def _fast_std_step(g: int, h: int):
     """Fast barnighausen_step using Phase 0 pre-computed results.
 
-    Same-SG pairs (g==h) fall back to the original function which returns
-    the trivial identity transform; all other pairs use the pre-computed dict.
+    All pairs (including isomorphic same-SG pairs) use the pre-computed dict.
     """
-    if g == h:
-        return _orig_std_step(g, h)
     return _G_ita_results.get((g, h), [])
 
 
@@ -225,18 +222,21 @@ def main():
             int(k): v for k, v in json.load(f).items()
         }
 
-    # Build valid_ita_pairs from the map plus trivial same-SG pairs.
+    # Build valid_ita_pairs directly from the map.
+    # The map now includes isomorphic (same-SG) pairs where they exist as
+    # maximal subgroups, so we no longer add all same-SG pairs blindly.
     ita_numbers = sorted(set(ita_for.values()))
-    valid_ita_pairs_set: set = {(g, g) for g in ita_numbers}
+    valid_ita_pairs_set: set = set()
     for g, hs in subgroup_map.items():
         for h in hs:
             valid_ita_pairs_set.add((g, h))
     valid_ita_pairs = frozenset(valid_ita_pairs_set)
 
-    n_cross = len(valid_ita_pairs) - len(ita_numbers)
+    n_same  = sum(1 for g, h in valid_ita_pairs if g == h)
+    n_cross = len(valid_ita_pairs) - n_same
     print(
-        f"  {n_cross} cross-SG subgroup pairs from map"
-        f" + {len(ita_numbers)} same-SG  ({len(valid_ita_pairs)} total)",
+        f"  {n_cross} cross-SG + {n_same} isomorphic pairs from map"
+        f"  ({len(valid_ita_pairs)} total)",
         flush=True,
     )
 
@@ -250,22 +250,20 @@ def main():
     if args.sg is not None:
         from_ita = args.sg
         valid_sg_pairs = frozenset(
-            {(from_ita, from_ita)} | {(from_ita, h) for h in subgroup_map.get(from_ita, [])}
+            (from_ita, h) for h in subgroup_map.get(from_ita, [])
         )
         _run_single_sg(from_ita, hall_keys, ita_for, valid_sg_pairs)
         return
 
     # ------------------------------------------------------------------
-    # Phase 0: Pre-compute barnighausen_step for all valid cross-SG pairs.
+    # Phase 0: Pre-compute barnighausen_step for all valid ITA pairs.
     #
     # Running this in the parent process (with workers inheriting via fork)
-    # eliminates per-worker recomputation: without this, each worker would
-    # independently recompute every ITA pair it encounters.
-    # Phase 0 is now fast because valid_ita_pairs contains only the pairs
-    # confirmed by group_to_subgroup_map.json, not the full ~16 000
-    # pre-filter candidates.
+    # eliminates per-worker recomputation.  All pairs come from the map,
+    # including isomorphic (same-SG) ones, so same-SG pairs are pre-computed
+    # here too rather than handled separately.
     # ------------------------------------------------------------------
-    phase0_pairs = sorted(p for p in valid_ita_pairs if p[0] != p[1])
+    phase0_pairs = sorted(valid_ita_pairs)
     n0 = len(phase0_pairs)
     print(
         f"Phase 0: pre-computing {n0} ITA pairs  ({ncpus} workers) ...",
