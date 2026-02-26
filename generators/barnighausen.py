@@ -309,7 +309,14 @@ _I3_NP = np.eye(3, dtype=np.int64)
 def _rot_and_inject_ok(h_ops_np, P):
     """p-independent pre-check: returns True only if, for every H-op:
       (a) R_G = P @ R_H @ P_adj / det is an integer matrix, AND
-      (b) the (R_G, P*t_H mod 12) pairs are all distinct (structural injectivity).
+      (b) the (R_G, P*t_H) pairs are all distinct (structural injectivity).
+
+    Injectivity is checked using P*t_H WITHOUT mod 12, so that centering
+    translations that map to full G-lattice vectors (P*t_H divisible by 12)
+    are still treated as distinct from the zero translation.  This is correct
+    for the infinite-group embedding: (E, n*lattice) and (E, 0) are different
+    space-group elements even though both are represented by (E, 0) in the
+    mod-1 quotient.
 
     Changing p cannot fix a failure here, so P matrices that fail need not be
     retried with non-trivial origin shifts.
@@ -328,7 +335,7 @@ def _rot_and_inject_ok(h_ops_np, P):
             return False                        # non-integer rotation
         R_G_n = R_G_det // det
         r_key = tuple(int(x) for x in R_G_n.flatten())
-        Pt_H_key = tuple(int(x) for x in (P_np @ t_H_n % 12))
+        Pt_H_key = tuple(int(x) for x in (P_np @ t_H_n))   # no mod 12
         key = (r_key, Pt_H_key)
         if key in seen:
             return False                        # structurally non-injective
@@ -342,15 +349,20 @@ def _precompute_for_P(h_ops_np, P):
     Returns (r_keys, I_minus_R_G_stack, Pt_H_stack) where:
       r_keys           : list of n_ops Python-int tuples  (rotation keys)
       I_minus_R_G_stack: ndarray (n_ops, 3, 3) int64  — (I - R_G) per H-op
-      Pt_H_stack       : ndarray (n_ops, 3)    int64  — P @ t_H mod 12 per H-op
+      Pt_H_stack       : ndarray (n_ops, 3)    int64  — P @ t_H (unmodded) per H-op
+
+    Pt_H is stored WITHOUT mod 12 so that centering translations that map to
+    full G-lattice vectors remain distinguishable in the injectivity check.
+    _check_p0_precomp and _check_precomp apply % 12 when querying g_ops_set.
 
     Returns None if:
       • det(P) == 0
       • any H-op yields a non-integer R_G  (rotation filter)
-      • (R_G, P*t_H mod 12) pairs not all distinct  (injectivity filter)
+      • (R_G, P*t_H) pairs not all distinct  (injectivity filter, unmodded)
 
     Injectivity guaranteed for *all* p once this check passes:
       • If R_G_i == R_G_j and Pt_H_i != Pt_H_j → t_G_i - t_G_j = Pt_H_i - Pt_H_j ≠ 0
+        (mod 12 may make them equal, but they remain distinct space-group elements)
       • If R_G_i != R_G_j → r_key_i != r_key_j → op_keys differ regardless of p
     So the image_set check is not needed in _check_p0_precomp / _check_precomp.
     """
@@ -371,17 +383,17 @@ def _precompute_for_P(h_ops_np, P):
         if np.any(R_G_det % det != 0):
             return None                     # non-integer rotation
         R_G_n    = R_G_det // det
-        Pt_H_n   = (P_np @ t_H_n) % 12
+        Pt_H_n   = P_np @ t_H_n            # no mod 12 — keep full integer value
 
         r_key    = tuple(R_G_n.flatten().tolist())
-        pt_h_key = tuple(Pt_H_n.tolist())
+        pt_h_key = tuple(Pt_H_n.tolist())  # unmodded for injectivity
         inj_key  = (r_key, pt_h_key)
         if inj_key in seen:
             return None                     # non-injective for any p
         seen.add(inj_key)
 
         I_minus_R_G[i] = _I3_NP - R_G_n
-        Pt_H[i]        = Pt_H_n
+        Pt_H[i]        = Pt_H_n            # stored unmodded
         r_keys.append(r_key)
 
     return (r_keys, I_minus_R_G, Pt_H)
@@ -390,12 +402,13 @@ def _precompute_for_P(h_ops_np, P):
 def _check_p0_precomp(g_ops_set, precomp):
     """Check H ≤ G for origin shift p = 0 using precomputed P data.
 
-    For p = 0: t_G = P @ t_H mod 1, which is exactly Pt_H (already stored).
-    No matmul needed.  Injectivity guaranteed by _precompute_for_P.
+    For p = 0: t_G = P @ t_H mod 1.  Pt_H is stored unmodded; apply % 12
+    here for the g_ops_set membership test.
+    Injectivity guaranteed by _precompute_for_P.
     """
     r_keys, _imrg, Pt_H = precomp
     for r_key, t_arr in zip(r_keys, Pt_H):
-        if (r_key, tuple(t_arr.tolist())) not in g_ops_set:
+        if (r_key, tuple((t_arr % 12).tolist())) not in g_ops_set:
             return False
     return True
 

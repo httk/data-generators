@@ -121,13 +121,28 @@ _SG_PREFILTER = {n: _sg_prefilter_data(n) for n in range(1, 231)}
 
 
 def _possible_subgroup(g, h):
-    """Return True if H could possibly be a subgroup of G."""
+    """Return True if H could possibly be a subgroup of G.
+
+    Three necessary conditions checked:
+    (1) Point-group order: |pt_G| divisible by |pt_H|.
+    (2) Crystal-system rank of H ≤ rank of G.
+    (3) Centering: for k-subgroups (same pg_order) any centering change is
+        allowed; for t-subgroups with rank decrease, centering can increase
+        (e.g. cubic P → rhombohedral R, tetragonal P → orthorhombic C);
+        for t-subgroups within the same rank, H centering must not exceed G's.
+        This covers all 183 ITA entries with ph_cmult > pg_cmult while adding
+        the minimum set of false-positive candidates.
+    """
     pg, ph = _SG_PREFILTER[g], _SG_PREFILTER[h]
-    return (
-        pg["pgorder"] % ph["pgorder"] == 0
-        and ph["rank"]  <= pg["rank"]
-        and ph["cmult"] <= pg["cmult"]
-    )
+    if not (pg["pgorder"] % ph["pgorder"] == 0 and ph["rank"] <= pg["rank"]):
+        return False
+    if ph["cmult"] <= pg["cmult"]:
+        return True                         # centering non-increasing: always ok
+    # ph["cmult"] > pg["cmult"]:
+    # Valid for k-subgroups (same pg_order) and for t-subgroups that cross to a
+    # lower crystal-system rank (empirically confirmed from ITA reference).
+    return (pg["pgorder"] == ph["pgorder"]  # k-subgroup: centering can change
+            or pg["rank"] > ph["rank"])     # t-subgroup crossing to lower system
 
 
 # ---------------------------------------------------------------------------
@@ -135,9 +150,13 @@ def _possible_subgroup(g, h):
 # ---------------------------------------------------------------------------
 
 def _compute_ita_pair(pair: tuple) -> tuple:
-    """Return ((g, h), True) if barnighausen_step finds a valid embedding."""
+    """Return ((g, h), frozenset_of_indices) for barnighausen_step results.
+
+    The frozenset is empty if no valid embedding exists.
+    """
     g, h = pair
-    return (g, h), bool(barnighausen_step(g, h))
+    results = barnighausen_step(g, h)
+    return (g, h), frozenset(r['index'] for r in results)
 
 
 def _worker_init():
@@ -178,16 +197,18 @@ def main():
         f"Phase 1b: barnighausen_step for {n_cand:,} pairs  ({ncpus} workers) ...",
         flush=True,
     )
-    t_1b       = time.monotonic()
+    t_1b        = time.monotonic()
     valid_pairs: set = set()
+    pair_indices: dict = {}   # (g, h) → frozenset of indices found
 
     with mp.Pool(processes=ncpus, initializer=_worker_init) as pool:
-        for done, ((g, h), is_valid) in enumerate(
+        for done, ((g, h), indices) in enumerate(
             pool.imap_unordered(_compute_ita_pair, candidates, chunksize=4),
             1,
         ):
-            if is_valid:
+            if indices:
                 valid_pairs.add((g, h))
+                pair_indices[(g, h)] = indices
             if done % 100 == 0 or done == n_cand:
                 elapsed = time.monotonic() - t_1b
                 rate    = done / elapsed if elapsed > 0 else 0
@@ -207,15 +228,30 @@ def main():
     )
 
     # -----------------------------------------------------------------------
-    # Phase 1c: maximality filter.
-    # Keep (G, H) only if there is no intermediate M such that both
-    # (G, M) and (M, H) are valid pairs.  This removes non-maximal
-    # relationships that barnighausen_step may find (e.g. subgroups at
-    # composite indices that factor through an intermediate group).
-    # O(|valid_pairs| * 230), manageable given |valid_pairs| ~ a few thousand.
+    # Phase 1c: index-aware maximality filter.
+    #
+    # A subgroup pair (G, H) at index n is maximal iff there is no intermediate
+    # M such that [G:M] = n1 and [M:H] = n2 with n1 * n2 = n.
+    #
+    # Key insight: if barnighausen_step returns ANY result at a PRIME index
+    # (2, 3, 5, or 7) for (G, H), that relationship is trivially maximal —
+    # a prime index cannot be factored into two factors both ≥ 2, so no
+    # intermediate M can exist for that index.  Such pairs are ALWAYS kept.
+    #
+    # For pairs whose only indices are composite (4 = 2×2, 9 = 3×3), the
+    # graph-reachability check is applied: keep (G, H) only if no M satisfies
+    # G→M and M→H in the valid-pair graph.
+    #
+    # NOTE: barnighausen_step computes idx = det_P × order_z(G) / order_z(H),
+    # which equals the true group-theoretic index [G:H] directly.  No
+    # centering-multiplicity conversion is applied; such a conversion was found
+    # to cause false positives (non-maximal pairs with idx=4, cmult_G=2,
+    # cmult_H=1 were incorrectly treated as prime-index maximal subgroups).
     # -----------------------------------------------------------------------
-    print("Phase 1c: maximality filter ...", flush=True)
+    print("Phase 1c: index-aware maximality filter ...", flush=True)
     t_1c = time.monotonic()
+
+    _PRIME_INDICES = frozenset({2, 3, 5, 7})
 
     # Build adjacency: g → set of direct subgroups h (before maximality filter)
     sub_of: dict[int, set[int]] = {g: set() for g in ita_numbers}
@@ -224,7 +260,15 @@ def main():
 
     maximal_pairs: set[tuple[int, int]] = set()
     for g, h in valid_pairs:
-        # Check whether any M ≠ g, M ≠ h satisfies g→M and M→h
+        indices = pair_indices.get((g, h), frozenset())
+
+        # Prime-index results are trivially maximal — keep unconditionally.
+        if indices & _PRIME_INDICES:
+            maximal_pairs.add((g, h))
+            continue
+
+        # All indices are composite (4 or 9): apply graph-reachability check.
+        # Keep only if no M ≠ g, M ≠ h satisfies g→M and M→h.
         is_maximal = not any(
             m != g and m != h and h in sub_of[m]
             for m in sub_of[g]
