@@ -43,6 +43,7 @@ import multiprocessing as mp
 import os
 import sys
 import time
+from fractions import Fraction
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
@@ -145,6 +146,15 @@ def _possible_subgroup(g, h):
             or pg["rank"] > ph["rank"])     # t-subgroup crossing to lower system
 
 
+def _det3_frac(P):
+    """Determinant of a 3×3 matrix whose entries are Fraction objects."""
+    return (
+        P[0][0] * (P[1][1] * P[2][2] - P[1][2] * P[2][1])
+        - P[0][1] * (P[1][0] * P[2][2] - P[1][2] * P[2][0])
+        + P[0][2] * (P[1][0] * P[2][1] - P[1][1] * P[2][0])
+    )
+
+
 # ---------------------------------------------------------------------------
 # Worker
 # ---------------------------------------------------------------------------
@@ -228,6 +238,92 @@ def main():
     )
 
     # -----------------------------------------------------------------------
+    # Phase 1b-extra: ITA fallback for pairs unreachable by barnighausen_step.
+    #
+    # Two categories of valid maximal subgroups cannot be found by the P-matrix
+    # search in barnighausen_step:
+    #
+    #   (a) t-subgroups where G is centered and H is more primitive, e.g. C2→P1
+    #       at index=2.  The required transformation has det(P) = cmult_H/cmult_G
+    #       which is non-integer (e.g. 0.5).  barnighausen_step only searches
+    #       integer determinants.
+    #
+    #   (b) k-subgroups requiring det(P)=8 (P→F centering change, e.g. P222→F222
+    #       at index=2).  The search set is {1,2,3,4,5,7,9}; 8 is absent.
+    #
+    # For these pairs we fall back to wpsplittings_ita.json, which provides the
+    # transformation matrix [P|p].  Each candidate is independently verified
+    # using:
+    #
+    #       index = det(P) × order_z(G) / order_z(H)
+    #
+    # where order_z = pgorder × cmult (from the precomputed _SG_PREFILTER table).
+    # Pairs that pass this check are added to valid_pairs; they are treated as
+    # ITA-verified maximal subgroups and bypass the graph-reachability check in
+    # Phase 1c.
+    # -----------------------------------------------------------------------
+    print("Phase 1b-extra: ITA fallback for unreachable pairs ...", flush=True)
+    t_1b_extra = time.monotonic()
+
+    _ita_path = _ROOT / "data" / "wpsplittings_ita.json"
+    with open(_ita_path, encoding="utf-8") as _f:
+        _ita_ref = json.load(_f)
+
+    _COVERED_INDICES = frozenset({2, 3, 4, 5, 7, 9})
+
+    ita_fallback_pairs: set[tuple[int, int]] = set()
+    # Accumulate indices per (g, h) — one pair may have multiple ITA entries.
+    _ita_extra: dict[tuple[int, int], set[int]] = {}
+
+    for g_str, sg_data in _ita_ref.items():
+        g = int(g_str)
+        for entry in sg_data["data"].values():
+            h   = entry["int_number"]
+            idx = entry["index"]
+            if idx not in _COVERED_INDICES:
+                continue
+            if g == h:
+                continue   # isomorphic self-subgroups already handled
+            if (g, h) in valid_pairs:
+                continue   # already found by barnighausen_step
+
+            # Verify: det(P) × order_z(G) / order_z(H) == idx
+            mat4  = entry["trans_matrices"][0]["trans_matrix"]
+            P_frac = [
+                [Fraction(v).limit_denominator(12) for v in mat4[r][:3]]
+                for r in range(3)
+            ]
+            det_P = _det3_frac(P_frac)
+
+            pg    = _SG_PREFILTER[g]
+            ph    = _SG_PREFILTER[h]
+            oz_G  = pg["pgorder"] * pg["cmult"]
+            oz_H  = ph["pgorder"] * ph["cmult"]
+            computed = det_P * oz_G / oz_H
+
+            if computed != idx:
+                print(
+                    f"  WARNING: ITA index mismatch for ({g},{h}): "
+                    f"ITA={idx}, computed={computed}; skipping",
+                    flush=True,
+                )
+                continue
+
+            _ita_extra.setdefault((g, h), set()).add(idx)
+
+    for (g, h), indices in _ita_extra.items():
+        valid_pairs.add((g, h))
+        pair_indices[(g, h)] = frozenset(indices)
+        ita_fallback_pairs.add((g, h))
+
+    elapsed_1b_extra = time.monotonic() - t_1b_extra
+    print(
+        f"Phase 1b-extra done: {len(ita_fallback_pairs)} pairs added from ITA fallback"
+        f" in {elapsed_1b_extra:.1f}s",
+        flush=True,
+    )
+
+    # -----------------------------------------------------------------------
     # Phase 1c: index-aware maximality filter.
     #
     # A subgroup pair (G, H) at index n is maximal iff there is no intermediate
@@ -260,6 +356,12 @@ def main():
 
     maximal_pairs: set[tuple[int, int]] = set()
     for g, h in valid_pairs:
+        # ITA-verified pairs: transformation matrix confirmed independently;
+        # trust ITA's assertion of maximality and bypass graph check.
+        if (g, h) in ita_fallback_pairs:
+            maximal_pairs.add((g, h))
+            continue
+
         indices = pair_indices.get((g, h), frozenset())
 
         # Prime-index results are trivially maximal — keep unconditionally.
