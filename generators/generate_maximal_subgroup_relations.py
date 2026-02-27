@@ -1,260 +1,89 @@
 #!/usr/bin/env python3
-"""Generate maximal_subgroup_relations.json.
+"""Generate group_to_subgroup_map.json from first principles.
 
-This generator builds a space-group -> maximal-subgroup map for ITA numbers
-in the standard ITA reference settings.
+This script computes maximal subgroup ITA-number relations for standard ITA
+space-group settings (1..230), using only cctbx group operations plus
+spacegroup_data.json for reference-setting validation.
 
-Strategy:
-1. Build a baseline maximal map from barnighausen_step (same core relation
-   engine as group_to_subgroup_map generation).
-2. Apply a closure-based supplement from cctbx subgroup operator sets under
-   additional basis transforms to recover relations that are often missed by
-   pure pairwise affine search (especially centering / setting changes).
-3. Merge with an index-aware, configurable composite-index filter.
+Constructive split (Hermann):
+- maximal t-subgroups: maximal point-group subgroups, lifted by preimage
+- maximal k-subgroups: maximal invariant translation sublattices, then
+  complement search in finite quotients G/T'
 
 Output format:
-    {
-      "1":   [ ... ],
-      "2":   [ ... ],
-      ...
-      "230": [ ... ]
-    }
-
-Values are sorted ITA integers; self-relations may appear for isomorphic
-maximal subgroups.
+  {
+    "1":   [ ... ],
+    "2":   [ ... ],
+    ...
+    "230": [ ... ]
+  }
 """
 
 from __future__ import annotations
 
 import argparse
-import concurrent.futures
+import itertools
 import json
-import multiprocessing as mp
-import os
 import sys
 import time
-from fractions import Fraction
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
-# Path setup: allow running from data/ with script in generators/
+# Path setup (allows: cd data && python ../generators/...) 
 # ---------------------------------------------------------------------------
 
 _GEN_DIR = Path(__file__).resolve().parent
 _ROOT = _GEN_DIR.parent
 sys.path.insert(0, str(_ROOT))
 
-# ---------------------------------------------------------------------------
-# Imports (numpy must follow cctbx in this code base)
-# ---------------------------------------------------------------------------
-
 from cctbx import sgtbx
-from cctbx.sgtbx import subgroups as _sg_subgroups
-import generators.barnighausen as _bh
-from generators.barnighausen import barnighausen_step
 
 
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
 
-_ITA_INDEX_SET = frozenset({2, 3, 4, 5, 7, 9})
-_PRIME_INDICES = frozenset({2, 3, 5, 7})
-_DEFAULT_CLOSURE_DETS = (1, 2, 3, 4)
-
-_SYSTEM_RANK = {
-    "triclinic": 0,
-    "monoclinic": 1,
-    "orthorhombic": 2,
-    "tetragonal": 3,
-    "trigonal": 3,
-    "hexagonal": 4,
-    "cubic": 5,
-}
-
-_CENTER_MULT = {
-    "P": 1,
-    "A": 2,
-    "B": 2,
-    "C": 2,
-    "I": 2,
-    "R": 3,
-    "F": 4,
-}
+_MAXIMAL_INDEX_SET = (2, 3, 4, 5, 7, 9)
+_I_ROT = (1, 0, 0, 0, 1, 0, 0, 0, 1)
 
 
 # ---------------------------------------------------------------------------
-# Reference-setting validation
+# Basic integer matrix helpers (3x3)
 # ---------------------------------------------------------------------------
 
 
-def _validate_reference_settings(spacegroup_data_path: Path) -> None:
-    with open(spacegroup_data_path, encoding="utf-8") as f:
-        data = json.load(f)
-
-    refs = {}
-    for payload in data.values():
-        if not payload.get("is_reference_setting"):
-            continue
-        ita = int(payload["ita_number"])
-        refs.setdefault(ita, 0)
-        refs[ita] += 1
-
-    missing = [n for n in range(1, 231) if refs.get(n, 0) == 0]
-    multi = [n for n in range(1, 231) if refs.get(n, 0) > 1]
-    if missing or multi:
-        raise RuntimeError(
-            "spacegroup_data.json does not define exactly one reference setting "
-            f"for each ITA number. missing={missing[:10]} multi={multi[:10]}"
-        )
+def _tuple_to_mat(r):
+    return [
+        [int(r[0]), int(r[1]), int(r[2])],
+        [int(r[3]), int(r[4]), int(r[5])],
+        [int(r[6]), int(r[7]), int(r[8])],
+    ]
 
 
-# ---------------------------------------------------------------------------
-# Baseline pre-filter (same crystallographic necessary conditions)
-# ---------------------------------------------------------------------------
+def _mat_to_tuple(m):
+    return (
+        int(m[0][0]), int(m[0][1]), int(m[0][2]),
+        int(m[1][0]), int(m[1][1]), int(m[1][2]),
+        int(m[2][0]), int(m[2][1]), int(m[2][2]),
+    )
 
 
-def _crystal_system(n: int) -> str:
-    if n <= 2:
-        return "triclinic"
-    if n <= 15:
-        return "monoclinic"
-    if n <= 74:
-        return "orthorhombic"
-    if n <= 142:
-        return "tetragonal"
-    if n <= 167:
-        return "trigonal"
-    if n <= 194:
-        return "hexagonal"
-    return "cubic"
+def _mat_mul(a, b):
+    return [
+        [sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)]
+        for i in range(3)
+    ]
 
 
-def _sg_prefilter_data(n: int) -> dict[str, int]:
-    info = sgtbx.space_group_info(number=n)
-    sg = info.group()
-    pg = sg.build_derived_point_group()
-    hm = info.symbol_and_number().split()[0]
-    return {
-        "pgorder": pg.order_z(),
-        "rank": _SYSTEM_RANK[_crystal_system(n)],
-        "cmult": _CENTER_MULT[hm[0]],
-    }
+def _mat_vec_mul(a, v):
+    return (
+        a[0][0] * v[0] + a[0][1] * v[1] + a[0][2] * v[2],
+        a[1][0] * v[0] + a[1][1] * v[1] + a[1][2] * v[2],
+        a[2][0] * v[0] + a[2][1] * v[1] + a[2][2] * v[2],
+    )
 
 
-_SG_PREFILTER = {n: _sg_prefilter_data(n) for n in range(1, 231)}
-
-
-def _possible_subgroup(g: int, h: int) -> bool:
-    pg, ph = _SG_PREFILTER[g], _SG_PREFILTER[h]
-    if not (pg["pgorder"] % ph["pgorder"] == 0 and ph["rank"] <= pg["rank"]):
-        return False
-    if ph["cmult"] <= pg["cmult"]:
-        return True
-    return (pg["pgorder"] == ph["pgorder"]) or (pg["rank"] > ph["rank"])
-
-
-# ---------------------------------------------------------------------------
-# Baseline generation from barnighausen_step
-# ---------------------------------------------------------------------------
-
-
-def _bh_worker(pair: tuple[int, int]) -> tuple[int, int, bool]:
-    g, h = pair
-    return g, h, bool(barnighausen_step(g, h))
-
-
-def _load_bootstrap_map(path: Path | None, numbers: tuple[int, ...]) -> dict[int, set[int]] | None:
-    if path is None or not path.exists():
-        return None
-    with open(path, encoding="utf-8") as f:
-        raw = {int(k): set(v) for k, v in json.load(f).items()}
-    if not all(n in raw for n in numbers):
-        return None
-    return {n: set(h for h in raw.get(n, set()) if h in numbers) for n in numbers}
-
-
-def _compute_baseline_map(
-    numbers: tuple[int, ...],
-    jobs: int,
-    bootstrap_map: Path | None,
-) -> dict[int, set[int]]:
-    maybe_bootstrap = _load_bootstrap_map(bootstrap_map, numbers)
-    if maybe_bootstrap is not None:
-        print(f"Using bootstrap baseline map from {bootstrap_map}", flush=True)
-        return maybe_bootstrap
-
-    print("No usable bootstrap map; computing baseline via barnighausen_step ...", flush=True)
-    candidates = []
-    for g in numbers:
-        for h in numbers:
-            if g == h or _possible_subgroup(g, h):
-                candidates.append((g, h))
-
-    print(f"Baseline candidate pairs: {len(candidates):,}", flush=True)
-    baseline = {g: set() for g in numbers}
-
-    t0 = time.monotonic()
-    if jobs <= 1:
-        for done, pair in enumerate(candidates, 1):
-            g, h, ok = _bh_worker(pair)
-            if ok:
-                baseline[g].add(h)
-            if done % 200 == 0 or done == len(candidates):
-                elapsed = time.monotonic() - t0
-                print(
-                    f"  baseline [{done:6d}/{len(candidates)}]"
-                    f"  edges={sum(len(v) for v in baseline.values())}"
-                    f"  elapsed={elapsed:.1f}s",
-                    flush=True,
-                )
-    else:
-        try:
-            with mp.Pool(processes=max(1, jobs)) as pool:
-                for done, (g, h, ok) in enumerate(
-                    pool.imap_unordered(_bh_worker, candidates, chunksize=4),
-                    1,
-                ):
-                    if ok:
-                        baseline[g].add(h)
-                    if done % 200 == 0 or done == len(candidates):
-                        elapsed = time.monotonic() - t0
-                        print(
-                            f"  baseline [{done:6d}/{len(candidates)}]"
-                            f"  edges={sum(len(v) for v in baseline.values())}"
-                            f"  elapsed={elapsed:.1f}s",
-                            flush=True,
-                        )
-        except PermissionError:
-            print(
-                "  multiprocessing unavailable here; falling back to threaded baseline workers.",
-                flush=True,
-            )
-            with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, jobs)) as executor:
-                futures = [executor.submit(_bh_worker, pair) for pair in candidates]
-                for done, future in enumerate(concurrent.futures.as_completed(futures), 1):
-                    g, h, ok = future.result()
-                    if ok:
-                        baseline[g].add(h)
-                    if done % 200 == 0 or done == len(candidates):
-                        elapsed = time.monotonic() - t0
-                        print(
-                            f"  baseline [{done:6d}/{len(candidates)}]"
-                            f"  edges={sum(len(v) for v in baseline.values())}"
-                            f"  elapsed={elapsed:.1f}s",
-                            flush=True,
-                        )
-
-    print(f"Baseline done in {time.monotonic() - t0:.1f}s", flush=True)
-    return baseline
-
-
-# ---------------------------------------------------------------------------
-# Matrix / cb-op utilities for closure supplement
-# ---------------------------------------------------------------------------
-
-
-def _det3(m: list[list[int]]) -> int:
+def _det3(m):
     return (
         m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
         - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
@@ -262,8 +91,8 @@ def _det3(m: list[list[int]]) -> int:
     )
 
 
-def _adj3(m: list[list[int]]) -> list[list[int]]:
-    result = [[0] * 3 for _ in range(3)]
+def _adj3(m):
+    out = [[0] * 3 for _ in range(3)]
     for i in range(3):
         for j in range(3):
             rows = [r for r in range(3) if r != i]
@@ -272,180 +101,483 @@ def _adj3(m: list[list[int]]) -> list[list[int]]:
                 m[rows[0]][cols[0]] * m[rows[1]][cols[1]]
                 - m[rows[0]][cols[1]] * m[rows[1]][cols[0]]
             )
-            result[j][i] = cof
-    return result
+            out[j][i] = cof
+    return out
 
 
-def _expr_row(row: list[Fraction]) -> str:
-    vars_ = "xyz"
-    terms = []
-    for c, v in zip(row, vars_):
-        if c == 0:
+def _inv_unimod(m):
+    det = _det3(m)
+    if det not in (1, -1):
+        raise ValueError(f"matrix is not unimodular: det={det}")
+    adj = _adj3(m)
+    if det == 1:
+        return adj
+    return [[-x for x in row] for row in adj]
+
+
+# ---------------------------------------------------------------------------
+# Reference-setting validation
+# ---------------------------------------------------------------------------
+
+
+def _validate_reference_settings(spacegroup_data_path: Path):
+    with open(spacegroup_data_path, encoding="utf-8") as f:
+        data = json.load(f)
+
+    refs = {}
+    for payload in data.values():
+        if not payload.get("is_reference_setting"):
             continue
-        if c == 1:
-            terms.append(v)
-        elif c == -1:
-            terms.append(f"-{v}")
-        else:
-            terms.append(f"{c}*{v}")
-    if not terms:
-        return "0"
-    s = terms[0]
-    for t in terms[1:]:
-        s += t if t.startswith("-") else "+" + t
-    return s
+        n = int(payload["ita_number"])
+        refs[n] = refs.get(n, 0) + 1
 
-
-def _p_to_cb_op(p_mat: list[list[int]]) -> sgtbx.change_of_basis_op:
-    det = _det3(p_mat)
-    adj = _adj3(p_mat)
-    inv = [[Fraction(adj[i][j], det) for j in range(3)] for i in range(3)]
-    return sgtbx.change_of_basis_op(",".join(_expr_row(row) for row in inv))
-
-
-def _remove_lattice_translations(group: sgtbx.space_group, t_den: int) -> sgtbx.space_group:
-    result = sgtbx.space_group(hall_symbol="P1", t_den=t_den)
-    for i_inv in range(group.f_inv()):
-        for i_smx in range(group.n_smx()):
-            result.expand_smx(group(0, i_inv, i_smx))
-    result.make_tidy()
-    return result
+    missing = [n for n in range(1, 231) if refs.get(n, 0) == 0]
+    multi = [n for n in range(1, 231) if refs.get(n, 0) > 1]
+    if missing or multi:
+        raise RuntimeError(
+            "spacegroup_data.json must contain exactly one reference setting per ITA number. "
+            f"missing={missing[:10]} multi={multi[:10]}"
+        )
 
 
 # ---------------------------------------------------------------------------
-# Closure supplement
+# HNF sublattice enumeration and lattice relations
 # ---------------------------------------------------------------------------
 
 
-def _build_cb_ops(det_values: tuple[int, ...]) -> dict[int, tuple[sgtbx.change_of_basis_op, ...]]:
-    cb_ops_by_det: dict[int, tuple[sgtbx.change_of_basis_op, ...]] = {}
-    for det in det_values:
-        cb_ops = []
-        for p_mat in _bh._candidate_P_matrices(det):
-            try:
-                cb_ops.append(_p_to_cb_op(p_mat))
-            except RuntimeError:
+def _hnf_matrices(det_n):
+    out = []
+    for a in range(1, det_n + 1):
+        if det_n % a:
+            continue
+        rem1 = det_n // a
+        for d in range(1, rem1 + 1):
+            if rem1 % d:
                 continue
-        cb_ops_by_det[det] = tuple(cb_ops)
-    return cb_ops_by_det
+            f = rem1 // d
+            for b in range(a):
+                for c in range(a):
+                    for e in range(d):
+                        # Upper-triangular HNF with positive diagonal
+                        # columns generate the sublattice
+                        h = [
+                            [a, b, c],
+                            [0, d, e],
+                            [0, 0, f],
+                        ]
+                        out.append(h)
+    return out
 
 
-def _closure_for_g(
-    g: int,
-    numbers_set: frozenset[int],
-    det_values: tuple[int, ...],
-    cb_ops_by_det: dict[int, tuple[sgtbx.change_of_basis_op, ...]],
-) -> tuple[int, dict[int, set[int]]]:
-    info_g = sgtbx.space_group_info(number=g)
-    g_group = info_g.group()
-    order_g = g_group.order_z()
+def _is_lattice_invariant(h, rotations):
+    det_h = _det3(h)
+    adj_h = _adj3(h)
+    for r in rotations:
+        r_m = _tuple_to_mat(r)
+        num = _mat_mul(_mat_mul(adj_h, r_m), h)
+        for i in range(3):
+            for j in range(3):
+                if num[i][j] % det_h != 0:
+                    return False
+    return True
 
-    base = _sg_subgroups.subgroups(info_g).groups_parent_setting()
-    base.append(g_group)
 
-    uniq = []
+def _lattice_subset(h_a, h_b):
+    """Return True iff L(h_a) subset L(h_b)."""
+    det_b = _det3(h_b)
+    adj_b = _adj3(h_b)
+    num = _mat_mul(adj_b, h_a)
+    for i in range(3):
+        for j in range(3):
+            if num[i][j] % det_b != 0:
+                return False
+    return True
+
+
+def _maximal_invariant_lattices(rotations):
+    all_inv = []
+    for n in _MAXIMAL_INDEX_SET:
+        for h in _hnf_matrices(n):
+            if _is_lattice_invariant(h, rotations):
+                all_inv.append(h)
+
+    maximal = []
+    for h in all_inv:
+        det_h = _det3(h)
+        keep = True
+        for k in all_inv:
+            det_k = _det3(k)
+            if det_k <= 1 or det_k >= det_h:
+                continue
+            # L(h) subset L(k) subset Z^3 gives an intermediate k-step
+            if _lattice_subset(h, k):
+                keep = False
+                break
+        if keep:
+            maximal.append(h)
+    return maximal
+
+
+# ---------------------------------------------------------------------------
+# Finite point-group subgroup enumeration
+# ---------------------------------------------------------------------------
+
+
+def _build_rot_tables(rotations):
+    rset = set(rotations)
+    mul = {}
+    inv = {}
+    for a in rset:
+        am = _tuple_to_mat(a)
+        inv[a] = _mat_to_tuple(_inv_unimod(am))
+    for a in rset:
+        am = _tuple_to_mat(a)
+        for b in rset:
+            bm = _tuple_to_mat(b)
+            c = _mat_to_tuple(_mat_mul(am, bm))
+            if c not in rset:
+                raise RuntimeError("rotation product left point group")
+            mul[(a, b)] = c
+    return mul, inv
+
+
+def _subgroup_closure_rot(gens, mul, inv):
+    h = set([_I_ROT])
+    queue = list(gens)
+    while queue:
+        x = queue.pop()
+        if x in h:
+            continue
+        h.add(x)
+        ix = inv[x]
+        if ix not in h:
+            queue.append(ix)
+        # multiply with existing elements on both sides
+        cur = list(h)
+        for y in cur:
+            xy = mul[(x, y)]
+            yx = mul[(y, x)]
+            if xy not in h:
+                queue.append(xy)
+            if yx not in h:
+                queue.append(yx)
+    return frozenset(h)
+
+
+def _all_subgroups_of_point_group(rotations, mul, inv):
+    full = frozenset(rotations)
+    seen = {frozenset([_I_ROT])}
+    queue = [frozenset([_I_ROT])]
+
+    while queue:
+        h = queue.pop()
+        for g in full:
+            if g in h:
+                continue
+            k = _subgroup_closure_rot(set(h) | {g}, mul, inv)
+            if k not in seen:
+                seen.add(k)
+                queue.append(k)
+    return seen
+
+
+def _maximal_point_subgroups(rotations):
+    mul, inv = _build_rot_tables(rotations)
+    subgroups = _all_subgroups_of_point_group(rotations, mul, inv)
+    full = frozenset(rotations)
+
+    proper = [h for h in subgroups if h != full]
+    maximal = []
+    for h in proper:
+        is_max = True
+        for k in proper:
+            if h < k:
+                is_max = False
+                break
+        if is_max:
+            maximal.append(h)
+    return maximal, mul, inv
+
+
+def _minimal_rot_generators(rotations, mul, inv):
+    full = frozenset(rotations)
+    current = frozenset([_I_ROT])
+    gens = []
+
+    while current != full:
+        best_g = None
+        best_h = None
+        best_size = -1
+        for g in full:
+            if g in current:
+                continue
+            h = _subgroup_closure_rot(set(current) | {g}, mul, inv)
+            if len(h) > best_size:
+                best_size = len(h)
+                best_h = h
+                best_g = g
+        gens.append(best_g)
+        current = best_h
+    return gens
+
+
+# ---------------------------------------------------------------------------
+# Quotient G/T' machinery for complement search
+# ---------------------------------------------------------------------------
+
+
+def _reduce_vec_mod_upper_lattice(v, u):
+    """Reduce integer vector modulo lattice generated by columns of upper-triangular u.
+
+    u must be upper triangular with positive diagonal.
+    """
+    x0, x1, x2 = int(v[0]), int(v[1]), int(v[2])
+
+    q2 = x2 // u[2][2]
+    x0 -= q2 * u[0][2]
+    x1 -= q2 * u[1][2]
+    x2 -= q2 * u[2][2]
+
+    q1 = x1 // u[1][1]
+    x0 -= q1 * u[0][1]
+    x1 -= q1 * u[1][1]
+
+    q0 = x0 // u[0][0]
+    x0 -= q0 * u[0][0]
+
+    return (x0, x1, x2)
+
+
+def _build_quotient_group(ops_prim, rotations, mul_rot, inv_rot, h):
+    """Build finite quotient G/T' in primitive basis.
+
+    Element representation: (r_tuple, t_reduced_tuple)
+    where translation numerators are in units of 1/12 and reduced modulo 12*T'.
+    """
+    u = [
+        [12 * h[0][0], 12 * h[0][1], 12 * h[0][2]],
+        [0,           12 * h[1][1], 12 * h[1][2]],
+        [0,           0,            12 * h[2][2]],
+    ]
+
+    def norm_t(t):
+        return _reduce_vec_mod_upper_lattice(t, u)
+
+    def mul_elem(e1, e2):
+        r1, t1 = e1
+        r2, t2 = e2
+        r = mul_rot[(r1, r2)]
+        r1m = _tuple_to_mat(r1)
+        rt2 = _mat_vec_mul(r1m, t2)
+        t = norm_t((rt2[0] + t1[0], rt2[1] + t1[1], rt2[2] + t1[2]))
+        return (r, t)
+
+    def inv_elem(e):
+        r, t = e
+        rinv = inv_rot[r]
+        rinv_m = _tuple_to_mat(rinv)
+        rt = _mat_vec_mul(rinv_m, t)
+        t_inv = norm_t((-rt[0], -rt[1], -rt[2]))
+        return (rinv, t_inv)
+
+    id_elem = (_I_ROT, (0, 0, 0))
+
+    # Generators: all reference ops + primitive integer translations
+    gens = []
     seen = set()
-    for subgroup in base:
-        try:
-            key = sgtbx.space_group_info(group=subgroup).type().hall_symbol()
-        except RuntimeError:
-            key = str(subgroup)
-        if key in seen:
+    for r, t in ops_prim:
+        e = (r, norm_t(t))
+        if e not in seen:
+            seen.add(e)
+            gens.append(e)
+
+    for t in ((12, 0, 0), (0, 12, 0), (0, 0, 12)):
+        e = (_I_ROT, norm_t(t))
+        if e not in seen:
+            seen.add(e)
+            gens.append(e)
+
+    gens_all = list(gens)
+    for g in gens:
+        ig = inv_elem(g)
+        if ig not in seen:
+            seen.add(ig)
+            gens_all.append(ig)
+
+    # BFS closure in quotient
+    elems = {id_elem}
+    queue = [id_elem]
+    while queue:
+        x = queue.pop()
+        for g in gens_all:
+            y = mul_elem(x, g)
+            if y not in elems:
+                elems.add(y)
+                queue.append(y)
+
+    return {
+        "u": u,
+        "elements": elems,
+        "mul": mul_elem,
+        "inv": inv_elem,
+        "id": id_elem,
+    }
+
+
+def _subgroup_closure_elem(gens, mul_elem, inv_elem, id_elem):
+    s = {id_elem}
+    queue = list(gens)
+    while queue:
+        x = queue.pop()
+        if x in s:
             continue
-        seen.add(key)
-        uniq.append(subgroup)
+        s.add(x)
 
-    found: dict[int, set[int]] = {}
-    for subgroup in uniq:
-        t_den = subgroup.t_den()
-        for det in det_values:
-            idx_num = order_g * det
-            for cb_op in cb_ops_by_det[det]:
-                try:
-                    transformed = subgroup.change_basis(cb_op)
-                except RuntimeError:
-                    continue
+        ix = inv_elem(x)
+        if ix not in s:
+            queue.append(ix)
 
-                variants = [transformed]
-                try:
-                    variants.append(_remove_lattice_translations(transformed, t_den))
-                except RuntimeError:
-                    pass
+        cur = list(s)
+        for y in cur:
+            xy = mul_elem(x, y)
+            yx = mul_elem(y, x)
+            if xy not in s:
+                queue.append(xy)
+            if yx not in s:
+                queue.append(yx)
+    return frozenset(s)
 
-                for variant in variants:
-                    try:
-                        h = sgtbx.space_group_info(group=variant).type().number()
-                    except RuntimeError:
-                        continue
-                    if h not in numbers_set:
-                        continue
 
-                    order_h = variant.order_z()
-                    if order_h <= 0 or idx_num % order_h != 0:
-                        continue
-                    idx = idx_num // order_h
-                    if idx not in _ITA_INDEX_SET:
-                        continue
-                    found.setdefault(h, set()).add(idx)
+def _find_complements(quot, rotations, rot_gens):
+    elems = quot["elements"]
+    mul_elem = quot["mul"]
+    inv_elem = quot["inv"]
+    id_elem = quot["id"]
 
-    return g, found
+    lifts = {r: [] for r in rotations}
+    for e in elems:
+        lifts[e[0]].append(e)
+
+    # If a generator rotation has no lift, no complements can exist.
+    for r in rot_gens:
+        if not lifts.get(r):
+            return []
+
+    full_rot = set(rotations)
+    uniq = set()
+    out = []
+
+    domains = [lifts[r] for r in rot_gens]
+    for choice in itertools.product(*domains):
+        s = _subgroup_closure_elem(choice, mul_elem, inv_elem, id_elem)
+
+        if len(s) != len(full_rot):
+            continue
+
+        rots = {e[0] for e in s}
+        if rots != full_rot:
+            continue
+
+        if any(e != id_elem and e[0] == _I_ROT for e in s):
+            continue
+
+        key = frozenset(s)
+        if key not in uniq:
+            uniq.add(key)
+            out.append(s)
+
+    return out
 
 
 # ---------------------------------------------------------------------------
-# Merge logic
+# Build cctbx group from explicit operators
 # ---------------------------------------------------------------------------
 
 
-def _merge_baseline_and_closure(
-    numbers: tuple[int, ...],
-    baseline: dict[int, set[int]],
-    closure_idx: dict[tuple[int, int], set[int]],
-    composite_filter: str,
-) -> dict[int, list[int]]:
-    old_pairs = {(g, h) for g in numbers for h in baseline.get(g, set())}
-    old_adj = {g: set(baseline.get(g, set())) for g in numbers}
+def _build_space_group_from_ops(ops, t_den):
+    sg = sgtbx.space_group(hall_symbol="P1", t_den=t_den)
+    for r, t in ops:
+        # IMPORTANT: t is stored as integer numerators over t_den.
+        # Use tr_vec(..., t_den), not rt_mx(..., ..., 1, t_den), which would
+        # interpret numerators as whole translations and lose screw/glide parts.
+        rt = sgtbx.rt_mx(
+            sgtbx.rot_mx(list(r), 1),
+            sgtbx.tr_vec(list(t), t_den),
+        )
+        sg.expand_smx(rt)
+    sg.make_tidy()
+    return sg
 
-    cand_adj = None
-    if composite_filter == "candidate_path":
-        cand_adj = {g: set(old_adj[g]) for g in numbers}
-        for g, h in closure_idx:
-            cand_adj[g].add(h)
 
-    keep = set(old_pairs)
-    for (g, h), idxs in closure_idx.items():
-        if (g, h) in keep:
-            continue
+# ---------------------------------------------------------------------------
+# Per-group construction
+# ---------------------------------------------------------------------------
 
-        if idxs & _PRIME_INDICES:
-            keep.add((g, h))
-            continue
 
-        if composite_filter == "none":
-            keep.add((g, h))
-            continue
+def _ops_from_group(group):
+    out = []
+    for op in group:
+        r = tuple(int(round(x)) for x in op.r().as_double())
+        t = tuple(int(round(12 * x)) for x in op.t().as_double())
+        out.append((r, t))
+    return out
 
-        if composite_filter == "old_path":
-            is_nonmax = any(
-                m != g and m != h and h in old_adj.get(m, set())
-                for m in old_adj.get(g, set())
-            )
-            if not is_nonmax:
-                keep.add((g, h))
-            continue
 
-        if composite_filter == "candidate_path":
-            assert cand_adj is not None
-            is_nonmax = any(
-                m != g and m != h and h in cand_adj.get(m, set())
-                for m in cand_adj.get(g, set())
-            )
-            if not is_nonmax:
-                keep.add((g, h))
-            continue
+def _unique_rotations(ops):
+    return sorted({r for r, _ in ops})
 
-        raise ValueError(f"Unknown composite filter: {composite_filter}")
 
-    return {g: sorted(h for h in numbers if (g, h) in keep) for g in numbers}
+def _t_subgroup_numbers(ops_prim, maximal_point_subgroups):
+    nums = set()
+    for q in maximal_point_subgroups:
+        q_ops = [(r, t) for (r, t) in ops_prim if r in q]
+        sg_h = _build_space_group_from_ops(q_ops, t_den=12)
+        h_num = sgtbx.space_group_info(group=sg_h).type().number()
+        nums.add(h_num)
+    return nums
+
+
+def _transform_complement_to_number(comp, h):
+    det_h = _det3(h)
+    adj_h = _adj3(h)
+    t_den_new = 12 * det_h
+
+    ops_new = set()
+    for r_old, t_old in comp:
+        a_old = _tuple_to_mat(r_old)
+
+        # A_new = H^{-1} A_old H = adj(H) A H / det(H)
+        a_num = _mat_mul(_mat_mul(adj_h, a_old), h)
+        if any(a_num[i][j] % det_h != 0 for i in range(3) for j in range(3)):
+            return None
+        a_new = [[a_num[i][j] // det_h for j in range(3)] for i in range(3)]
+
+        # t_new = H^{-1} t_old = adj(H) t_old / det(H)
+        t_num = _mat_vec_mul(adj_h, t_old)
+        t_num_mod = tuple(int(x % t_den_new) for x in t_num)
+
+        ops_new.add((_mat_to_tuple(a_new), t_num_mod))
+
+    try:
+        sg_h = _build_space_group_from_ops(sorted(ops_new), t_den=t_den_new)
+        return sgtbx.space_group_info(group=sg_h).type().number()
+    except RuntimeError:
+        return None
+
+
+def _k_subgroup_numbers(ops_prim, rotations, mul_rot, inv_rot, maximal_lattices):
+    nums = set()
+    rot_gens = _minimal_rot_generators(rotations, mul_rot, inv_rot)
+
+    for h in maximal_lattices:
+        quot = _build_quotient_group(ops_prim, rotations, mul_rot, inv_rot, h)
+        comps = _find_complements(quot, rotations, rot_gens)
+        for comp in comps:
+            h_num = _transform_complement_to_number(comp, h)
+            if h_num is not None:
+                nums.add(h_num)
+
+    return nums
 
 
 # ---------------------------------------------------------------------------
@@ -453,9 +585,9 @@ def _merge_baseline_and_closure(
 # ---------------------------------------------------------------------------
 
 
-def main() -> None:
+def main():
     parser = argparse.ArgumentParser(
-        description="Generate maximal_subgroup_relations.json for ITA reference settings."
+        description="Generate group_to_subgroup_map.json using t/k constructive subgroup generation."
     )
     parser.add_argument(
         "--spacegroup-data",
@@ -465,131 +597,90 @@ def main() -> None:
     )
     parser.add_argument(
         "--output",
-        default="maximal_subgroup_relations.json",
+        default="group_to_subgroup_map.json",
         type=Path,
-        help="Output JSON path (default: %(default)s)",
-    )
-    parser.add_argument(
-        "--bootstrap-map",
-        default=Path("group_to_subgroup_map.json"),
-        type=Path,
-        help=(
-            "Optional baseline bootstrap map. If present and complete, "
-            "use it instead of recomputing barnighausen_step pairs."
-        ),
-    )
-    parser.add_argument(
-        "--closure-determinants",
-        default=",".join(str(x) for x in _DEFAULT_CLOSURE_DETS),
-        help=(
-            "Comma-separated determinant values for closure supplement basis "
-            "transforms (default: %(default)s)"
-        ),
-    )
-    parser.add_argument(
-        "--composite-filter",
-        choices=("old_path", "candidate_path", "none"),
-        default="old_path",
-        help=(
-            "How to filter closure additions that have only composite indices "
-            "(default: %(default)s)"
-        ),
-    )
-    parser.add_argument(
-        "--jobs",
-        type=int,
-        default=os.cpu_count() or 1,
-        help="Worker count (default: CPU count)",
+        help="Output JSON file (default: %(default)s)",
     )
     parser.add_argument(
         "--max-spacegroup",
         type=int,
         default=230,
-        help="Debug: restrict computation to ITA numbers 1..N (default: %(default)s)",
+        help="Debug: limit to ITA numbers 1..N (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--progress-every",
+        type=int,
+        default=5,
+        help="Print progress every N groups (default: %(default)s)",
     )
     args = parser.parse_args()
 
-    det_values = tuple(sorted({int(x) for x in args.closure_determinants.split(",") if x.strip()}))
-    if not det_values or any(d <= 0 for d in det_values):
-        raise ValueError("--closure-determinants must be positive integers.")
-
     nmax = max(1, min(230, args.max_spacegroup))
     numbers = tuple(range(1, nmax + 1))
-    numbers_set = frozenset(numbers)
+    progress_every = max(1, args.progress_every)
 
     print(f"Validating reference settings in {args.spacegroup_data} ...", flush=True)
     _validate_reference_settings(args.spacegroup_data)
 
-    baseline = _compute_baseline_map(numbers, args.jobs, args.bootstrap_map)
-    baseline_edges = sum(len(v) for v in baseline.values())
-    print(f"Baseline edges: {baseline_edges}", flush=True)
+    result = {}
 
-    print(f"Building closure transform cb-ops for determinants {det_values} ...", flush=True)
+    # Cache by point-group rotation signature
+    pg_cache = {}
+
     t0 = time.monotonic()
-    cb_ops_by_det = _build_cb_ops(det_values)
-    for det in det_values:
-        print(f"  det={det}: {len(cb_ops_by_det[det])} cb-ops", flush=True)
-    print(f"  cb-op build done in {time.monotonic() - t0:.2f}s", flush=True)
+    for done, g_num in enumerate(numbers, 1):
+        info_ref = sgtbx.space_group_info(number=g_num)
+        info_prim = info_ref.primitive_setting()
+        g_prim = info_prim.group()
 
-    print("Running closure supplement ...", flush=True)
-    t1 = time.monotonic()
-    closure_idx: dict[tuple[int, int], set[int]] = {}
+        ops_prim = _ops_from_group(g_prim)
+        rotations = _unique_rotations(ops_prim)
+        rot_key = tuple(rotations)
 
-    def _merge_closure(g: int, found: dict[int, set[int]]) -> None:
-        for h, idxs in found.items():
-            closure_idx.setdefault((g, h), set()).update(idxs)
+        if rot_key not in pg_cache:
+            max_point_subs, mul_rot, inv_rot = _maximal_point_subgroups(rotations)
+            max_lattices = _maximal_invariant_lattices(rotations)
+            pg_cache[rot_key] = {
+                "max_point_subs": max_point_subs,
+                "mul_rot": mul_rot,
+                "inv_rot": inv_rot,
+                "max_lattices": max_lattices,
+            }
 
-    # Threads are used here intentionally: cb_op objects are cctbx extension
-    # objects and this avoids cross-process pickling complexity.
-    max_workers = max(1, args.jobs)
-    if max_workers == 1:
-        for done, g in enumerate(numbers, 1):
-            gg, found = _closure_for_g(g, numbers_set, det_values, cb_ops_by_det)
-            _merge_closure(gg, found)
-            if done % 10 == 0 or done == len(numbers):
-                print(
-                    f"  closure [{done:3d}/{len(numbers)}] pairs={len(closure_idx)}",
-                    flush=True,
-                )
-    else:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
-            futures = [
-                executor.submit(_closure_for_g, g, numbers_set, det_values, cb_ops_by_det)
-                for g in numbers
-            ]
-            for done, future in enumerate(concurrent.futures.as_completed(futures), 1):
-                g, found = future.result()
-                _merge_closure(g, found)
-                if done % 10 == 0 or done == len(numbers):
-                    print(
-                        f"  closure [{done:3d}/{len(numbers)}] pairs={len(closure_idx)}",
-                        flush=True,
-                    )
+        cache = pg_cache[rot_key]
 
-    print(
-        f"Closure supplement done in {time.monotonic() - t1:.1f}s"
-        f"  (pairs with index evidence: {len(closure_idx)})",
-        flush=True,
-    )
+        t_nums = _t_subgroup_numbers(ops_prim, cache["max_point_subs"])
+        k_nums = _k_subgroup_numbers(
+            ops_prim=ops_prim,
+            rotations=rotations,
+            mul_rot=cache["mul_rot"],
+            inv_rot=cache["inv_rot"],
+            maximal_lattices=cache["max_lattices"],
+        )
 
-    print(
-        f"Merging baseline + closure with composite filter '{args.composite_filter}' ...",
-        flush=True,
-    )
-    merged = _merge_baseline_and_closure(
-        numbers=numbers,
-        baseline=baseline,
-        closure_idx=closure_idx,
-        composite_filter=args.composite_filter,
-    )
+        rel = sorted(t_nums | k_nums)
+        result[g_num] = rel
 
-    total_edges = sum(len(v) for v in merged.values())
-    print(f"Final maximal-relation edges: {total_edges}", flush=True)
+        if done % progress_every == 0 or done == len(numbers):
+            elapsed = time.monotonic() - t0
+            rate = done / elapsed if elapsed > 0 else 0.0
+            remaining = len(numbers) - done
+            eta = remaining / rate if rate > 0 else float("inf")
+            pct = 100.0 * done / len(numbers)
+            edges = sum(len(v) for v in result.values())
+            print(
+                f"  [{done:3d}/{len(numbers)}] ({pct:5.1f}%) SG {g_num:3d}  "
+                f"relations={len(rel):3d}  total_edges={edges:4d}  "
+                f"elapsed={elapsed:.1f}s  eta={eta:.1f}s",
+                flush=True,
+            )
 
     print(f"Writing {args.output} ...", flush=True)
     with open(args.output, "w", encoding="utf-8") as f:
-        json.dump({str(k): merged[k] for k in numbers}, f, indent=2)
-    print("Done.", flush=True)
+        json.dump({str(k): result[k] for k in numbers}, f, indent=2)
+
+    total_edges = sum(len(v) for v in result.values())
+    print(f"Done. Stored {total_edges} relations.", flush=True)
 
 
 if __name__ == "__main__":
