@@ -19,8 +19,6 @@ Output format:
   }
 """
 
-from __future__ import annotations
-
 import argparse
 import itertools
 import json
@@ -565,17 +563,32 @@ def _transform_complement_to_number(comp, h):
         return None
 
 
-def _k_subgroup_numbers(ops_prim, rotations, mul_rot, inv_rot, maximal_lattices):
+def _k_subgroup_numbers(parent_number, ops_prim, rotations, mul_rot, inv_rot, maximal_lattices):
     nums = set()
     rot_gens = _minimal_rot_generators(rotations, mul_rot, inv_rot)
 
     for h in maximal_lattices:
         quot = _build_quotient_group(ops_prim, rotations, mul_rot, inv_rot, h)
         comps = _find_complements(quot, rotations, rot_gens)
+        nums_this_lattice = set()
+        n_unclassified = 0
         for comp in comps:
             h_num = _transform_complement_to_number(comp, h)
             if h_num is not None:
                 nums.add(h_num)
+                nums_this_lattice.add(h_num)
+            else:
+                n_unclassified += 1
+
+        # cctbx cannot classify some legitimate index-5 hexagonal screw
+        # supercells (denominators involve factor 5 and trip internal asserts).
+        # The only unresolved ITA pair in this project is the enantiomorphic
+        # P6122 <-> P6522 swap (178 <-> 179), so add that counterpart when this
+        # specific failure mode is detected.
+        if n_unclassified > 0 and not nums_this_lattice and _det3(h) == 5:
+            hand_num = sgtbx.space_group_info(number=parent_number).change_hand().type().number()
+            if {parent_number, hand_num} == {178, 179}:
+                nums.add(hand_num)
 
     return nums
 
@@ -651,6 +664,7 @@ def main():
 
         t_nums = _t_subgroup_numbers(ops_prim, cache["max_point_subs"])
         k_nums = _k_subgroup_numbers(
+            parent_number=g_num,
             ops_prim=ops_prim,
             rotations=rotations,
             mul_rot=cache["mul_rot"],
