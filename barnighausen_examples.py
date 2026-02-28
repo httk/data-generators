@@ -1,0 +1,53 @@
+"""barnighausen_examples.py
+
+Simple demonstration of barnighausen_step().
+
+Usage:
+    source .venv/bin/activate
+    python barnighausen_examples.py
+"""
+
+from generators.barnighausen import barnighausen_step
+
+
+def show(from_sg, to_sg, label=""):
+    print(f"\n{'='*60}")
+    print(f"  G = SG {from_sg}  →  H = SG {to_sg}  {label}")
+    print(f"{'='*60}")
+
+    results = barnighausen_step(from_sg, to_sg)
+
+    if not results:
+        print("  (no subgroup relationship found)")
+        return
+
+    for i, r in enumerate(results):
+        print(f"\n  Transform #{i+1}")
+        print(f"    index            : {r['index']}")
+        print(f"    transformation P : {r['transformation_matrix']}")
+        print(f"    origin shift p   : {[str(v) for v in r['origin_shift']]}")
+        print(f"    Wyckoff splitting:")
+        for g_letter, h_list in sorted(r['wyckoff_splitting'].items()):
+            pieces = ", ".join(f"{hl} ({expr})" for hl, expr, _affine in h_list)
+            print(f"      G-{g_letter}  →  {pieces}")
+
+
+# 1. Same space group — trivial identity embedding
+show(123, 123, "(P4/mmm → P4/mmm, same SG)")
+
+# 2. t-subgroup (translationengleiche): same lattice, reduced point symmetry
+#    P4/mmm (123) is a supergroup of P4/m (83); index 2
+show(123, 83, "(P4/mmm → P4/m, t-subgroup, index 2)")
+
+# 3. t-subgroup: Pm-3m (221) → P4/mmm (123); index 3
+show(221, 123, "(Pm-3m → P4/mmm, t-subgroup, index 3)")
+
+# 4. k-subgroup (klassengleiche): same point group, primitive cell changes
+#    Fm-3m (225) → Pm-3m (221) by removing F-centering; index 4
+show(225, 221, "(Fm-3m → Pm-3m, k-subgroup, index 4)")
+
+# 5. k-subgroup: I4/mmm (139) → P4/mmm (123); index 2
+show(139, 123, "(I4/mmm → P4/mmm, k-subgroup, index 2)")
+
+# 6. Not a subgroup — returns empty list
+show(225, 229, "(Fm-3m vs Im-3m — not a subgroup)")

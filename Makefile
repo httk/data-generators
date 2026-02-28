@@ -18,7 +18,7 @@ data/spacegroup_data.json:
 	cd data && $(PYTHON) ../generators/extract_spacegroup_data.py
 
 data/maximal_subgroup_relations.json:
-	cd data && $(PYTHON) ../generators/generate_maximal_subgroup_relations.json
+	cd data && $(PYTHON) ../generators/generate_maximal_subgroup_relations.py
 
 format:
 	$(PYTHON) -m ruff check generators --select F401 --fix
