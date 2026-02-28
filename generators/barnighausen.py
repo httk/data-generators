@@ -5,10 +5,10 @@ Computes one step in a Bärnighausen tree: given two ITA space group numbers
 expressing H as a subgroup of G in G's conventional cell, together with
 the Wyckoff position splitting table for each transformation.
 
-Searches all det(P) levels in {1, 2, 3, 4, 6, 8}, finding both t-subgroups
-(det=1) and k-subgroups (det>1).  Same-SG k-subgroups are supported.
-Centering-change subgroups (P→C, I→C, …) that require non-integer P matrices
-are not covered.
+Searches det(P) levels {1, 2, 3, 4, 5, 7, 9} (prime powers), finding both
+t-subgroups (det=1) and k-subgroups (det>1).  Same-SG k-subgroups are
+supported.  Centering-change subgroups (P→C, I→C, …) that require
+non-integer P matrices are not covered.
 
 Output per transformation:
   index                 : int — order_z(G)/order_z(H) * det(P)
@@ -19,7 +19,7 @@ Output per transformation:
 Returns [] for non-subgroup pairs.
 """
 
-from collections import Counter, defaultdict
+from collections import Counter
 from fractions import Fraction
 from itertools import permutations, product
 
@@ -824,147 +824,64 @@ def barnighausen_step(from_sg, to_sg):
         return []
     idx_ratio = order_G // order_H
 
-    # G's rotation matrices (as flat int tuples) for orbit-based P deduplication.
-    # Two P matrices in the same G-rotation orbit yield the same Wyckoff splitting
-    # because G's rotations are automorphisms that permute G's WPs.
-    g_rot_keys = frozenset(
-        tuple(int(round(x)) for x in op.r().as_double())
-        for op in sg_G
-    )
-
-    def _p_orbit_key(P):
-        """Lex-min of {R @ P | R ∈ G_rotations}.  Cheap, O(|G_rotations| * 9)."""
-        P_np_local = np.array([[P[i][j] for j in range(3)] for i in range(3)],
-                               dtype=np.int64)
-        best = None
-        for R_tup in g_rot_keys:
-            R_np_local = np.array(list(R_tup), dtype=np.int64).reshape(3, 3)
-            QP = R_np_local @ P_np_local
-            key = tuple(int(x) for x in QP.flatten())
-            if best is None or key < best:
-                best = key
-        return best
-
     # -----------------------------------------------------------------------
-    # Phase 1: collect all valid (P, p, det) triples across all det levels.
+    # For each det level, find the first valid (P, p) and compute its
+    # Wyckoff splitting.  Candidates are pre-sorted identity-like first,
+    # and p=0 is tried before non-trivial shifts, so the first hit is
+    # the most canonical representative.
     #
-    # Two passes per det level:
-    #   Pass 1 (p=0): fast — handles virtually all standard ITA cases.
-    #   Pass 2 (small non-trivial p): only for P matrices that already passed
-    #     the p-independent rotation check (_rot_and_inject_ok).  This keeps the
-    #     non-subgroup case fast: P matrices with a non-integer R_G can never
-    #     become valid by changing p, so they are pre-screened.
+    # ITA stores exactly one transform per (G, H, index) triple, so one
+    # representative per det level is sufficient.
     # -----------------------------------------------------------------------
-    valid_raw = []   # list of (P, p, det_n) — no splitting computed yet
+    results = []
 
     p0 = _origin_shifts_p0()[0]          # [Fraction(0), Fraction(0), Fraction(0)]
     p_nontrivial = _origin_shifts_nontrivial()
 
     # Only search det levels whose resulting index = idx_ratio * det falls
-    # within the set of indices we aim to cover.
-    _COVERED_INDICES = frozenset({1, 2, 3, 4, 6, 8})
-    det_levels = [n for n in [1, 2, 3, 4, 6, 8]
+    # within the set of indices we aim to cover.  ITA only tabulates
+    # prime-power indices {2, 3, 4, 5, 7, 9}; det=6 and det=8 never appear.
+    _COVERED_INDICES = frozenset({1, 2, 3, 4, 5, 7, 9})
+    det_levels = [n for n in [1, 2, 3, 4, 5, 7, 9]
                   if idx_ratio * n in _COVERED_INDICES]
 
     for n in det_levels:
         candidates = _candidate_P_matrices(n)
         compat = [P for P in candidates if _lattice_compat(P, cen_G, cen_H)]
 
-        # Pass 1: p = 0.
+        found_P, found_p = None, None
+
+        # Pass 1: p = 0 (fast path, covers most ITA cases).
         # Also collect P matrices that pass the rotation check but fail the
         # translation check — these are candidates for pass 2.
         trans_fail_cands = []
         for P in compat:
             if _check_subgroup_fast(g_ops_set, h_ops_np, P, p0):
-                valid_raw.append((P, p0, n))
+                found_P, found_p = P, p0
+                break
             elif _rot_and_inject_ok(h_ops_np, P):
-                # Rotation is fine; only translation failed.
-                # A non-trivial origin shift might fix this.
                 trans_fail_cands.append(P)
 
-        # Pass 2: non-trivial origin shifts for rotation-compatible P matrices.
-        if trans_fail_cands:
+        # Pass 2: non-trivial origin shifts (only if pass 1 found nothing).
+        if found_P is None and trans_fail_cands:
             for P in trans_fail_cands:
                 for p in p_nontrivial:
                     if _check_subgroup_fast(g_ops_set, h_ops_np, P, p):
-                        valid_raw.append((P, p, n))
-                        break   # one p per P is sufficient
+                        found_P, found_p = P, p
+                        break
+                if found_P is not None:
+                    break
 
-    if not valid_raw:
-        return []
+        # Compute splitting for the single representative.
+        if found_P is not None:
+            splitting = _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H,
+                                          found_P, found_p)
+            index = idx_ratio * n
+            results.append({
+                "index": index,
+                "transformation_matrix": [list(row) for row in found_P],
+                "origin_shift": list(found_p),
+                "wyckoff_splitting": splitting,
+            })
 
-    # -----------------------------------------------------------------------
-    # Phase 2: orbit-based P deduplication.
-    # Keep one representative per (G-rotation orbit, det level).
-    # Prefer P with smallest identity deviation (identity first), then lex.
-    # -----------------------------------------------------------------------
-    orbit_reps = {}   # (orbit_key, det_n) → (P, p)
-    for (P, p, det_n) in valid_raw:
-        ok = _p_orbit_key(P)
-        key = (ok, det_n)
-        if key not in orbit_reps:
-            orbit_reps[key] = (P, p)
-        else:
-            cur_P, cur_p = orbit_reps[key]
-            # Prefer smallest p-norm, then smallest identity deviation, then lex P
-            cur_score = (sum(float(x)**2 for x in cur_p), _p_identity_dev(cur_P),
-                         [cur_P[i][j] for i in range(3) for j in range(3)])
-            new_score = (sum(float(x)**2 for x in p), _p_identity_dev(P),
-                         [P[i][j] for i in range(3) for j in range(3)])
-            if new_score < cur_score:
-                orbit_reps[key] = (P, p)
-
-    # -----------------------------------------------------------------------
-    # Phase 3+4 combined: compute Wyckoff splitting and deduplicate.
-    #
-    # Processed per det level.  At each level, after MAX_STALE consecutive
-    # orbit reps that produce duplicate splitting signatures, stop — this
-    # avoids the combinatorial explosion for groups with few symmetries
-    # (e.g. SG 1→SG 1 where every P is valid but the splitting is unique).
-    # -----------------------------------------------------------------------
-    MAX_STALE = 20
-
-    # Group orbit reps by det level, preserving preference order
-    reps_by_det = defaultdict(list)
-    for (ok, det_n), (P, p) in orbit_reps.items():
-        reps_by_det[det_n].append((P, p))
-
-    sig_map = {}   # (index, splitting_sig) → (score, transform_dict)
-    for det_n in sorted(reps_by_det):
-        index = idx_ratio * det_n
-        stale = 0
-        for (P, p) in reps_by_det[det_n]:
-            splitting = _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H, P, p)
-            sig = (index, _splitting_signature(splitting))
-
-            p_norm = sum(float(x)**2 for x in p)
-            p_dev = _p_identity_dev(P)
-            p_lex = [P[i][j] for i in range(3) for j in range(3)]
-            score = (p_norm, p_dev, p_lex)
-
-            if sig in sig_map:
-                stale += 1
-                if score < sig_map[sig][0]:
-                    sig_map[sig] = (score, {
-                        "index": index,
-                        "transformation_matrix": [list(row) for row in P],
-                        "origin_shift": list(p),
-                        "wyckoff_splitting": splitting,
-                    })
-            else:
-                stale = 0
-                sig_map[sig] = (score, {
-                    "index": index,
-                    "transformation_matrix": [list(row) for row in P],
-                    "origin_shift": list(p),
-                    "wyckoff_splitting": splitting,
-                })
-
-            if stale >= MAX_STALE:
-                break
-
-    result = [v for _, v in sig_map.values()]
-    result.sort(key=lambda r: (r["index"],
-                               [r["transformation_matrix"][i][j]
-                                for i in range(3) for j in range(3)]))
-    return result
+    return results
