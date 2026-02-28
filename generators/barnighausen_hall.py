@@ -35,7 +35,7 @@ from fractions import Fraction
 import json
 from pathlib import Path
 
-from cctbx import sgtbx
+from cctbx import sgtbx, uctbx
 
 # Import from the core barnighausen module (no numpy needed here)
 from .barnighausen import (
@@ -199,7 +199,8 @@ def _build_wp_label_map(sgi_hall, sg_hall, T_std_to_hall, t_std_to_hall):
 
     For each WP in the ITA reference setting, computes a numerical
     representative (using _GEN substitution for free parameters), transforms
-    to Hall coordinates, and finds the matching letter in the Hall WP table.
+    to Hall coordinates, and finds the matching letter in the Hall WP table
+    using cctbx's native site_symmetry + wyckoff_table.mapping().
 
     Parameters
     ----------
@@ -214,6 +215,8 @@ def _build_wp_label_map(sgi_hall, sg_hall, T_std_to_hall, t_std_to_hall):
     sgi_std    = sgtbx.space_group_info(number=ita_number)
     wt_std     = sgi_std.wyckoff_table()
     wt_hall    = sgi_hall.wyckoff_table()
+
+    uc = uctbx.unit_cell('500 500 500 90 90 90')
 
     # Float versions for the fast numerical WP search
     T_f = [[float(T_std_to_hall[i][j]) for j in range(3)] for i in range(3)]
@@ -233,11 +236,19 @@ def _build_wp_label_map(sgi_hall, sg_hall, T_std_to_hall, t_std_to_hall):
         x_std = [sum(r_sop[3*k + j] * _GEN[j] for j in range(3)) + t_sop[k]
                  for k in range(3)]
 
-        # Transform to Hall coords:  x_hall = T_std_to_hall @ x_std + t_std_to_hall
-        x_hall = [(sum(T_f[k][j] * x_std[j] for j in range(3)) + t_f[k]) % 1.0
-                  for k in range(3)]
+        # Transform to Hall coords (no % 1.0 — unreduced coords work correctly
+        # with cctbx's site_symmetry for WPs with rotational special_ops)
+        x_hall = tuple(
+            sum(T_f[k][j] * x_std[j] for j in range(3)) + t_f[k]
+            for k in range(3)
+        )
 
-        letter_hall = _find_wyckoff(wt_hall, sg_hall, x_hall)
+        # Use cctbx native WP identification
+        ss = sgtbx.site_symmetry(uc, sg_hall, x_hall)
+        wm = wt_hall.mapping(ss)
+        letter_hall = wm.position().letter()
+        if letter_hall == '@':
+            letter_hall = 'A'
         mapping[letter_std] = letter_hall
 
     return mapping

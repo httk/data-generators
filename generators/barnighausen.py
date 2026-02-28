@@ -1,29 +1,34 @@
 """barnighausen.py
 
-Computes one step in a simplified Bärnighausen tree: given two ITA space group
-numbers (G = supergroup, H = subgroup), returns all minimal affine
-transformations (P, p) expressing H as a subgroup of G in G's conventional
-cell, together with the Wyckoff position splitting table for each
-transformation.
+Computes one step in a Bärnighausen tree: given two ITA space group numbers
+(G = supergroup, H = subgroup), returns all affine transformations (P, p)
+expressing H as a subgroup of G in G's conventional cell, together with
+the Wyckoff position splitting table for each transformation.
 
-"Minimal" = det(P) is the smallest possible positive integer for which a
-valid embedding exists.  Indices searched: 1, 2, 3, 4, 6, 8.
+Searches all det(P) levels in {1, 2, 3, 4, 6, 8}, finding both t-subgroups
+(det=1) and k-subgroups (det>1).  Same-SG k-subgroups are supported.
+Centering-change subgroups (P→C, I→C, …) that require non-integer P matrices
+are not covered.
 
 Output per transformation:
-  index                 : int — [G:H] = order(G) / order(H)
+  index                 : int — order_z(G)/order_z(H) * det(P)
   transformation_matrix : list[list[int]] — 3×3 integer P
   origin_shift          : list[Fraction] — origin shift p in G fractional coords
   wyckoff_splitting     : dict — G-letter → list of (H-letter, repr_xyz_in_H)
 
-Returns [] for non-subgroup pairs; identity transform for from_sg == to_sg.
+Returns [] for non-subgroup pairs.
 """
 
-from collections import Counter
+from collections import Counter, defaultdict
 from fractions import Fraction
 from itertools import permutations, product
 
-from cctbx import sgtbx
+from cctbx import sgtbx, uctbx
 import numpy as np  # must be imported after cctbx (native library conflict)
+
+# Dummy unit cell for site_symmetry lookups (only fractional coords matter;
+# must be large enough that symmetry-equivalent images are > 0.5 Å apart)
+_DUMMY_UC = uctbx.unit_cell('500 500 500 90 90 90')
 
 from .extract_spacegroup_data import simplify_wyckoff as _simplify_wyckoff
 
@@ -240,12 +245,12 @@ _I3_NP = np.eye(3, dtype=np.int64)
 
 
 def _rot_and_inject_ok(h_ops_np, P):
-    """p-independent pre-check: returns True only if, for every H-op:
-      (a) R_G = P @ R_H @ P_adj / det is an integer matrix, AND
-      (b) the (R_G, P*t_H mod 12) pairs are all distinct (structural injectivity).
+    """p-independent pre-check: returns True only if, for every H-op,
+    R_G = P @ R_H @ P_adj / det is an integer matrix AND all H-ops map
+    to distinct G-rotations (injectivity of the rotation mapping).
 
-    Changing p cannot fix a failure here, so P matrices that fail need not be
-    retried with non-trivial origin shifts.
+    Changing p cannot fix a rotation failure, so P matrices that fail need not
+    be retried with non-trivial origin shifts.
     """
     det = _det3(P)
     if det == 0:
@@ -259,12 +264,9 @@ def _rot_and_inject_ok(h_ops_np, P):
         R_G_det = P_np @ R_H @ P_adj
         if np.any(R_G_det % det != 0):
             return False                        # non-integer rotation
-        R_G_n = R_G_det // det
-        r_key = tuple(int(x) for x in R_G_n.flatten())
-        Pt_H_key = tuple(int(x) for x in (P_np @ t_H_n % 12))
-        key = (r_key, Pt_H_key)
+        key = tuple(int(x) for x in (R_G_det // det).flatten())
         if key in seen:
-            return False                        # structurally non-injective
+            return False                        # two H-ops share a G rotation
         seen.add(key)
     return True
 
@@ -304,7 +306,7 @@ def _check_subgroup_fast(g_ops_set, h_ops_np, P, p):
     # denominators dividing 12 (0, 1/4, 1/2, 3/4, 1/3, 2/3 → 0,3,6,9,4,8).
     p_n = np.array([int(Fraction(v) * 12) for v in p], dtype=np.int64)
 
-    image_set = set()   # for injectivity check
+    image_set = set()
     for (R_H, t_H_n) in h_ops_np:
         # R_G * det = P @ R_H @ P_adj  (all-integer product)
         R_G_det = P_np @ R_H @ P_adj
@@ -323,10 +325,8 @@ def _check_subgroup_fast(g_ops_set, h_ops_np, P, p):
 
         if op_key not in g_ops_set:
             return False
-        # Injectivity: two distinct H-ops must not map to the same G-op.
-        # Non-injective mappings are quotients, not subgroup embeddings.
         if op_key in image_set:
-            return False
+            return False                        # non-injective mapping
         image_set.add(op_key)
 
     return True
@@ -449,79 +449,40 @@ def _h_orbit(x_H_float, sg_H):
 
 
 def _find_wyckoff(wt_H, sg_H, x_H_float):
-    """Find the H-WP letter for a point x_H_float (3-vector of floats in [0,1)).
+    """Find the H-WP letter for a point x_H_float (3-vector of floats).
 
-    Algorithm: x_H is in WP w iff some orbit position of x_H is a fixed point
-    of sop_w (i.e. sop_w(y) == y for some y in orbit(x_H)).  This correctly
-    handles WPs whose special_op is a non-identity projection (e.g. x,x,x
-    averages all three coords).
-
-    Iterates from most special (smallest mult) to general; returns first match.
+    Uses cctbx's native site_symmetry + wyckoff_table.mapping() which correctly
+    handles WPs with rotational special_ops (e.g. 1/2*x-1/2*y, -1/2*x+1/2*y, 0)
+    where no point in [0,1)^3 is a literal fixed point.
     """
-    orbit = list(_h_orbit(x_H_float, sg_H))   # list of snapped float tuples
-
-    n = wt_H.size()
-    # Sort WPs by multiplicity ascending (most special first)
-    order = sorted(range(n), key=lambda i: wt_H.position(i).multiplicity())
-
-    for i in order:
-        wp = wt_H.position(i)
-        sop = wp.special_op()
-        r = list(sop.r().as_double())
-        t = list(sop.t().as_double())
-
-        # Check if any orbit position y is a fixed point of sop: sop(y) ≈ y
-        for y in orbit:
-            sop_y = tuple(
-                (sum(r[3*i2+j] * y[j] for j in range(3)) + t[i2]) % 1.0
-                for i2 in range(3)
-            )
-            # Use _pos_key equality (5 dp) to check fixed-point condition
-            if _pos_key(sop_y) == _pos_key(y):
-                letter = wp.letter()
-                return 'A' if letter == '@' else letter
-
-    # Fallback: general position (first in the cctbx table, largest mult)
-    letter = wt_H.position(0).letter()
+    ss = sgtbx.site_symmetry(_DUMMY_UC, sg_H, x_H_float)
+    wm = wt_H.mapping(ss)
+    letter = wm.position().letter()
     return 'A' if letter == '@' else letter
 
 
 def _find_wyckoff_with_h_op(wt_H, sg_H, x_H_float):
     """Like _find_wyckoff but also returns the H-op that maps x_H to canonical form.
 
-    Returns (h_letter, R_H_int_3x3, t_H_frac_3) where (R_H, t_H) is the first
-    H-op such that R_H @ x_H + t_H (mod 1) is a fixed point of the matched WP's
-    special_op.  The composed image is the canonical H-WP representative.
+    Returns (h_letter, R_H_int_3x3, t_H_frac_3) where (R_H, t_H) is the
+    symmetry operation mapping x_H to the canonical WP representative (fixed
+    point of the matched WP's special_op).
+
+    Uses cctbx's native site_symmetry + wyckoff_table.mapping() which correctly
+    handles WPs with rotational special_ops.
     """
-    n = wt_H.size()
-    order = sorted(range(n), key=lambda idx: wt_H.position(idx).multiplicity())
+    ss = sgtbx.site_symmetry(_DUMMY_UC, sg_H, x_H_float)
+    wm = wt_H.mapping(ss)
+    letter = wm.position().letter()
+    letter = 'A' if letter == '@' else letter
 
-    for idx in order:
-        wp = wt_H.position(idx)
-        sop = wp.special_op()
-        r_sop = list(sop.r().as_double())
-        t_sop = list(sop.t().as_double())
+    sym = wm.sym_op()
+    r_vals = list(sym.r().as_double())
+    R_H_int = [[round(r_vals[3*k+j]) for j in range(3)] for k in range(3)]
+    t_vals = list(sym.t().as_double())
+    t_H_frac = [Fraction(round(x * 12), 12) for x in t_vals]
 
-        for op in sg_H:
-            r_h = list(op.r().as_double())
-            t_h = list(op.t().as_double())
-            y = tuple(
-                (sum(r_h[3*k+j] * x_H_float[j] for j in range(3)) + t_h[k]) % 1.0
-                for k in range(3)
-            )
-            sop_y = tuple(
-                (sum(r_sop[3*k+j] * y[j] for j in range(3)) + t_sop[k]) % 1.0
-                for k in range(3)
-            )
-            if _pos_key(sop_y) == _pos_key(y):
-                R_H_int = [[round(r_h[3*k+j]) for j in range(3)] for k in range(3)]
-                t_H_frac = [Fraction(round(x * 12), 12) for x in t_h]
-                letter = wp.letter()
-                return ('A' if letter == '@' else letter), R_H_int, t_H_frac
-
-    # Fallback: identity op for general position
-    letter = wt_H.position(0).letter()
-    return ('A' if letter == '@' else letter), [[1,0,0],[0,1,0],[0,0,1]], [Fraction(0)]*3
+    return letter, R_H_int, t_H_frac
 
 
 # ---------------------------------------------------------------------------
@@ -787,9 +748,10 @@ def _origin_shifts_p0():
 
 
 def _origin_shifts_nontrivial():
-    """Return a compact set of non-trivial origin shifts to try.
+    """Return a set of non-trivial origin shifts to try.
 
-    Limited to single-axis and two-axis shifts with common fractions.
+    Covers single-axis, two-axis, and three-axis shifts with common fractions
+    (quarters, halves, thirds).
     """
     shifts = []
     vals = [Fraction(1, 4), Fraction(1, 2), Fraction(3, 4),
@@ -799,11 +761,21 @@ def _origin_shifts_nontrivial():
     for v in vals:
         for perm in [(v, zero, zero), (zero, v, zero), (zero, zero, v)]:
             shifts.append(list(perm))
-    # Two-axis (just half-integer combos)
+    # Two-axis (quarters and halves)
     for a in [Fraction(1, 4), Fraction(1, 2)]:
         for b in [Fraction(1, 4), Fraction(1, 2)]:
             for perm in [(a, b, zero), (a, zero, b), (zero, a, b)]:
                 shifts.append(list(perm))
+    # Two-axis (thirds)
+    for a in [Fraction(1, 3), Fraction(2, 3)]:
+        for b in [Fraction(1, 3), Fraction(2, 3)]:
+            for perm in [(a, b, zero), (a, zero, b), (zero, a, b)]:
+                shifts.append(list(perm))
+    # Three-axis (quarters and halves)
+    for a in [Fraction(1, 4), Fraction(1, 2), Fraction(3, 4)]:
+        for b in [Fraction(1, 4), Fraction(1, 2), Fraction(3, 4)]:
+            for c in [Fraction(1, 4), Fraction(1, 2), Fraction(3, 4)]:
+                shifts.append([a, b, c])
     return shifts
 
 
@@ -813,8 +785,9 @@ def _origin_shifts_nontrivial():
 # ---------------------------------------------------------------------------
 
 def barnighausen_step(from_sg, to_sg):
-    """Compute all minimal affine transformations (P, p) expressing to_sg (H)
-    as a subgroup of from_sg (G) in G's conventional cell.
+    """Compute all affine transformations (P, p) expressing to_sg (H) as a
+    subgroup of from_sg (G) in G's conventional cell, across all searched
+    determinant levels.
 
     Parameters
     ----------
@@ -826,11 +799,11 @@ def barnighausen_step(from_sg, to_sg):
     Returns
     -------
     list of dict, each with:
-        index                : int  — [G:H] = order(G) / order(H)
+        index                : int  — pg_order(G)/pg_order(H) * det(P)
         transformation_matrix: list[list[int]]  — 3×3 integer P
         origin_shift         : list[Fraction]   — p in G fractional coords
         wyckoff_splitting    : dict             — G-letter → [(H-letter, repr)]
-    Returns [] if H is not a subgroup of G.
+    Returns [] if H is not a subgroup of G at any searched det level.
     """
     sgi_G = sgtbx.space_group_info(number=from_sg)
     sgi_H = sgtbx.space_group_info(number=to_sg)
@@ -841,39 +814,15 @@ def barnighausen_step(from_sg, to_sg):
     g_ops_set = _precompute_g_ops(sg_G)
     h_ops_np = _precompute_h_ops(sg_H)
 
-    # Same SG: trivial identity transform — each WP maps to itself via x_H = x_G
-    if from_sg == to_sg:
-        wt = sgi_H.wyckoff_table()
-        splitting = {}
-        identity_affine = [
-            [Fraction(1), Fraction(0), Fraction(0), Fraction(0)],
-            [Fraction(0), Fraction(1), Fraction(0), Fraction(0)],
-            [Fraction(0), Fraction(0), Fraction(1), Fraction(0)],
-        ]
-        for i in range(wt.size()):
-            wp = wt.position(i)
-            letter = wp.letter()
-            if letter == '@':
-                letter = 'A'
-            fo, _, _, _ = _simplify_wyckoff(wp, sg_H)
-            splitting[letter] = [(letter, fo, identity_affine)]
-        return [{
-            "index": 1,
-            "transformation_matrix": [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
-            "origin_shift": [Fraction(0), Fraction(0), Fraction(0)],
-            "wyckoff_splitting": splitting,
-        }]
+    # Centering vectors and point-group order ratio
+    cen_G = _centering_vecs(sg_G)
+    cen_H = _centering_vecs(sg_H)
 
-    # Crystallographic index (assuming H is a valid subgroup)
     order_G = sg_G.order_z()
     order_H = sg_H.order_z()
     if order_G % order_H != 0:
-        # Cannot be a subgroup
         return []
-    idx = order_G // order_H
-
-    cen_G = _centering_vecs(sg_G)
-    cen_H = _centering_vecs(sg_H)
+    idx_ratio = order_G // order_H
 
     # G's rotation matrices (as flat int tuples) for orbit-based P deduplication.
     # Two P matrices in the same G-rotation orbit yield the same Wyckoff splitting
@@ -897,51 +846,48 @@ def barnighausen_step(from_sg, to_sg):
         return best
 
     # -----------------------------------------------------------------------
-    # Phase 1: collect all valid (P, p) pairs for the minimum det level.
+    # Phase 1: collect all valid (P, p, det) triples across all det levels.
     #
     # Two passes per det level:
     #   Pass 1 (p=0): fast — handles virtually all standard ITA cases.
     #   Pass 2 (small non-trivial p): only for P matrices that already passed
-    #     the p-independent rotation/injectivity check (_rot_and_inject_ok).
-    #     This keeps the non-subgroup case fast: P matrices with a non-integer
-    #     R_G can never become valid by changing p, so they are pre-screened.
+    #     the p-independent rotation check (_rot_and_inject_ok).  This keeps the
+    #     non-subgroup case fast: P matrices with a non-integer R_G can never
+    #     become valid by changing p, so they are pre-screened.
     # -----------------------------------------------------------------------
-    valid_raw = []   # list of (P, p) — no splitting computed yet
-    found_det = None
+    valid_raw = []   # list of (P, p, det_n) — no splitting computed yet
 
     p0 = _origin_shifts_p0()[0]          # [Fraction(0), Fraction(0), Fraction(0)]
     p_nontrivial = _origin_shifts_nontrivial()
 
-    for n in [1, 2, 3, 4, 6, 8]:
-        if found_det is not None and n > found_det:
-            break
+    # Only search det levels whose resulting index = idx_ratio * det falls
+    # within the set of indices we aim to cover.
+    _COVERED_INDICES = frozenset({1, 2, 3, 4, 6, 8})
+    det_levels = [n for n in [1, 2, 3, 4, 6, 8]
+                  if idx_ratio * n in _COVERED_INDICES]
 
+    for n in det_levels:
         candidates = _candidate_P_matrices(n)
         compat = [P for P in candidates if _lattice_compat(P, cen_G, cen_H)]
 
         # Pass 1: p = 0.
-        # Also collect P matrices that pass rotation+injectivity but fail the
+        # Also collect P matrices that pass the rotation check but fail the
         # translation check — these are candidates for pass 2.
         trans_fail_cands = []
         for P in compat:
             if _check_subgroup_fast(g_ops_set, h_ops_np, P, p0):
-                valid_raw.append((P, p0))
-                found_det = n
-            elif found_det is None and _rot_and_inject_ok(h_ops_np, P):
-                # Rotation and injectivity are fine; only translation failed.
+                valid_raw.append((P, p0, n))
+            elif _rot_and_inject_ok(h_ops_np, P):
+                # Rotation is fine; only translation failed.
                 # A non-trivial origin shift might fix this.
                 trans_fail_cands.append(P)
 
-        # Pass 2: small non-trivial origin shifts.
-        # Only runs when pass 1 found nothing AND there are rotation-compatible
-        # P matrices — skipped entirely for the non-subgroup case when every P
-        # has a non-integer R_G.
-        if found_det is None and trans_fail_cands:
+        # Pass 2: non-trivial origin shifts for rotation-compatible P matrices.
+        if trans_fail_cands:
             for P in trans_fail_cands:
                 for p in p_nontrivial:
                     if _check_subgroup_fast(g_ops_set, h_ops_np, P, p):
-                        valid_raw.append((P, p))
-                        found_det = n
+                        valid_raw.append((P, p, n))
                         break   # one p per P is sufficient
 
     if not valid_raw:
@@ -949,55 +895,76 @@ def barnighausen_step(from_sg, to_sg):
 
     # -----------------------------------------------------------------------
     # Phase 2: orbit-based P deduplication.
-    # Keep one representative per G-rotation orbit of P.
+    # Keep one representative per (G-rotation orbit, det level).
     # Prefer P with smallest identity deviation (identity first), then lex.
     # -----------------------------------------------------------------------
-    orbit_reps = {}   # orbit_key → (P, p)
-    for (P, p) in valid_raw:
+    orbit_reps = {}   # (orbit_key, det_n) → (P, p)
+    for (P, p, det_n) in valid_raw:
         ok = _p_orbit_key(P)
-        if ok not in orbit_reps:
-            orbit_reps[ok] = (P, p)
+        key = (ok, det_n)
+        if key not in orbit_reps:
+            orbit_reps[key] = (P, p)
         else:
-            cur_P, cur_p = orbit_reps[ok]
+            cur_P, cur_p = orbit_reps[key]
             # Prefer smallest p-norm, then smallest identity deviation, then lex P
             cur_score = (sum(float(x)**2 for x in cur_p), _p_identity_dev(cur_P),
                          [cur_P[i][j] for i in range(3) for j in range(3)])
             new_score = (sum(float(x)**2 for x in p), _p_identity_dev(P),
                          [P[i][j] for i in range(3) for j in range(3)])
             if new_score < cur_score:
-                orbit_reps[ok] = (P, p)
+                orbit_reps[key] = (P, p)
 
     # -----------------------------------------------------------------------
-    # Phase 3: compute Wyckoff splitting for orbit representatives only.
+    # Phase 3+4 combined: compute Wyckoff splitting and deduplicate.
+    #
+    # Processed per det level.  At each level, after MAX_STALE consecutive
+    # orbit reps that produce duplicate splitting signatures, stop — this
+    # avoids the combinatorial explosion for groups with few symmetries
+    # (e.g. SG 1→SG 1 where every P is valid but the splitting is unique).
     # -----------------------------------------------------------------------
-    valid_transforms = []
-    for (P, p) in orbit_reps.values():
-        splitting = _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H, P, p)
-        valid_transforms.append({
-            "index": idx,
-            "transformation_matrix": [list(row) for row in P],
-            "origin_shift": list(p),
-            "wyckoff_splitting": splitting,
-        })
+    MAX_STALE = 20
 
-    # -----------------------------------------------------------------------
-    # Phase 4: final deduplication by Wyckoff splitting signature.
-    # (Different orbit keys may still yield the same splitting.)
-    # For each unique signature, keep the transform with smallest |p|,
-    # then smallest identity deviation, then lex P.
-    # -----------------------------------------------------------------------
-    sig_map = {}
-    for tr in valid_transforms:
-        sig = _splitting_signature(tr["wyckoff_splitting"])
-        p_norm = sum(float(x)**2 for x in tr["origin_shift"])
-        P = tr["transformation_matrix"]
-        p_dev = _p_identity_dev(P)
-        p_lex = [P[i][j] for i in range(3) for j in range(3)]
-        score = (p_norm, p_dev, p_lex)
-        if sig not in sig_map or score < sig_map[sig][0]:
-            sig_map[sig] = (score, tr)
+    # Group orbit reps by det level, preserving preference order
+    reps_by_det = defaultdict(list)
+    for (ok, det_n), (P, p) in orbit_reps.items():
+        reps_by_det[det_n].append((P, p))
+
+    sig_map = {}   # (index, splitting_sig) → (score, transform_dict)
+    for det_n in sorted(reps_by_det):
+        index = idx_ratio * det_n
+        stale = 0
+        for (P, p) in reps_by_det[det_n]:
+            splitting = _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H, P, p)
+            sig = (index, _splitting_signature(splitting))
+
+            p_norm = sum(float(x)**2 for x in p)
+            p_dev = _p_identity_dev(P)
+            p_lex = [P[i][j] for i in range(3) for j in range(3)]
+            score = (p_norm, p_dev, p_lex)
+
+            if sig in sig_map:
+                stale += 1
+                if score < sig_map[sig][0]:
+                    sig_map[sig] = (score, {
+                        "index": index,
+                        "transformation_matrix": [list(row) for row in P],
+                        "origin_shift": list(p),
+                        "wyckoff_splitting": splitting,
+                    })
+            else:
+                stale = 0
+                sig_map[sig] = (score, {
+                    "index": index,
+                    "transformation_matrix": [list(row) for row in P],
+                    "origin_shift": list(p),
+                    "wyckoff_splitting": splitting,
+                })
+
+            if stale >= MAX_STALE:
+                break
 
     result = [v for _, v in sig_map.values()]
-    result.sort(key=lambda r: [r["transformation_matrix"][i][j]
-                               for i in range(3) for j in range(3)])
+    result.sort(key=lambda r: (r["index"],
+                               [r["transformation_matrix"][i][j]
+                                for i in range(3) for j in range(3)]))
     return result
