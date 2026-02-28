@@ -1,20 +1,18 @@
 #!/usr/bin/env python3
 """generate_barnighausen_hall.py
 
-Generate barnighausen_hall.json: complete Bärnighausen tree step data for
+Generate barnighausen_hall.json: Bärnighausen tree step data for
 every (supergroup G, subgroup H) Hall-symbol pair drawn from
-spacegroup_data.json.
+spacegroup_data.json, restricted to maximal subgroup relations as
+defined in maximal_subgroup_relations.json.
 
-Only pairs where H is a genuine subgroup of G (i.e. barnighausen_step_hall
-returns a non-empty list) are stored.
-
-Run from the data/ directory, same convention as the other generators:
-
-    cd data && python ../generators/generate_barnighausen_hall.py
+Only pairs where H is a maximal subgroup of G (according to
+maximal_subgroup_relations.json) and barnighausen_step_hall returns
+a non-empty list are stored.
 
 Output
 ------
-barnighausen_hall.json in the current working directory.
+barnighausen_hall.json
 Two-level dict keyed by from_hall (G) then to_hall (H):
 
     {
@@ -114,7 +112,6 @@ def _convert(obj):
 # Worker globals (set in main before each Pool creation; inherited via fork)
 # ---------------------------------------------------------------------------
 
-_G_ita_numbers: list = []   # used by ITA-phase workers
 _G_hall_keys: list = []     # used by Hall-phase workers
 _G_ita_for: dict = {}       # used by Hall-phase workers
 _G_valid_ita_pairs: frozenset = frozenset()  # used by Hall-phase workers
@@ -122,16 +119,6 @@ _G_valid_ita_pairs: frozenset = frozenset()  # used by Hall-phase workers
 
 def _worker_init():
     print(f"  worker started  pid={os.getpid()}  ppid={os.getppid()}", flush=True)
-
-
-# ---------------------------------------------------------------------------
-# ITA pre-computation worker
-# ---------------------------------------------------------------------------
-
-def _check_ita_row(g: int) -> tuple:
-    """Find all h values for which barnighausen_step(g, h) is non-empty."""
-    valid_h = [h for h in _G_ita_numbers if _orig_std_step(g, h)]
-    return g, valid_h
 
 
 # ---------------------------------------------------------------------------
@@ -157,10 +144,11 @@ def _process_from_hall(from_hall: str) -> tuple:
 # ---------------------------------------------------------------------------
 
 def main():
-    global _G_ita_numbers, _G_hall_keys, _G_ita_for, _G_valid_ita_pairs
+    global _G_hall_keys, _G_ita_for, _G_valid_ita_pairs
 
-    sg_json_path = Path("data/spacegroup_data.json")
-    out_path     = Path("data/barnighausen_hall.json")
+    sg_json_path  = Path("spacegroup_data.json")
+    sub_json_path = Path("maximal_subgroup_relations.json")
+    out_path      = Path("barnighausen_hall.json")
 
     print(f"Loading {sg_json_path} ...", flush=True)
     with open(sg_json_path, encoding="utf-8") as f:
@@ -173,57 +161,28 @@ def main():
     hall_keys = list(sg_data.keys())
     ita_for   = {hk: sg_data[hk]["ita_number"] for hk in hall_keys}
     n         = len(hall_keys)
-    print(f"  {n} Hall entries → {n * n:,} pairs to examine", flush=True)
 
     ncpus = os.cpu_count() or 1
 
     # ------------------------------------------------------------------
-    # Phase 1: find all valid (g, h) ITA pairs in parallel.
-    #
-    # Each worker receives one supergroup ITA number g and checks all 230
-    # possible subgroup ITA numbers h.  Results are collected into a
-    # frozenset used as an O(1) pre-filter in Phase 2.
+    # Load maximal subgroup relations and build valid ITA pairs.
     # ------------------------------------------------------------------
-    ita_numbers = sorted(set(ita_for.values()))
-    m = len(ita_numbers)
+    print(f"Loading {sub_json_path} ...", flush=True)
+    with open(sub_json_path, encoding="utf-8") as f:
+        subgroup_relations = json.load(f)
 
-    # Set the global read by _check_ita_row BEFORE creating the pool.
-    _G_ita_numbers = ita_numbers
-
-    print(
-        f"Pre-computing valid ITA pairs"
-        f"  ({m}×{m}={m*m:,} checks, {ncpus} workers,"
-        f"  start_method={mp.get_start_method()}) ...",
-        flush=True,
+    valid_ita_pairs = frozenset(
+        (int(g), h)
+        for g, subgroups in subgroup_relations.items()
+        for h in subgroups
     )
-
-    valid_ita_pairs_list: list = []
-    t_ita = time.monotonic()
-
-    with mp.Pool(processes=ncpus, initializer=_worker_init) as ita_pool:
-        for gi, (g, valid_h) in enumerate(
-            ita_pool.imap_unordered(_check_ita_row, ita_numbers, chunksize=1),
-            1,
-        ):
-            valid_ita_pairs_list.extend((g, h) for h in valid_h)
-            elapsed = time.monotonic() - t_ita
-            rate    = gi / elapsed if elapsed > 0 else 0
-            eta     = (m - gi) / rate if rate > 0 else 0
-            print(
-                f"  ITA [{gi:3d}/{m}]  g={g:<4d}"
-                f"  found={len(valid_ita_pairs_list)}  ETA {eta:.0f}s",
-                flush=True,
-            )
-
-    valid_ita_pairs = frozenset(valid_ita_pairs_list)
-    elapsed_ita = time.monotonic() - t_ita
     print(
-        f"  {len(valid_ita_pairs)} valid ITA pairs found in {elapsed_ita:.1f}s",
+        f"  {len(valid_ita_pairs)} valid ITA pairs from maximal subgroup relations",
         flush=True,
     )
 
     # ------------------------------------------------------------------
-    # Phase 2: Hall-level computation in parallel.
+    # Hall-level computation in parallel.
     #
     # Set all worker globals BEFORE creating the pool so that forked
     # children inherit the fully initialised state.
