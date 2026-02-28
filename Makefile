@@ -17,6 +17,9 @@ data/spgpinfo_sitesym_orbits_affine.json:
 data/spacegroup_data.json:
 	cd data && $(PYTHON) ../generators/extract_spacegroup_data.py
 
+data/maximal_subgroup_relations.json:
+	cd data && $(PYTHON) ../generators/generate_maximal_subgroup_relations.json
+
 format:
 	$(PYTHON) -m ruff check generators --select F401 --fix
 	$(PYTHON) -m isort generators
