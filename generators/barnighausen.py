@@ -1031,6 +1031,34 @@ _ITA_EDITORIAL_HINTS = {
     (225, 224, 4): ([[1, 0, 0], [0, 1, 0], [0, 0, 1]], [_F0, _F0, _F0]),
 }
 
+# ---------------------------------------------------------------------------
+# Wyckoff label corrections
+# ---------------------------------------------------------------------------
+# cctbx's wyckoff_table.mapping() assigns Wyckoff letters differently from
+# ITA for some degenerate positions (same multiplicity and site symmetry).
+# Detected by comparing spacegroup_data.json orbit representatives with
+# wyckoff_table.mapping() output across all 230 space groups.
+# Only SG 224 (Pn-3m) is affected: positions 24i (..2) and 24j (..2).
+_WYCKOFF_RELABEL = {
+    224: {'i': 'j', 'j': 'i'},
+}
+
+
+def _relabel_splitting(splitting, from_sg, to_sg):
+    """Swap Wyckoff letters in a splitting dict to match ITA conventions."""
+    g_map = _WYCKOFF_RELABEL.get(from_sg)
+    h_map = _WYCKOFF_RELABEL.get(to_sg)
+    if not g_map and not h_map:
+        return splitting
+    result = {}
+    for g_letter, h_list in splitting.items():
+        g_out = g_map.get(g_letter, g_letter) if g_map else g_letter
+        if h_map:
+            h_list = [(h_map.get(hl, hl), expr, affine)
+                      for hl, expr, affine in h_list]
+        result[g_out] = h_list
+    return result
+
 
 # ---------------------------------------------------------------------------
 # Main API
@@ -1111,6 +1139,7 @@ def barnighausen_step(from_sg, to_sg):
                 )
             splitting = _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H,
                                           hint_P, hint_p)
+            splitting = _relabel_splitting(splitting, from_sg, to_sg)
             results.append({
                 "index": index,
                 "transformation_matrix": [list(row) for row in hint_P],
@@ -1151,6 +1180,7 @@ def barnighausen_step(from_sg, to_sg):
             )
             splitting = _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H,
                                           best_P, best_p)
+            splitting = _relabel_splitting(splitting, from_sg, to_sg)
             results.append({
                 "index": index,
                 "transformation_matrix": [list(row) for row in best_P],
