@@ -298,8 +298,7 @@ _I3_NP = np.eye(3, dtype=np.int64)
 
 def _rot_and_inject_ok(h_ops_np, P):
     """p-independent pre-check: returns True only if, for every H-op,
-    R_G = P @ R_H @ P_adj / det is an integer matrix AND all H-ops map
-    to distinct G-rotations (injectivity of the rotation mapping).
+    R_G = P @ R_H @ P_adj / det is an integer matrix.
 
     Changing p cannot fix a rotation failure, so P matrices that fail need not
     be retried with non-trivial origin shifts.
@@ -311,15 +310,10 @@ def _rot_and_inject_ok(h_ops_np, P):
                     dtype=np.int64)
     P_adj = np.array(_adj3(P), dtype=np.int64)
 
-    seen = set()
     for (R_H, t_H_n) in h_ops_np:
         R_G_det = P_np @ R_H @ P_adj
         if np.any(R_G_det % det != 0):
             return False                        # non-integer rotation
-        key = tuple(int(x) for x in (R_G_det // det).flatten())
-        if key in seen:
-            return False                        # two H-ops share a G rotation
-        seen.add(key)
     return True
 
 
@@ -358,7 +352,6 @@ def _check_subgroup_fast(g_ops_set, h_ops_np, P, p):
     # denominators dividing 12 (0, 1/4, 1/2, 3/4, 1/3, 2/3 → 0,3,6,9,4,8).
     p_n = np.array([int(Fraction(v) * 12) for v in p], dtype=np.int64)
 
-    image_set = set()
     for (R_H, t_H_n) in h_ops_np:
         # R_G * det = P @ R_H @ P_adj  (all-integer product)
         R_G_det = P_np @ R_H @ P_adj
@@ -377,9 +370,6 @@ def _check_subgroup_fast(g_ops_set, h_ops_np, P, p):
 
         if op_key not in g_ops_set:
             return False
-        if op_key in image_set:
-            return False                        # non-injective mapping
-        image_set.add(op_key)
 
     return True
 
@@ -418,15 +408,10 @@ def _rot_and_inject_ok_frac(h_ops_np, P_frac):
         return False
     P_np, P_adj_np, det_int, _lcd = _scale_P_to_int(P_frac)
 
-    seen = set()
     for (R_H_np, _t_H_n_np) in h_ops_np:
         R_G_det = P_np @ R_H_np @ P_adj_np
         if np.any(R_G_det % det_int != 0):
             return False
-        key = tuple(int(x) for x in (R_G_det // det_int).flatten())
-        if key in seen:
-            return False
-        seen.add(key)
     return True
 
 
@@ -448,7 +433,6 @@ def _rot_inject_dedup_key(h_ops_np, P_list):
     P_adj = np.array(_adj3(P_list), dtype=np.int64)
     mod_val = 12 * abs(det)
 
-    seen_rot = set()
     dedup_parts = []
     for R_H, t_H_n in h_ops_np:
         R_G_det = P_np @ R_H @ P_adj
@@ -456,9 +440,6 @@ def _rot_inject_dedup_key(h_ops_np, P_list):
             return False, None
         R_G = R_G_det // det
         r_key = tuple(int(x) for x in R_G.flatten())
-        if r_key in seen_rot:
-            return False, None      # non-injective
-        seen_rot.add(r_key)
         Pt_H = P_np @ t_H_n
         dedup_parts.append((r_key, tuple(int(x) % mod_val for x in Pt_H)))
 
@@ -485,7 +466,6 @@ def _check_subgroup_frac(g_ops_set, h_ops_np, P_frac, p_frac):
     p_12_lcd = np.array([int(Fraction(v) * 12 * lcd) for v in p_frac],
                         dtype=np.int64)
 
-    image_set = set()
     for (R_H_np, t_H_n_np) in h_ops_np:
         # R_G * det_int = P_int @ R_H @ P_adj_int
         R_G_det = P_np @ R_H_np @ P_adj_np
@@ -507,9 +487,6 @@ def _check_subgroup_frac(g_ops_set, h_ops_np, P_frac, p_frac):
 
         if op_key not in g_ops_set:
             return False
-        if op_key in image_set:
-            return False
-        image_set.add(op_key)
 
     return True
 
@@ -1197,6 +1174,32 @@ _ITA_EDITORIAL_HINTS = {
     (148,   2, 3): ([[Fraction(1), _F0, Fraction(-1,3)],
                      [_F0, Fraction(1), Fraction(-2,3)],
                      [_F0, _F0, Fraction(1,3)]], [_F0, _F0, _F0]),
+    # Centering-change k-subgroups (P↔C, C↔A, F↔C, I↔A)
+    (  3,   5, 2): ([[2, 0, -1], [0, 2, 0], [0, 0, 1]], [_F0, _F0, _F0]),
+    ( 10,  12, 2): ([[2, 0, -1], [0, 2, 0], [0, 0, 1]], [_F0, _F0, _F0]),
+    ( 25,  38, 2): ([[0, 2, 0], [-1, 0, 0], [0, 0, 2]], [_F0, _F0, _F0]),
+    ( 25,  39, 2): ([[0, 2, 0], [-1, 0, 0], [0, 0, 2]], [_F0, _F0, _F0]),
+    ( 35,  46, 2): ([[0, 1, 0], [-1, 0, 0], [0, 0, 2]], [Fraction(1, 4), Fraction(1, 4), _F0]),
+    ( 42,  40, 2): ([[0, 1, 0], [-1, 0, 0], [0, 0, 1]], [Fraction(1, 4), Fraction(1, 4), _F0]),
+    ( 47,  67, 2): ([[0, 2, 0], [0, 0, 1], [2, 0, 0]], [_F0, _F0, _F0]),
+    ( 69,  63, 2): ([[0, 1, 0], [-1, 0, 0], [0, 0, 1]], [Fraction(1, 4), _F0, Fraction(1, 4)]),
+    ( 69,  66, 2): ([[0, 0, 1], [1, 0, 0], [0, 1, 0]], [_F0, Fraction(1, 4), Fraction(1, 4)]),
+    ( 69,  67, 2): ([[0, 0, 1], [1, 0, 0], [0, 1, 0]], [Fraction(1, 4), _F0, Fraction(1, 4)]),
+    ( 73,  45, 2): ([[0, 0, 1], [1, 0, 0], [0, 1, 0]], [_F0, _F0, Fraction(1, 4)]),
+    # Tetragonal → orthorhombic (45° rotation P)
+    (118,  21, 2): ([[1, 1, 0], [-1, 1, 0], [0, 0, 1]], [_F0, Fraction(1, 2), Fraction(1, 4)]),
+    (128,  66, 2): ([[1, 1, 0], [-1, 1, 0], [0, 0, 1]], [_F0, Fraction(1, 2), _F0]),
+    (134,  67, 2): ([[1, 1, 0], [-1, 1, 0], [0, 0, 1]], [_F0, Fraction(1, 2), _F0]),
+    (137,  68, 2): ([[1, 1, 0], [-1, 1, 0], [0, 0, 1]], [_F0, Fraction(1, 2), _F0]),
+    # Rhombohedral → monoclinic (fractional P)
+    (166,  12, 3): ([[Fraction(-1, 3), -1, _F0], [Fraction(1, 3), -1, _F0], [Fraction(-2, 3), _F0, 1]], [_F0, _F0, _F0]),
+    (167,  15, 3): ([[Fraction(-1, 3), -1, _F0], [Fraction(1, 3), -1, _F0], [Fraction(-2, 3), _F0, 1]], [_F0, _F0, _F0]),
+    # Hexagonal → orthorhombic
+    (178,  20, 3): ([[2, 0, 0], [1, 1, 0], [0, 0, 1]], [_F0, _F0, Fraction(1, 12)]),
+    (179,  20, 3): ([[-1, -1, 0], [1, -1, 0], [0, 0, 1]], [_F0, _F0, Fraction(1, 12)]),
+    (182,  20, 3): ([[-1, -1, 0], [1, -1, 0], [0, 0, 1]], [_F0, _F0, Fraction(1, 4)]),
+    # Cubic → rhombohedral
+    (208, 155, 4): ([[1, 0, 1], [-1, 1, 1], [0, -1, 1]], [Fraction(1, 4), Fraction(1, 4), Fraction(1, 4)]),
     # Cubic
     (208,  93, 3): ([[1, 0, 0], [0, 1, 0], [0, 0, 1]], [_F0, Fraction(1, 2), _F0]),
     (218, 112, 3): ([[1, 0, 0], [0, 1, 0], [0, 0, 1]], [_F0, Fraction(1, 2), Fraction(1, 4)]),
