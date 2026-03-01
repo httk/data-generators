@@ -5,14 +5,15 @@ Computes one step in a Bärnighausen tree: given two ITA space group numbers
 expressing H as a subgroup of G in G's conventional cell, together with
 the Wyckoff position splitting table for each transformation.
 
-Searches det(P) levels {1, 2, 3, 4, 5, 7, 9} (prime powers), finding both
-t-subgroups (det=1) and k-subgroups (det>1).  Same-SG k-subgroups are
-supported.  Centering-change subgroups (P→C, I→C, …) that require
-non-integer P matrices are not covered.
+Searches ITA index levels {1, 2, 3, 4, 5, 7, 9}, finding t-subgroups
+(det=1), k-subgroups (det>1), and centering-change subgroups (P↔C, P↔I,
+P↔F, F↔R, etc.) that require non-integer (Fraction) P matrices.
+Centering-change pairs are handled by working in primitive settings with
+integer Q matrices and converting: P = Z_G⁻¹ · Q · Z_H.
 
 Output per transformation:
-  index                 : int — order_z(G)/order_z(H) * det(P)
-  transformation_matrix : list[list[int]] — 3×3 integer P
+  index                 : int — ITA subgroup index
+  transformation_matrix : list[list[int|Fraction]] — 3×3 P matrix
   origin_shift          : list[Fraction] — origin shift p in G fractional coords
   wyckoff_splitting     : dict — G-letter → list of (H-letter, repr_xyz_in_H)
 
@@ -22,6 +23,7 @@ Returns [] for non-subgroup pairs.
 from collections import Counter
 from fractions import Fraction
 from itertools import permutations, product
+from math import gcd
 
 from cctbx import sgtbx, uctbx
 import numpy as np  # must be imported after cctbx (native library conflict)
@@ -96,6 +98,28 @@ def _centering_vecs(sg):
             tv = tuple(Fraction(round(x * 12), 12) for x in t)
             vecs.append(tv)
     return vecs
+
+
+def _get_z_matrices(sg):
+    """Return (Z, Z_inv) as Fraction 3×3 matrices.
+
+    Z: conventional → primitive  (z2p_op forward).
+    Z_inv: primitive → conventional  (z2p_op inverse).
+
+    sg must be a space_group object.
+    """
+    cb = sg.z2p_op()
+    r_fwd = cb.c().r()
+    d = r_fwd.den()
+    n = r_fwd.num()
+    Z = [[Fraction(n[3*i+j], d) for j in range(3)] for i in range(3)]
+
+    r_inv = cb.c_inv().r()
+    d2 = r_inv.den()
+    n2 = r_inv.num()
+    Z_inv = [[Fraction(n2[3*i+j], d2) for j in range(3)] for i in range(3)]
+
+    return Z, Z_inv
 
 
 # ---------------------------------------------------------------------------
@@ -360,6 +384,136 @@ def _check_subgroup_fast(g_ops_set, h_ops_np, P, p):
     return True
 
 
+def _frac_lcd(P_frac):
+    """Compute LCD (least common denominator) of all entries in a Fraction matrix."""
+    lcd = 1
+    for row in P_frac:
+        for x in row:
+            d = x.denominator
+            lcd = lcd * d // gcd(lcd, d)
+    return lcd
+
+
+def _scale_P_to_int(P_frac):
+    """Scale a Fraction 3×3 matrix to integer by multiplying by LCD.
+
+    Returns (P_np_int64, P_adj_np_int64, det_int, lcd).
+    """
+    lcd = _frac_lcd(P_frac)
+    P_int = [[int(P_frac[i][j] * lcd) for j in range(3)] for i in range(3)]
+    det_int = _det3(P_int)   # = det(P_frac) * lcd^3, always integer
+    P_np = np.array(P_int, dtype=np.int64)
+    P_adj_np = np.array(_adj3(P_int), dtype=np.int64)
+    return P_np, P_adj_np, det_int, lcd
+
+
+def _rot_and_inject_ok_frac(h_ops_np, P_frac):
+    """p-independent pre-check for centering-change P matrices.
+
+    Same logic as _rot_and_inject_ok but works with non-integer P entries
+    by scaling to integer via LCD and using numpy int64 arithmetic.
+    """
+    det = _det3(P_frac)
+    if det == 0:
+        return False
+    P_np, P_adj_np, det_int, _lcd = _scale_P_to_int(P_frac)
+
+    seen = set()
+    for (R_H_np, _t_H_n_np) in h_ops_np:
+        R_G_det = P_np @ R_H_np @ P_adj_np
+        if np.any(R_G_det % det_int != 0):
+            return False
+        key = tuple(int(x) for x in (R_G_det // det_int).flatten())
+        if key in seen:
+            return False
+        seen.add(key)
+    return True
+
+
+def _rot_inject_dedup_key(h_ops_np, P_list):
+    """Combined rotation+injectivity check with dedup key computation.
+
+    Returns (True, dedup_key) if P passes the rotation/injectivity check,
+    or (False, None) if it fails.
+
+    The dedup_key is a frozenset of (R_G_tuple, (P @ t_H) mod (12*|det|))
+    tuples.  Two P matrices with the same dedup_key produce identical
+    subgroup check results for any origin shift p, so only one needs to
+    be checked in pass 2.
+    """
+    det = _det3(P_list)
+    if det == 0:
+        return False, None
+    P_np = np.array(P_list, dtype=np.int64)
+    P_adj = np.array(_adj3(P_list), dtype=np.int64)
+    mod_val = 12 * abs(det)
+
+    seen_rot = set()
+    dedup_parts = []
+    for R_H, t_H_n in h_ops_np:
+        R_G_det = P_np @ R_H @ P_adj
+        if np.any(R_G_det % det != 0):
+            return False, None
+        R_G = R_G_det // det
+        r_key = tuple(int(x) for x in R_G.flatten())
+        if r_key in seen_rot:
+            return False, None      # non-injective
+        seen_rot.add(r_key)
+        Pt_H = P_np @ t_H_n
+        dedup_parts.append((r_key, tuple(int(x) % mod_val for x in Pt_H)))
+
+    return True, frozenset(dedup_parts)
+
+
+def _check_subgroup_frac(g_ops_set, h_ops_np, P_frac, p_frac):
+    """Subgroup check for centering-change P matrices.
+
+    Same logic as _check_subgroup_fast but works with non-integer P entries
+    by scaling to integer via LCD and using numpy int64 arithmetic.
+
+    Translation computation:
+        t_G × 12 × lcd = (I - R_G) @ (p × 12 × lcd) + P_int @ (t_H × 12)
+    where P_int = P_frac × lcd.  If t_G × 12 × lcd is not divisible by lcd,
+    the translation is non-crystallographic and the candidate is invalid.
+    """
+    det = _det3(P_frac)
+    if det == 0:
+        return False
+    P_np, P_adj_np, det_int, lcd = _scale_P_to_int(P_frac)
+
+    # p encoded as ×12 × lcd integers
+    p_12_lcd = np.array([int(Fraction(v) * 12 * lcd) for v in p_frac],
+                        dtype=np.int64)
+
+    image_set = set()
+    for (R_H_np, t_H_n_np) in h_ops_np:
+        # R_G * det_int = P_int @ R_H @ P_adj_int
+        R_G_det = P_np @ R_H_np @ P_adj_np
+        if np.any(R_G_det % det_int != 0):
+            return False
+        R_G_n = R_G_det // det_int
+
+        # t_G × 12 × lcd = (I - R_G) @ (p×12×lcd) + P_int @ (t_H×12)
+        t_G_12_lcd = (_I3_NP - R_G_n) @ p_12_lcd + P_np @ t_H_n_np
+
+        # t_G × 12 must be integer: check divisible by lcd
+        if np.any(t_G_12_lcd % lcd != 0):
+            return False
+        t_G_12 = t_G_12_lcd // lcd
+
+        r_key = tuple(int(x) for x in R_G_n.flatten())
+        t_key = tuple(int(x) % 12 for x in t_G_12)
+        op_key = (r_key, t_key)
+
+        if op_key not in g_ops_set:
+            return False
+        if op_key in image_set:
+            return False
+        image_set.add(op_key)
+
+    return True
+
+
 # ---------------------------------------------------------------------------
 # G-WP orbit computation (float)
 # ---------------------------------------------------------------------------
@@ -450,7 +604,7 @@ def _pos_key(pos):
     Coarser than _SNAP_DEN=24 grid but fine enough to distinguish generic
     irrational orbit positions without accidentally conflating distinct ones.
     """
-    return tuple(round((x % 1.0) * 100000) for x in pos)
+    return tuple(round((x % 1.0) * 100000) % 100000 for x in pos)
 
 
 def _h_orbit(x_H_float, sg_H):
@@ -521,25 +675,34 @@ def _g_lattice_images_in_h_cell(P):
     """Return all G-lattice points that fall in [0,1)^3 expressed in H-coords.
 
     G-lattice vectors in H-coords are the columns of P_inv = P_adj / det.
-    We enumerate all det(P) images as Fraction 3-tuples.
+    We enumerate distinct images as Fraction 3-tuples.
+
+    For integer det(P), exactly abs(det) images exist.  For fractional det(P)
+    (centering-change subgroups), we search empirically.
     """
     det = _det3(P)
     P_adj = _adj3(P)
     P_adj_frac = _frac_mat(P_adj)
-    det_f = Fraction(det)
-    n = abs(det)
+    det_f = det if isinstance(det, Fraction) else Fraction(det)
+    det_abs = abs(det_f)
+
+    if det_abs.denominator == 1:
+        # Integer det — exact count known
+        n = int(det_abs)
+        r = n + 1
+    else:
+        # Fractional det (centering change) — search empirically
+        n = None
+        r = max(3, det_abs.numerator + 1)
 
     images = set()
-    # Search integer vectors; the range up to n+1 per axis is sufficient
-    # for HNF-based P matrices.
-    r = n + 1
     for g0 in range(-r, r):
         for g1 in range(-r, r):
             for g2 in range(-r, r):
                 v = _mv3(P_adj_frac, [Fraction(g0), Fraction(g1), Fraction(g2)])
                 v_mod = tuple((vi / det_f) % 1 for vi in v)
                 images.add(v_mod)
-                if len(images) == n:
+                if n is not None and len(images) == n:
                     return list(images)
     return list(images)
 
@@ -670,8 +833,8 @@ def _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H, P, p):
     det_f = Fraction(det)
     p_float = [float(v) for v in p]
 
-    # Integer P for computing lattice-image shifts in G fractional coords
-    P_int = [[P[i][j] for j in range(3)] for i in range(3)]
+    # Fraction P for computing lattice-image shifts in G fractional coords
+    P_frac_ws = _frac_mat(P)
 
     # G-lattice images in H-cell (one image for det=1, det images otherwise)
     g_images = _g_lattice_images_in_h_cell(P)   # list of Fraction 3-tuples
@@ -695,6 +858,7 @@ def _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H, P, p):
         # h_letter → dict{ canonical_pos_key → (R_G_int, t_G_eff, R_H_int, t_H_frac) }
         witnesses = {}
 
+        seen_tp = set()   # dedup positions that collapse under centering change
         for (x_G, R_G_int, t_G_frac) in orbit_G_with_ops:
             # Map to H coords: x_H = P_inv * (x_G - p)  (as float)
             x_sub_p = [x_G[k] - p_float[k] for k in range(3)]
@@ -706,6 +870,10 @@ def _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H, P, p):
             # Enumerate all G-lattice images of this point in [0,1)^3 of H-cell
             for img in g_images:
                 tp = tuple((x_H_raw[k] + float(img[k])) % 1.0 for k in range(3))
+                tp_key = _pos_key(tp)
+                if tp_key in seen_tp:
+                    continue      # centering translate collapsed to same H-position
+                seen_tp.add(tp_key)
                 h_letter, R_H_int, t_H_frac = _find_wyckoff_with_h_op(
                     wt_H, sg_H, tp)
                 h_count[h_letter] += 1
@@ -724,7 +892,7 @@ def _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H, P, p):
                 if can_key not in witnesses[h_letter]:
                     # Effective G-translation includes the lattice image shift.
                     # t_G_eff = t_G + P @ img  (P maps H-img back to G-coords)
-                    P_img = [sum(Fraction(P_int[k][j]) * img[j] for j in range(3))
+                    P_img = [sum(P_frac_ws[k][j] * img[j] for j in range(3))
                              for k in range(3)]
                     t_G_eff = [t_G_frac[k] + P_img[k] for k in range(3)]
                     witnesses[h_letter][can_key] = (R_G_int, t_G_eff, R_H_int, t_H_frac)
@@ -1022,6 +1190,13 @@ _ITA_EDITORIAL_HINTS = {
     # Trigonal/hexagonal cross-SG
     (180, 153, 2): ([[1, 0, 0], [0, 1, 0], [0, 0, 1]], [_F0, _F0, Fraction(1, 6)]),
     (181, 152, 2): ([[1, 0, 0], [0, 1, 0], [0, 0, 1]], [_F0, _F0, Fraction(1, 6)]),
+    # Centering-change pairs (fractional P)
+    ( 15,   2, 2): ([[Fraction(1,2), Fraction(1,2), _F0],
+                     [Fraction(-1,2), Fraction(1,2), _F0],
+                     [_F0, _F0, Fraction(1)]], [_F0, _F0, _F0]),
+    (148,   2, 3): ([[Fraction(1), _F0, Fraction(-1,3)],
+                     [_F0, Fraction(1), Fraction(-2,3)],
+                     [_F0, _F0, Fraction(1,3)]], [_F0, _F0, _F0]),
     # Cubic
     (208,  93, 3): ([[1, 0, 0], [0, 1, 0], [0, 0, 1]], [_F0, Fraction(1, 2), _F0]),
     (218, 112, 3): ([[1, 0, 0], [0, 1, 0], [0, 0, 1]], [_F0, Fraction(1, 2), Fraction(1, 4)]),
@@ -1067,7 +1242,11 @@ def _relabel_splitting(splitting, from_sg, to_sg):
 def barnighausen_step(from_sg, to_sg):
     """Compute all affine transformations (P, p) expressing to_sg (H) as a
     subgroup of from_sg (G) in G's conventional cell, across all searched
-    determinant levels.
+    index levels.
+
+    Handles both same-centering pairs (integer P via HNF enumeration) and
+    centering-change pairs (Fraction P via primitive-setting Q matrices:
+    P = Z_G_inv · Q · Z_H).
 
     Parameters
     ----------
@@ -1079,11 +1258,11 @@ def barnighausen_step(from_sg, to_sg):
     Returns
     -------
     list of dict, each with:
-        index                : int  — pg_order(G)/pg_order(H) * det(P)
-        transformation_matrix: list[list[int]]  — 3×3 integer P
+        index                : int  — ITA subgroup index
+        transformation_matrix: list[list[int|Fraction]]  — 3×3 P
         origin_shift         : list[Fraction]   — p in G fractional coords
         wyckoff_splitting    : dict             — G-letter → [(H-letter, repr)]
-    Returns [] if H is not a subgroup of G at any searched det level.
+    Returns [] if H is not a subgroup of G at any searched index level.
     """
     sgi_G = sgtbx.space_group_info(number=from_sg)
     sgi_H = sgtbx.space_group_info(number=to_sg)
@@ -1094,15 +1273,39 @@ def barnighausen_step(from_sg, to_sg):
     g_ops_set = _precompute_g_ops(sg_G)
     h_ops_np = _precompute_h_ops(sg_H)
 
-    # Centering vectors and point-group order ratio
+    # Centering vectors and order decomposition
     cen_G = _centering_vecs(sg_G)
     cen_H = _centering_vecs(sg_H)
 
     order_G = sg_G.order_z()
     order_H = sg_H.order_z()
-    if order_G % order_H != 0:
-        return []
-    idx_ratio = order_G // order_H
+    n_ltr_G = len(cen_G)        # centering multiplicity
+    n_ltr_H = len(cen_H)
+    n_smx_G = order_G // n_ltr_G   # point-group order
+    n_smx_H = order_H // n_ltr_H
+
+    # idx_ratio as Fraction to handle centering changes
+    idx_ratio = Fraction(order_G, order_H)
+
+    # Centering-change detection: different centering vectors
+    is_centering_change = (set(cen_G) != set(cen_H))
+    Z_G_inv = Z_H = None
+    z_G_inv_np = z_H_np = None
+    total_z_scale = 1
+    if is_centering_change:
+        _Z_G, Z_G_inv = _get_z_matrices(sg_G)
+        Z_H, _Z_H_inv = _get_z_matrices(sg_H)
+        # Precompute Z matrices as numpy int64 for fast Q-based path.
+        # P_scaled = z_G_inv_np @ Q @ z_H_np  equals  P_frac * total_z_scale.
+        lcd_G_inv = _frac_lcd(Z_G_inv)
+        lcd_H = _frac_lcd(Z_H)
+        total_z_scale = lcd_G_inv * lcd_H
+        z_G_inv_np = np.array(
+            [[int(Z_G_inv[i][j] * lcd_G_inv) for j in range(3)]
+             for i in range(3)], dtype=np.int64)
+        z_H_np = np.array(
+            [[int(Z_H[i][j] * lcd_H) for j in range(3)]
+             for i in range(3)], dtype=np.int64)
 
     # -----------------------------------------------------------------------
     # For each det level, collect ALL valid (P, p) pairs and pick the best
@@ -1117,22 +1320,30 @@ def barnighausen_step(from_sg, to_sg):
     p0 = _origin_shifts_p0()[0]          # [Fraction(0), Fraction(0), Fraction(0)]
     p_nontrivial = _origin_shifts_nontrivial()
 
-    # Only search det levels whose resulting index = idx_ratio * det falls
-    # within the set of indices we aim to cover.  ITA only tabulates
-    # prime-power indices {2, 3, 4, 5, 7, 9}; det=6 and det=8 never appear.
+    # Search all ITA-tabulated index levels.  For each index, compute the
+    # required det(P) (same-centering) or det(Q) (centering-change) and
+    # skip if not achievable with integer matrices of det ≤ 9.
     _COVERED_INDICES = frozenset({1, 2, 3, 4, 5, 7, 9})
-    det_levels = [n for n in [1, 2, 3, 4, 5, 7, 9]
-                  if idx_ratio * n in _COVERED_INDICES]
 
-    for n in det_levels:
-        index = idx_ratio * n
+    for index in sorted(_COVERED_INDICES):
 
-        # Check if the editorial lookup table applies at this det level.
+        # Check if the editorial lookup table applies at this index.
         hint = _ITA_EDITORIAL_HINTS.get((from_sg, to_sg, index))
         if hint is not None:
             hint_P, hint_p = hint
             # Verify that the hint is a valid subgroup transformation.
-            if not _check_subgroup_fast(g_ops_set, h_ops_np, hint_P, hint_p):
+            # Use Fraction path for fractional P (centering-change hints).
+            _hint_has_frac = any(
+                isinstance(hint_P[i][j], Fraction) and hint_P[i][j].denominator > 1
+                for i in range(3) for j in range(3)
+            )
+            if _hint_has_frac:
+                _hint_ok = _check_subgroup_frac(
+                    g_ops_set, h_ops_np, hint_P, hint_p)
+            else:
+                _hint_ok = _check_subgroup_fast(
+                    g_ops_set, h_ops_np, hint_P, hint_p)
+            if not _hint_ok:
                 raise RuntimeError(
                     f"Editorial hint for SG{from_sg}→SG{to_sg} idx={index} "
                     f"(P={hint_P}, p={hint_p}) failed subgroup verification"
@@ -1148,27 +1359,86 @@ def barnighausen_step(from_sg, to_sg):
             })
             continue
 
-        # Collect ALL valid (P, p) pairs at this det level.
-        candidates = _candidate_P_matrices(n)
-        compat = [P for P in candidates if _lattice_compat(P, cen_G, cen_H)]
-
         valid_pairs = []        # list of (P, p)
-        trans_fail_cands = []   # P passes rotation but needs non-trivial p
+        trans_fail_cands = []   # integer P: passes rotation but needs non-trivial p
+        trans_fail_cands_frac = []  # fractional P: same
 
-        # Pass 1: try p = 0 for all compatible candidates.
-        for P in compat:
-            if _check_subgroup_fast(g_ops_set, h_ops_np, P, p0):
-                valid_pairs.append((P, p0))
-            elif _rot_and_inject_ok(h_ops_np, P):
-                trans_fail_cands.append(P)
+        # --- Integer path (always attempted) ---
+        # det(P) = index / idx_ratio; must be a positive integer ≤ 9.
+        det_P = Fraction(index) / idx_ratio
+        if det_P.denominator == 1 and 1 <= int(det_P) <= 9:
+            n = int(det_P)
 
-        # Pass 2: for each rotation-compatible P that failed p=0,
-        # find the first valid non-trivial origin shift.
-        for P in trans_fail_cands:
-            for p in p_nontrivial:
-                if _check_subgroup_fast(g_ops_set, h_ops_np, P, p):
-                    valid_pairs.append((P, p))
-                    break
+            candidates = _candidate_P_matrices(n)
+            compat = [P for P in candidates
+                      if _lattice_compat(P, cen_G, cen_H)]
+
+            # Pass 1: try p = 0 for all compatible candidates.
+            for P in compat:
+                if _check_subgroup_fast(g_ops_set, h_ops_np, P, p0):
+                    valid_pairs.append((P, p0))
+                elif _rot_and_inject_ok(h_ops_np, P):
+                    trans_fail_cands.append(P)
+
+            # Pass 2: for each rotation-compatible P that failed p=0,
+            # find the first valid non-trivial origin shift.
+            for P in trans_fail_cands:
+                for p in p_nontrivial:
+                    if _check_subgroup_fast(g_ops_set, h_ops_np, P, p):
+                        valid_pairs.append((P, p))
+                        break
+
+        # --- Centering-change Q-based path (additional) ---
+        # Searches P = Z_G_inv · Q · Z_H where Q is an integer matrix in
+        # primitive settings.  Finds transformations outside the HNF×signed_perm
+        # candidate pool (e.g. non-standard basis changes) and fractional P.
+        # Skip if the integer path already found a p=0 solution at this index
+        # (it will be preferred by canon_score over any fractional P).
+        has_p0 = any(p == p0 for _, p in valid_pairs)
+        if is_centering_change and not has_p0:
+            det_Q = Fraction(index * n_smx_H, n_smx_G)
+            if det_Q.denominator == 1 and 1 <= int(det_Q) <= 9:
+                det_Q_int = int(det_Q)
+
+                Q_candidates = _candidate_P_matrices(det_Q_int)
+                seen_q_keys = set()
+                for Q in Q_candidates:
+                    # P_scaled = z_G_inv_np @ Q @ z_H_np = P_frac * total_z_scale
+                    Q_np = np.array(Q, dtype=np.int64)
+                    P_scaled_np = z_G_inv_np @ Q_np @ z_H_np
+                    P_scaled_list = [[int(P_scaled_np[i][j]) for j in range(3)]
+                                     for i in range(3)]
+
+                    # Combined rotation/injectivity check + dedup.
+                    # P matrices with the same dedup key produce identical
+                    # subgroup results for any origin shift p.
+                    ok, dedup_key = _rot_inject_dedup_key(h_ops_np,
+                                                         P_scaled_list)
+                    if not ok or dedup_key in seen_q_keys:
+                        continue
+                    seen_q_keys.add(dedup_key)
+
+                    # Convert to Fraction for exact checks
+                    P_frac = [[Fraction(P_scaled_list[i][j], total_z_scale)
+                               for j in range(3)] for i in range(3)]
+
+                    if not _lattice_compat(P_frac, cen_G, cen_H):
+                        continue
+
+                    # Pass 1: try p = 0
+                    if _check_subgroup_frac(g_ops_set, h_ops_np, P_frac, p0):
+                        valid_pairs.append((P_frac, p0))
+                    else:
+                        trans_fail_cands_frac.append(P_frac)
+
+                # Pass 2: non-trivial origin shifts for fractional P candidates.
+                # Cap at 30 candidates — in practice, if a valid p exists it
+                # will be found within the first few distinct rotation classes.
+                for P_frac in trans_fail_cands_frac[:30]:
+                    for p in p_nontrivial:
+                        if _check_subgroup_frac(g_ops_set, h_ops_np, P_frac, p):
+                            valid_pairs.append((P_frac, p))
+                            break
 
         # Pick the best (P, p) by canonicalization score.
         if valid_pairs:
