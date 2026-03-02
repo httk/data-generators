@@ -162,6 +162,7 @@ def _signed_perm_det1():
 
 
 _SIGNED_PERMS = None   # cached
+_UNIMOD_BOUNDED = None  # cached
 
 
 def _get_signed_perms():
@@ -169,6 +170,28 @@ def _get_signed_perms():
     if _SIGNED_PERMS is None:
         _SIGNED_PERMS = _signed_perm_det1()
     return _SIGNED_PERMS
+
+
+def _get_unimodular_bounded(max_entry=1):
+    """Return all 3×3 integer matrices with det=+1 and entries in [-max_entry, max_entry].
+
+    Cached after first call.  For max_entry=1 this yields 3480 matrices
+    (a superset of the 24 signed permutation matrices).
+    """
+    global _UNIMOD_BOUNDED
+    if _UNIMOD_BOUNDED is not None:
+        return _UNIMOD_BOUNDED
+    from itertools import product as iprod
+    result = []
+    for entries in iprod(range(-max_entry, max_entry + 1), repeat=9):
+        e = entries
+        det = (e[0]*(e[4]*e[8] - e[5]*e[7])
+               - e[1]*(e[3]*e[8] - e[5]*e[6])
+               + e[2]*(e[3]*e[7] - e[4]*e[6]))
+        if det == 1:
+            result.append([[e[3*i+j] for j in range(3)] for i in range(3)])
+    _UNIMOD_BOUNDED = result
+    return result
 
 
 def _p_identity_dev(M):
@@ -234,6 +257,27 @@ def _candidate_P_matrices(n):
     result.sort(key=lambda M: (_p_identity_dev(M),
                                [M[i][j] for i in range(3) for j in range(3)]))
     return result
+
+
+def _point_group_rots(sg):
+    """Return unique det=+1 integer 3×3 rotation matrices from sg's point group."""
+    seen = set()
+    rots = []
+    for i in range(sg.order_z()):
+        op = sg(i)
+        r = op.r()
+        if r.den() != 1:
+            continue
+        R = tuple(r.num())
+        det = (R[0]*(R[4]*R[8] - R[5]*R[7])
+               - R[1]*(R[3]*R[8] - R[5]*R[6])
+               + R[2]*(R[3]*R[7] - R[4]*R[6]))
+        if det != 1:
+            continue
+        if R not in seen:
+            seen.add(R)
+            rots.append([[R[3*i+j] for j in range(3)] for i in range(3)])
+    return rots
 
 
 # ---------------------------------------------------------------------------
@@ -1207,6 +1251,52 @@ _ITA_EDITORIAL_HINTS = {
     (224, 134, 3): ([[1, 0, 0], [0, 1, 0], [0, 0, 1]], [_F0, Fraction(1, 2), _F0]),
     (224, 208, 2): ([[1, 0, 0], [0, 1, 0], [0, 0, 1]], [Fraction(1, 4), Fraction(1, 4), Fraction(1, 4)]),
     (225, 224, 4): ([[1, 0, 0], [0, 1, 0], [0, 0, 1]], [_F0, _F0, _F0]),
+    # -------------------------------------------------------------------
+    # Centering-change t-subgroups (unimodular augmentation, Category 2)
+    # -------------------------------------------------------------------
+    # C → P (index 2)
+    ( 12,   2, 2): ([[Fraction(1, 2), Fraction(1, 2), 0], [Fraction(-1, 2), Fraction(1, 2), 0], [0, 0, 1]], [_F0, _F0, _F0]),
+    ( 21,   3, 2): ([[Fraction(1, 2), 0, Fraction(1, 2)], [Fraction(1, 2), 0, Fraction(-1, 2)], [0, 1, 0]], [_F0, _F0, _F0]),
+    ( 35,   3, 2): ([[Fraction(1, 2), 0, Fraction(1, 2)], [Fraction(1, 2), 0, Fraction(-1, 2)], [0, 1, 0]], [_F0, _F0, _F0]),
+    ( 37,   3, 2): ([[Fraction(1, 2), 0, Fraction(1, 2)], [Fraction(1, 2), 0, Fraction(-1, 2)], [0, 1, 0]], [_F0, _F0, _F0]),
+    ( 63,  11, 2): ([[Fraction(1, 2), 0, Fraction(1, 2)], [Fraction(1, 2), 0, Fraction(-1, 2)], [0, 1, 0]], [_F0, _F0, _F0]),
+    ( 65,  10, 2): ([[Fraction(1, 2), 0, Fraction(1, 2)], [Fraction(1, 2), 0, Fraction(-1, 2)], [0, 1, 0]], [_F0, _F0, _F0]),
+    ( 66,  10, 2): ([[Fraction(1, 2), 0, Fraction(1, 2)], [Fraction(1, 2), 0, Fraction(-1, 2)], [0, 1, 0]], [_F0, _F0, _F0]),
+    ( 68,  13, 2): ([[Fraction(-1, 2), 0, 1], [Fraction(1, 2), 0, 0], [0, 1, 0]], [Fraction(1, 4), Fraction(1, 4), _F0]),
+    # F → C (index 2)
+    ( 22,   5, 2): ([[0, 1, 0], [0, 0, Fraction(1, 2)], [1, 0, Fraction(-1, 2)]], [_F0, _F0, _F0]),
+    ( 42,   8, 2): ([[0, 1, 0], [0, 0, Fraction(1, 2)], [1, 0, Fraction(-1, 2)]], [_F0, _F0, _F0]),
+    ( 69,  12, 2): ([[0, 1, 0], [-1, 0, Fraction(1, 2)], [0, 0, Fraction(1, 2)]], [_F0, _F0, _F0]),
+    ( 70,  15, 2): ([[0, 1, 0], [-1, 0, Fraction(1, 2)], [0, 0, Fraction(1, 2)]], [_F0, _F0, _F0]),
+    # I → C (index 2)
+    ( 72,  15, 2): ([[0, 1, 0], [-1, 0, 0], [-1, 0, 1]], [_F0, _F0, _F0]),
+    ( 73,  15, 2): ([[0, 1, 0], [-1, 0, 0], [-1, 0, 1]], [_F0, _F0, _F0]),
+    ( 74,  12, 2): ([[0, 1, 0], [-1, 0, 0], [-1, 0, 1]], [_F0, _F0, _F0]),
+    ( 74,  15, 2): ([[-1, 0, 0], [-1, 0, 1], [0, 1, 0]], [_F0, _F0, _F0]),
+    ( 88,  15, 2): ([[-1, 0, 0], [-1, 0, 1], [0, 1, 0]], [_F0, _F0, _F0]),
+    # P → P non-signed-perm (index 2)
+    ( 48,  13, 2): ([[0, 1, 0], [-1, 0, 1], [0, 0, 1]], [_F0, _F0, _F0]),
+    ( 52,  14, 2): ([[0, 0, -1], [0, 1, 0], [1, 0, -1]], [_F0, _F0, _F0]),
+    ( 58,  14, 2): ([[0, 1, 0], [-1, 0, 1], [0, 0, 1]], [_F0, _F0, _F0]),
+    ( 85,  13, 2): ([[1, 0, -1], [0, 0, -1], [0, 1, 0]], [_F0, Fraction(1, 2), _F0]),
+    # Tetragonal → orthorhombic/F (index 2, 45° rotation)
+    ( 94,  21, 2): ([[1, 1, 0], [-1, 1, 0], [0, 0, 1]], [_F0, _F0, _F0]),
+    ( 97,  22, 2): ([[1, 1, 0], [-1, 1, 0], [0, 0, 1]], [_F0, _F0, _F0]),
+    ( 98,  22, 2): ([[1, 1, 0], [-1, 1, 0], [0, 0, 1]], [_F0, _F0, _F0]),
+    (119,  22, 2): ([[1, 1, 0], [-1, 1, 0], [0, 0, 1]], [_F0, _F0, _F0]),
+    (132,  65, 2): ([[1, 1, 0], [-1, 1, 0], [0, 0, 1]], [_F0, _F0, _F0]),
+    (136,  65, 2): ([[1, 1, 0], [-1, 1, 0], [0, 0, 1]], [_F0, _F0, _F0]),
+    (139,  69, 2): ([[1, 1, 0], [-1, 1, 0], [0, 0, 1]], [_F0, _F0, _F0]),
+    (142,  70, 2): ([[1, 1, 0], [-1, 1, 0], [0, 0, 1]], [Fraction(1, 4), Fraction(1, 4), Fraction(1, 4)]),
+    # Hexagonal → C-centered (index 3)
+    (162,  12, 3): ([[-1, 1, 0], [-1, -1, 0], [0, 0, 1]], [_F0, _F0, _F0]),
+    (164,  12, 3): ([[-1, -1, 0], [1, -1, 0], [0, 0, 1]], [_F0, _F0, _F0]),
+    (177,  21, 3): ([[1, 1, 0], [-1, 1, 0], [0, 0, 1]], [_F0, _F0, _F0]),
+    (183,  35, 3): ([[-1, -1, 0], [1, -1, 0], [0, 0, 1]], [_F0, _F0, _F0]),
+    (191,  65, 3): ([[-1, -1, 0], [1, -1, 0], [0, 0, 1]], [_F0, _F0, _F0]),
+    (192,  66, 3): ([[-1, -1, 0], [1, -1, 0], [0, 0, 1]], [_F0, _F0, _F0]),
+    # Cubic → tetragonal (index 3)
+    (216, 119, 3): ([[Fraction(1, 2), Fraction(1, 2), 0], [Fraction(-1, 2), Fraction(1, 2), 0], [0, 0, 1]], [_F0, _F0, _F0]),
 }
 
 # ---------------------------------------------------------------------------
@@ -1391,6 +1481,48 @@ def barnighausen_step(from_sg, to_sg):
                         valid_pairs.append((P, p))
                         break
 
+            # Fallback: if standard signed_perm × HNF found nothing at
+            # det=1, try broader unimodular candidates.  Only det=1 needs
+            # this because for det>1 the signed_perm × HNF pool is already
+            # diverse.  Skipping det>1 avoids a costly search at every
+            # (G, H, index) that simply has no subgroup relation.
+            if not valid_pairs and n == 1:
+                hnfs = _hermite_normal_forms(n)
+                seen = set(tuple(P[i][j] for i in range(3)
+                                 for j in range(3)) for P in candidates)
+                # Build candidates, dedup by rotation-injection key
+                # to avoid redundant expensive subgroup checks.
+                seen_dedup = set()
+                extra = []
+                for U in _get_unimodular_bounded():
+                    for H in hnfs:
+                        P = _mul3(U, H)
+                        key = tuple(P[i][j] for i in range(3)
+                                    for j in range(3))
+                        if key in seen:
+                            continue
+                        seen.add(key)
+                        if not _lattice_compat(P, cen_G, cen_H):
+                            continue
+                        ok, dk = _rot_inject_dedup_key(h_ops_np, P)
+                        if not ok or dk in seen_dedup:
+                            continue
+                        seen_dedup.add(dk)
+                        extra.append(P)
+
+                trans_fail_extra = []
+                for P in extra:
+                    if _check_subgroup_fast(g_ops_set, h_ops_np, P, p0):
+                        valid_pairs.append((P, p0))
+                    else:
+                        trans_fail_extra.append(P)
+
+                for P in trans_fail_extra:
+                    for p in p_nontrivial:
+                        if _check_subgroup_fast(g_ops_set, h_ops_np, P, p):
+                            valid_pairs.append((P, p))
+                            break
+
         # --- Centering-change Q-based path (additional) ---
         # Searches P = Z_G_inv · Q · Z_H where Q is an integer matrix in
         # primitive settings.  Finds transformations outside the HNF×signed_perm
@@ -1403,7 +1535,23 @@ def barnighausen_step(from_sg, to_sg):
             if det_Q.denominator == 1 and 1 <= int(det_Q) <= 9:
                 det_Q_int = int(det_Q)
 
-                Q_candidates = _candidate_P_matrices(det_Q_int)
+                # Build Q candidates: unimodular × HNF (broader than
+                # signed_perm × HNF used by integer path).  For det=1,
+                # _candidate_P_matrices gives only 24 signed perms; the
+                # unimodular set has 3480 matrices with entries in {-1,0,1},
+                # covering crystallographic rotations in primitive settings.
+                hnfs_q = _hermite_normal_forms(det_Q_int)
+                Q_candidates = []
+                seen_q_cand = set()
+                for U in _get_unimodular_bounded():
+                    for H in hnfs_q:
+                        Q = _mul3(U, H)
+                        key = tuple(Q[i][j] for i in range(3)
+                                    for j in range(3))
+                        if key not in seen_q_cand:
+                            seen_q_cand.add(key)
+                            Q_candidates.append(Q)
+
                 seen_q_keys = set()
                 for Q in Q_candidates:
                     # P_scaled = z_G_inv_np @ Q @ z_H_np = P_frac * total_z_scale
