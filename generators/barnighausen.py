@@ -22,6 +22,7 @@ Returns [] for non-subgroup pairs.
 
 from collections import Counter
 from fractions import Fraction
+from functools import lru_cache
 from itertools import permutations, product
 from math import gcd
 
@@ -31,6 +32,11 @@ import numpy as np  # must be imported after cctbx (native library conflict)
 # Dummy unit cell for site_symmetry lookups (only fractional coords matter;
 # must be large enough that symmetry-equivalent images are > 0.5 Å apart)
 _DUMMY_UC = uctbx.unit_cell('500 500 500 90 90 90')
+
+# Common denominator used for exact translation arithmetic in subgroup checks.
+# 24 covers all cctbx translation numerators (stored in twelfths) and adds
+# exact support for the 1/8 and 3/8 origin shifts used in ITA tables.
+_TRANS_DEN = 24
 
 from .extract_spacegroup_data import simplify_wyckoff as _simplify_wyckoff
 
@@ -95,7 +101,7 @@ def _centering_vecs(sg):
         )
         if is_id:
             t = list(op.t().as_double())
-            tv = tuple(Fraction(round(x * 12), 12) for x in t)
+            tv = tuple(Fraction(round(x * _TRANS_DEN), _TRANS_DEN) for x in t)
             vecs.append(tv)
     return vecs
 
@@ -228,6 +234,33 @@ def _canon_score(P):
     return (max_entry, id_dev, lex)
 
 
+@lru_cache(maxsize=None)
+def _extra_index_bases(n):
+    """Small non-HNF index bases that the generic HNF search misses.
+
+    These are added on top of the standard signed_perm × HNF pool.  They cover
+    the recurring tetragonal, hexagonal, and cubic->rhombohedral families
+    responsible for the remaining missing det>1 subgroup relations.
+    """
+    extra = {
+        2: (
+            ((1, 1, 0), (-1, 1, 0), (0, 0, 1)),
+        ),
+        3: (
+            ((1, 1, 0), (-1, 2, 0), (0, 0, 1)),
+            ((1, 0, 1), (-1, 1, 1), (0, -1, 1)),
+        ),
+        4: (
+            ((1, 1, 0), (-1, 1, 0), (0, 0, 2)),
+        ),
+        9: (
+            ((2, -1, 0), (1, 1, 0), (0, 0, 3)),
+        ),
+    }
+    return extra.get(n, ())
+
+
+@lru_cache(maxsize=None)
 def _candidate_P_matrices(n):
     """Candidate P matrices with determinant = n, deduplicated.
 
@@ -252,6 +285,10 @@ def _candidate_P_matrices(n):
         for hnf in hnfs:
             for spm in _get_signed_perms():
                 _add(_mul3(spm, hnf))
+        for base in _extra_index_bases(n):
+            base_list = [list(row) for row in base]
+            for spm in _get_signed_perms():
+                _add(_mul3(spm, base_list))
 
     # Sort: identity-like (smallest diagonal deviation) first, then lex
     result.sort(key=lambda M: (_p_identity_dev(M),
@@ -307,16 +344,17 @@ def _lattice_compat(P, cen_G, cen_H):
 # ---------------------------------------------------------------------------
 
 def _precompute_g_ops(sg_G):
-    """Precompute G-ops as a frozenset of (r_9int_tuple, t_12_3int_tuple).
+    """Precompute G-ops as a frozenset of (r_9int_tuple, t_den_3int_tuple).
 
     r is the flattened 3×3 rotation matrix (row-major, integer entries).
-    t is the translation vector encoded as integer numerators with denominator 12,
-    normalised to [0, 12).
+    t is the translation vector encoded as integer numerators with denominator
+    _TRANS_DEN, normalised to [0, _TRANS_DEN).
     """
     ops = set()
     for op in sg_G:
         r = tuple(int(round(x)) for x in op.r().as_double())
-        t = tuple(int(round(x * 12)) % 12 for x in op.t().as_double())
+        t = tuple(int(round(x * _TRANS_DEN)) % _TRANS_DEN
+                  for x in op.t().as_double())
         ops.add((r, t))
     return ops
 
@@ -325,13 +363,14 @@ def _precompute_h_ops(sg_H):
     """Precompute H-ops as numpy int64 arrays.
 
     Returns list of (R_H_np, t_H_n_np) where R_H is a 3×3 int64 ndarray
-    and t_H_n is the translation vector with denominator 12 as int64 3-vector.
+    and t_H_n is the translation vector with denominator _TRANS_DEN as int64
+    3-vector.
     """
     ops = []
     for op in sg_H:
         R = np.array([round(x) for x in op.r().as_double()],
                      dtype=np.int64).reshape(3, 3)
-        t_n = np.array([round(x * 12) for x in op.t().as_double()],
+        t_n = np.array([round(x * _TRANS_DEN) for x in op.t().as_double()],
                        dtype=np.int64)
         ops.append((R, t_n))
     return ops
@@ -370,12 +409,12 @@ def _check_subgroup_fast(g_ops_set, h_ops_np, P, p):
     and checks that (R_G, t_G) ∈ g_ops_set.
 
     All arithmetic is done with int64 numpy arrays.  Translations are encoded
-    as integer numerators with denominator 12 (×12 units), so mod 1 becomes
-    mod 12.
+    as integer numerators with denominator _TRANS_DEN, so mod 1 becomes
+    mod _TRANS_DEN.
 
     Parameters
     ----------
-    g_ops_set : set of (r_tuple, t_12_tuple)
+    g_ops_set : set of (r_tuple, t_den_tuple)
         Precomputed from _precompute_g_ops.
     h_ops_np : list of (R_np, t_n_np)
         Precomputed from _precompute_h_ops.
@@ -392,9 +431,8 @@ def _check_subgroup_fast(g_ops_set, h_ops_np, P, p):
                     dtype=np.int64)
     P_adj = np.array(_adj3(P), dtype=np.int64)   # exact integer adjugate
 
-    # Encode p as integer numerators ×12.  All allowed p values have
-    # denominators dividing 12 (0, 1/4, 1/2, 3/4, 1/3, 2/3 → 0,3,6,9,4,8).
-    p_n = np.array([int(Fraction(v) * 12) for v in p], dtype=np.int64)
+    # Encode p exactly on the common translation grid.
+    p_n = np.array([int(Fraction(v) * _TRANS_DEN) for v in p], dtype=np.int64)
 
     for (R_H, t_H_n) in h_ops_np:
         # R_G * det = P @ R_H @ P_adj  (all-integer product)
@@ -405,11 +443,11 @@ def _check_subgroup_fast(g_ops_set, h_ops_np, P, p):
             return False
         R_G_n = R_G_det // det   # the actual integer rotation matrix of G
 
-        # t_G ×12 = (I - R_G) @ p×12 + P @ t_H×12   (mod 12)
-        t_G_12 = ((_I3_NP - R_G_n) @ p_n + P_np @ t_H_n) % 12
+        # t_G × den = (I - R_G) @ p×den + P @ t_H×den   (mod den)
+        t_G_den = ((_I3_NP - R_G_n) @ p_n + P_np @ t_H_n) % _TRANS_DEN
 
         r_key = tuple(int(x) for x in R_G_n.flatten())
-        t_key = tuple(int(x) for x in t_G_12)
+        t_key = tuple(int(x) for x in t_G_den)
         op_key = (r_key, t_key)
 
         if op_key not in g_ops_set:
@@ -465,7 +503,7 @@ def _rot_inject_dedup_key(h_ops_np, P_list):
     Returns (True, dedup_key) if P passes the rotation/injectivity check,
     or (False, None) if it fails.
 
-    The dedup_key is a frozenset of (R_G_tuple, (P @ t_H) mod (12*|det|))
+    The dedup_key is a frozenset of (R_G_tuple, (P @ t_H) mod (_TRANS_DEN*|det|))
     tuples.  Two P matrices with the same dedup_key produce identical
     subgroup check results for any origin shift p, so only one needs to
     be checked in pass 2.
@@ -475,7 +513,7 @@ def _rot_inject_dedup_key(h_ops_np, P_list):
         return False, None
     P_np = np.array(P_list, dtype=np.int64)
     P_adj = np.array(_adj3(P_list), dtype=np.int64)
-    mod_val = 12 * abs(det)
+    mod_val = _TRANS_DEN * abs(det)
 
     dedup_parts = []
     for R_H, t_H_n in h_ops_np:
@@ -497,8 +535,8 @@ def _check_subgroup_frac(g_ops_set, h_ops_np, P_frac, p_frac):
     by scaling to integer via LCD and using numpy int64 arithmetic.
 
     Translation computation:
-        t_G × 12 × lcd = (I - R_G) @ (p × 12 × lcd) + P_int @ (t_H × 12)
-    where P_int = P_frac × lcd.  If t_G × 12 × lcd is not divisible by lcd,
+        t_G × den × lcd = (I - R_G) @ (p × den × lcd) + P_int @ (t_H × den)
+    where P_int = P_frac × lcd.  If t_G × den × lcd is not divisible by lcd,
     the translation is non-crystallographic and the candidate is invalid.
     """
     det = _det3(P_frac)
@@ -506,9 +544,9 @@ def _check_subgroup_frac(g_ops_set, h_ops_np, P_frac, p_frac):
         return False
     P_np, P_adj_np, det_int, lcd = _scale_P_to_int(P_frac)
 
-    # p encoded as ×12 × lcd integers
-    p_12_lcd = np.array([int(Fraction(v) * 12 * lcd) for v in p_frac],
-                        dtype=np.int64)
+    # p encoded as ×den × lcd integers
+    p_den_lcd = np.array([int(Fraction(v) * _TRANS_DEN * lcd) for v in p_frac],
+                         dtype=np.int64)
 
     for (R_H_np, t_H_n_np) in h_ops_np:
         # R_G * det_int = P_int @ R_H @ P_adj_int
@@ -517,16 +555,16 @@ def _check_subgroup_frac(g_ops_set, h_ops_np, P_frac, p_frac):
             return False
         R_G_n = R_G_det // det_int
 
-        # t_G × 12 × lcd = (I - R_G) @ (p×12×lcd) + P_int @ (t_H×12)
-        t_G_12_lcd = (_I3_NP - R_G_n) @ p_12_lcd + P_np @ t_H_n_np
+        # t_G × den × lcd = (I - R_G) @ (p×den×lcd) + P_int @ (t_H×den)
+        t_G_den_lcd = (_I3_NP - R_G_n) @ p_den_lcd + P_np @ t_H_n_np
 
-        # t_G × 12 must be integer: check divisible by lcd
-        if np.any(t_G_12_lcd % lcd != 0):
+        # t_G × den must be integer: check divisible by lcd
+        if np.any(t_G_den_lcd % lcd != 0):
             return False
-        t_G_12 = t_G_12_lcd // lcd
+        t_G_den = t_G_den_lcd // lcd
 
         r_key = tuple(int(x) for x in R_G_n.flatten())
-        t_key = tuple(int(x) % 12 for x in t_G_12)
+        t_key = tuple(int(x) % _TRANS_DEN for x in t_G_den)
         op_key = (r_key, t_key)
 
         if op_key not in g_ops_set:
@@ -597,7 +635,7 @@ def _get_orbit_with_ops(wp, sg_G):
         key = _pos_key(pos)
         if key not in seen:
             R_int = [[round(r[3*i+j]) for j in range(3)] for i in range(3)]
-            t_frac = [Fraction(round(x * 12), 12) for x in t]
+            t_frac = [Fraction(round(x * _TRANS_DEN), _TRANS_DEN) for x in t]
             seen[key] = (pos, R_int, t_frac)
     return list(seen.values())
 
@@ -683,7 +721,7 @@ def _find_wyckoff_with_h_op(wt_H, sg_H, x_H_float):
     r_vals = list(sym.r().as_double())
     R_H_int = [[round(r_vals[3*k+j]) for j in range(3)] for k in range(3)]
     t_vals = list(sym.t().as_double())
-    t_H_frac = [Fraction(round(x * 12), 12) for x in t_vals]
+    t_H_frac = [Fraction(round(x * _TRANS_DEN), _TRANS_DEN) for x in t_vals]
 
     return letter, R_H_int, t_H_frac
 
@@ -967,32 +1005,49 @@ def _origin_shifts_p0():
 def _origin_shifts_nontrivial():
     """Return a set of non-trivial origin shifts to try.
 
-    Covers single-axis, two-axis, and three-axis shifts with common fractions
-    (quarters, halves, thirds).
+    Covers single-axis, two-axis, and three-axis shifts with common fractions,
+    including eighths needed by several ITA origin choices.
     """
     shifts = []
-    vals = [Fraction(1, 4), Fraction(1, 2), Fraction(3, 4),
-            Fraction(1, 3), Fraction(2, 3)]
+    seen = set()
+    vals_eighths = [
+        Fraction(1, 8), Fraction(1, 4), Fraction(3, 8), Fraction(1, 2),
+        Fraction(5, 8), Fraction(3, 4), Fraction(7, 8),
+    ]
+    vals_thirds = [Fraction(1, 3), Fraction(2, 3)]
     zero = Fraction(0)
+
+    def _add(v):
+        key = tuple(v)
+        if key not in seen:
+            seen.add(key)
+            shifts.append(list(v))
+
     # Single-axis
-    for v in vals:
-        for perm in [(v, zero, zero), (zero, v, zero), (zero, zero, v)]:
-            shifts.append(list(perm))
-    # Two-axis (quarters and halves)
-    for a in [Fraction(1, 4), Fraction(1, 2)]:
-        for b in [Fraction(1, 4), Fraction(1, 2)]:
-            for perm in [(a, b, zero), (a, zero, b), (zero, a, b)]:
-                shifts.append(list(perm))
-    # Two-axis (thirds)
-    for a in [Fraction(1, 3), Fraction(2, 3)]:
-        for b in [Fraction(1, 3), Fraction(2, 3)]:
-            for perm in [(a, b, zero), (a, zero, b), (zero, a, b)]:
-                shifts.append(list(perm))
-    # Three-axis (quarters and halves)
-    for a in [Fraction(1, 4), Fraction(1, 2), Fraction(3, 4)]:
-        for b in [Fraction(1, 4), Fraction(1, 2), Fraction(3, 4)]:
-            for c in [Fraction(1, 4), Fraction(1, 2), Fraction(3, 4)]:
-                shifts.append([a, b, c])
+    for v in vals_eighths + vals_thirds:
+        _add((v, zero, zero))
+        _add((zero, v, zero))
+        _add((zero, zero, v))
+
+    # Two-axis: full eighth-grid plus the existing third-based cases.
+    for a in vals_eighths:
+        for b in vals_eighths:
+            _add((a, b, zero))
+            _add((a, zero, b))
+            _add((zero, a, b))
+    for a in vals_thirds:
+        for b in vals_thirds:
+            _add((a, b, zero))
+            _add((a, zero, b))
+            _add((zero, a, b))
+
+    # Three-axis: eighth-grid only.  This keeps the search tractable while
+    # covering the missing 1/8, 3/8, 5/8 patterns in the ITA tables.
+    for a in vals_eighths:
+        for b in vals_eighths:
+            for c in vals_eighths:
+                _add((a, b, c))
+
     return shifts
 
 
@@ -1463,14 +1518,22 @@ def barnighausen_step(from_sg, to_sg):
             n = int(det_P)
 
             candidates = _candidate_P_matrices(n)
-            compat = [P for P in candidates
-                      if _lattice_compat(P, cen_G, cen_H)]
+            compat = []
+            seen_dedup = set()
+            for P in candidates:
+                if not _lattice_compat(P, cen_G, cen_H):
+                    continue
+                ok, dedup_key = _rot_inject_dedup_key(h_ops_np, P)
+                if not ok or dedup_key in seen_dedup:
+                    continue
+                seen_dedup.add(dedup_key)
+                compat.append(P)
 
             # Pass 1: try p = 0 for all compatible candidates.
             for P in compat:
                 if _check_subgroup_fast(g_ops_set, h_ops_np, P, p0):
                     valid_pairs.append((P, p0))
-                elif _rot_and_inject_ok(h_ops_np, P):
+                else:
                     trans_fail_cands.append(P)
 
             # Pass 2: for each rotation-compatible P that failed p=0,
