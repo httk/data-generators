@@ -55,32 +55,65 @@ def _det3(M):
 
 def _adj3(M):
     """Adjugate (transpose of cofactor matrix) of a 3×3 matrix."""
-    result = [[None]*3 for _ in range(3)]
-    for i in range(3):
-        for j in range(3):
-            rows = [r for r in range(3) if r != i]
-            cols = [c for c in range(3) if c != j]
-            cof = ((-1)**(i+j)) * (
-                M[rows[0]][cols[0]] * M[rows[1]][cols[1]]
-                - M[rows[0]][cols[1]] * M[rows[1]][cols[0]])
-            result[j][i] = cof   # transpose: result[j][i] = C[i][j]
-    return result
+    a, b, c = M[0][0], M[0][1], M[0][2]
+    d, e, f = M[1][0], M[1][1], M[1][2]
+    g, h, i = M[2][0], M[2][1], M[2][2]
+    return [
+        [e*i - f*h,  c*h - b*i,  b*f - c*e],
+        [f*g - d*i,  a*i - c*g,  c*d - a*f],
+        [d*h - e*g,  b*g - a*h,  a*e - b*d],
+    ]
 
 
 def _mul3(A, B):
     """Multiply two 3×3 matrices."""
-    return [[sum(A[i][k] * B[k][j] for k in range(3))
-             for j in range(3)] for i in range(3)]
+    a00, a01, a02 = A[0][0], A[0][1], A[0][2]
+    a10, a11, a12 = A[1][0], A[1][1], A[1][2]
+    a20, a21, a22 = A[2][0], A[2][1], A[2][2]
+
+    b00, b01, b02 = B[0][0], B[0][1], B[0][2]
+    b10, b11, b12 = B[1][0], B[1][1], B[1][2]
+    b20, b21, b22 = B[2][0], B[2][1], B[2][2]
+
+    return [
+        [
+            a00*b00 + a01*b10 + a02*b20,
+            a00*b01 + a01*b11 + a02*b21,
+            a00*b02 + a01*b12 + a02*b22,
+        ],
+        [
+            a10*b00 + a11*b10 + a12*b20,
+            a10*b01 + a11*b11 + a12*b21,
+            a10*b02 + a11*b12 + a12*b22,
+        ],
+        [
+            a20*b00 + a21*b10 + a22*b20,
+            a20*b01 + a21*b11 + a22*b21,
+            a20*b02 + a21*b12 + a22*b22,
+        ],
+    ]
 
 
 def _mv3(M, v):
     """Multiply 3×3 matrix M by 3-vector v."""
-    return [sum(M[i][j] * v[j] for j in range(3)) for i in range(3)]
+    m00, m01, m02 = M[0][0], M[0][1], M[0][2]
+    m10, m11, m12 = M[1][0], M[1][1], M[1][2]
+    m20, m21, m22 = M[2][0], M[2][1], M[2][2]
+    v0, v1, v2 = v
+    return [
+        m00*v0 + m01*v1 + m02*v2,
+        m10*v0 + m11*v1 + m12*v2,
+        m20*v0 + m21*v1 + m22*v2,
+    ]
 
 
 def _frac_mat(M):
     """Convert matrix with numeric entries to Fraction entries."""
-    return [[Fraction(M[i][j]) for j in range(3)] for i in range(3)]
+    return [
+        [Fraction(M[0][0]), Fraction(M[0][1]), Fraction(M[0][2])],
+        [Fraction(M[1][0]), Fraction(M[1][1]), Fraction(M[1][2])],
+        [Fraction(M[2][0]), Fraction(M[2][1]), Fraction(M[2][2])],
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -104,6 +137,14 @@ def _centering_vecs(sg):
             tv = tuple(Fraction(round(x * _TRANS_DEN), _TRANS_DEN) for x in t)
             vecs.append(tv)
     return vecs
+
+
+def _centering_num_tuples(cen_vecs):
+    """Encode centering vectors on the common _TRANS_DEN grid."""
+    return [
+        tuple(int(v[i] * _TRANS_DEN) % _TRANS_DEN for i in range(3))
+        for v in cen_vecs
+    ]
 
 
 def _get_z_matrices(sg):
@@ -291,8 +332,27 @@ def _candidate_P_matrices(n):
                 _add(_mul3(spm, base_list))
 
     # Sort: identity-like (smallest diagonal deviation) first, then lex
-    result.sort(key=lambda M: (_p_identity_dev(M),
-                               [M[i][j] for i in range(3) for j in range(3)]))
+    result.sort(key=_canon_score)
+    return result
+
+
+@lru_cache(maxsize=None)
+def _q_candidate_matrices(n):
+    """Unique Q = U * H candidates for the centering-change search.
+
+    Cached per determinant so the expensive unimodular × HNF expansion is not
+    rebuilt for every (G, H) pair.  Returned in deterministic first-seen order.
+    """
+    seen = set()
+    result = []
+    hnfs = _hermite_normal_forms(n)
+    for U in _get_unimodular_bounded():
+        for H in hnfs:
+            Q = _mul3(U, H)
+            key = tuple(Q[i][j] for i in range(3) for j in range(3))
+            if key not in seen:
+                seen.add(key)
+                result.append([list(row) for row in Q])
     return result
 
 
@@ -339,6 +399,30 @@ def _lattice_compat(P, cen_G, cen_H):
     return True
 
 
+def _lattice_compat_scaled(P_int_np, scale, cen_G_nums, cen_H_nums):
+    """Integer-grid version of _lattice_compat.
+
+    P_int_np represents P * scale as an integer 3x3 matrix.  Centering vectors
+    are encoded on the _TRANS_DEN grid.
+    """
+    mod = scale * _TRANS_DEN
+    cen_G_scaled = {
+        tuple((scale * v[i]) % mod for i in range(3))
+        for v in cen_G_nums
+    }
+    zero = (0, 0, 0)
+
+    for v_H in cen_H_nums:
+        if v_H == zero:
+            continue
+        v_H_np = np.array(v_H, dtype=np.int64)
+        Pv = P_int_np @ v_H_np
+        Pv_key = tuple(int(x) % mod for x in Pv)
+        if Pv_key not in cen_G_scaled:
+            return False
+    return True
+
+
 # ---------------------------------------------------------------------------
 # Subgroup check via numpy integer arithmetic (fast)
 # ---------------------------------------------------------------------------
@@ -357,6 +441,14 @@ def _precompute_g_ops(sg_G):
                   for x in op.t().as_double())
         ops.add((r, t))
     return ops
+
+
+def _group_g_ops_by_rotation(g_ops_set):
+    """Group G-ops as {r_key: {t_key, ...}} for faster lookup in inner loops."""
+    grouped = {}
+    for r_key, t_key in g_ops_set:
+        grouped.setdefault(r_key, set()).add(t_key)
+    return grouped
 
 
 def _precompute_h_ops(sg_H):
@@ -400,6 +492,155 @@ def _rot_and_inject_ok(h_ops_np, P):
     return True
 
 
+def _rot_inject_dedup_key_precomputed(h_ops_np, P_np, P_adj, det, mod_base):
+    """Precomputed-matrix variant of _rot_inject_dedup_key."""
+    dedup_parts = []
+    mod_val = mod_base * abs(det)
+    for R_H, t_H_n in h_ops_np:
+        R_G_det = P_np @ R_H @ P_adj
+        if np.any(R_G_det % det != 0):
+            return False, None
+        R_G = R_G_det // det
+        r_key = tuple(int(x) for x in R_G.flatten())
+        Pt_H = P_np @ t_H_n
+        dedup_parts.append((r_key, tuple(int(x) % mod_val for x in Pt_H)))
+    return True, frozenset(dedup_parts)
+
+
+def _prepare_candidate_ops_precomputed(h_ops_np, P_np, P_adj, det, mod_base):
+    """Prepare p-independent transformed H-ops for repeated subgroup checks.
+
+    Returns (True, dedup_key, prepared_ops) on success, where prepared_ops is a
+    list of (r_key, A_flat_9, base_3) and A = I - R_G.  Returns
+    (False, None, None) if the candidate fails the rotation-integrality check.
+    """
+    dedup_parts = []
+    prepared_ops = []
+    mod_val = mod_base * abs(det)
+
+    for R_H, t_H_n in h_ops_np:
+        R_G_det = P_np @ R_H @ P_adj
+        g00 = int(R_G_det[0, 0]); g01 = int(R_G_det[0, 1]); g02 = int(R_G_det[0, 2])
+        g10 = int(R_G_det[1, 0]); g11 = int(R_G_det[1, 1]); g12 = int(R_G_det[1, 2])
+        g20 = int(R_G_det[2, 0]); g21 = int(R_G_det[2, 1]); g22 = int(R_G_det[2, 2])
+        if (g00 % det or g01 % det or g02 % det or
+                g10 % det or g11 % det or g12 % det or
+                g20 % det or g21 % det or g22 % det):
+            return False, None, None
+        r00 = g00 // det; r01 = g01 // det; r02 = g02 // det
+        r10 = g10 // det; r11 = g11 // det; r12 = g12 // det
+        r20 = g20 // det; r21 = g21 // det; r22 = g22 // det
+        r_key = (r00, r01, r02, r10, r11, r12, r20, r21, r22)
+        A_flat = (
+            1 - r00, -r01, -r02,
+            -r10, 1 - r11, -r12,
+            -r20, -r21, 1 - r22,
+        )
+        base = P_np @ t_H_n
+        base_3 = (int(base[0]), int(base[1]), int(base[2]))
+        prepared_ops.append((r_key, A_flat, base_3))
+        dedup_parts.append((r_key, tuple(int(x) % mod_val for x in base_3)))
+
+    return True, frozenset(dedup_parts), prepared_ops
+
+
+def _check_prepared_ops_fast(g_ops_by_rot, prepared_ops, p_n):
+    """Check subgroup membership using precomputed p-independent candidate data."""
+    p0, p1, p2 = p_n
+    for r_key, A, base in prepared_ops:
+        t0 = (A[0] * p0 + A[1] * p1 + A[2] * p2 + base[0]) % _TRANS_DEN
+        t1 = (A[3] * p0 + A[4] * p1 + A[5] * p2 + base[1]) % _TRANS_DEN
+        t2 = (A[6] * p0 + A[7] * p1 + A[8] * p2 + base[2]) % _TRANS_DEN
+        t_set = g_ops_by_rot.get(r_key)
+        if t_set is None or (t0, t1, t2) not in t_set:
+            return False
+    return True
+
+
+def _check_prepared_ops_frac(g_ops_by_rot, prepared_ops, lcd, p_den_lcd):
+    """Fractional-P subgroup check using precomputed p-independent candidate data."""
+    p0, p1, p2 = p_den_lcd
+    for r_key, A, base in prepared_ops:
+        n0 = A[0] * p0 + A[1] * p1 + A[2] * p2 + base[0]
+        n1 = A[3] * p0 + A[4] * p1 + A[5] * p2 + base[1]
+        n2 = A[6] * p0 + A[7] * p1 + A[8] * p2 + base[2]
+        if n0 % lcd != 0 or n1 % lcd != 0 or n2 % lcd != 0:
+            return False
+        t0 = (n0 // lcd) % _TRANS_DEN
+        t1 = (n1 // lcd) % _TRANS_DEN
+        t2 = (n2 // lcd) % _TRANS_DEN
+        t_set = g_ops_by_rot.get(r_key)
+        if t_set is None or (t0, t1, t2) not in t_set:
+            return False
+    return True
+
+
+def _filter_shift_pairs_fast(g_ops_by_rot, prepared_ops, shift_pairs):
+    """Filter candidate shifts by exact congruence intersection (integer P).
+
+    `shift_pairs` is an ordered list of (p_obj, p_num_tuple).  The returned
+    list preserves that order and contains exactly the candidates that satisfy
+    all subgroup congruences for the prepared candidate.
+    """
+    constraints = []
+    for r_key, A, base in prepared_ops:
+        t_set = g_ops_by_rot.get(r_key)
+        if t_set is None:
+            return []
+        constraints.append((len(t_set), A, base, t_set))
+
+    constraints.sort(key=lambda item: item[0])
+    survivors = shift_pairs
+
+    for _size, A, base, t_set in constraints:
+        next_survivors = []
+        for p_obj, p_n in survivors:
+            p0, p1, p2 = p_n
+            t0 = (A[0] * p0 + A[1] * p1 + A[2] * p2 + base[0]) % _TRANS_DEN
+            t1 = (A[3] * p0 + A[4] * p1 + A[5] * p2 + base[1]) % _TRANS_DEN
+            t2 = (A[6] * p0 + A[7] * p1 + A[8] * p2 + base[2]) % _TRANS_DEN
+            if (t0, t1, t2) in t_set:
+                next_survivors.append((p_obj, p_n))
+        survivors = next_survivors
+        if not survivors:
+            break
+
+    return survivors
+
+
+def _filter_shift_pairs_frac(g_ops_by_rot, prepared_ops, lcd, shift_pairs):
+    """Filter candidate shifts by exact congruence intersection (fractional P)."""
+    constraints = []
+    for r_key, A, base in prepared_ops:
+        t_set = g_ops_by_rot.get(r_key)
+        if t_set is None:
+            return []
+        constraints.append((len(t_set), A, base, t_set))
+
+    constraints.sort(key=lambda item: item[0])
+    survivors = shift_pairs
+
+    for _size, A, base, t_set in constraints:
+        next_survivors = []
+        for p_obj, p_den_lcd in survivors:
+            p0, p1, p2 = p_den_lcd
+            n0 = A[0] * p0 + A[1] * p1 + A[2] * p2 + base[0]
+            n1 = A[3] * p0 + A[4] * p1 + A[5] * p2 + base[1]
+            n2 = A[6] * p0 + A[7] * p1 + A[8] * p2 + base[2]
+            if n0 % lcd != 0 or n1 % lcd != 0 or n2 % lcd != 0:
+                continue
+            t0 = (n0 // lcd) % _TRANS_DEN
+            t1 = (n1 // lcd) % _TRANS_DEN
+            t2 = (n2 // lcd) % _TRANS_DEN
+            if (t0, t1, t2) in t_set:
+                next_survivors.append((p_obj, p_den_lcd))
+        survivors = next_survivors
+        if not survivors:
+            break
+
+    return survivors
+
+
 def _check_subgroup_fast(g_ops_set, h_ops_np, P, p):
     """Check if H ≤ G under the transformation (P, p) using integer arithmetic.
 
@@ -433,7 +674,13 @@ def _check_subgroup_fast(g_ops_set, h_ops_np, P, p):
 
     # Encode p exactly on the common translation grid.
     p_n = np.array([int(Fraction(v) * _TRANS_DEN) for v in p], dtype=np.int64)
+    return _check_subgroup_fast_precomputed(
+        g_ops_set, h_ops_np, P_np, P_adj, det, p_n
+    )
 
+
+def _check_subgroup_fast_precomputed(g_ops_set, h_ops_np, P_np, P_adj, det, p_n):
+    """Prepared-matrix variant of _check_subgroup_fast."""
     for (R_H, t_H_n) in h_ops_np:
         # R_G * det = P @ R_H @ P_adj  (all-integer product)
         R_G_det = P_np @ R_H @ P_adj
@@ -513,19 +760,9 @@ def _rot_inject_dedup_key(h_ops_np, P_list):
         return False, None
     P_np = np.array(P_list, dtype=np.int64)
     P_adj = np.array(_adj3(P_list), dtype=np.int64)
-    mod_val = _TRANS_DEN * abs(det)
-
-    dedup_parts = []
-    for R_H, t_H_n in h_ops_np:
-        R_G_det = P_np @ R_H @ P_adj
-        if np.any(R_G_det % det != 0):
-            return False, None
-        R_G = R_G_det // det
-        r_key = tuple(int(x) for x in R_G.flatten())
-        Pt_H = P_np @ t_H_n
-        dedup_parts.append((r_key, tuple(int(x) % mod_val for x in Pt_H)))
-
-    return True, frozenset(dedup_parts)
+    return _rot_inject_dedup_key_precomputed(
+        h_ops_np, P_np, P_adj, det, _TRANS_DEN
+    )
 
 
 def _check_subgroup_frac(g_ops_set, h_ops_np, P_frac, p_frac):
@@ -547,6 +784,15 @@ def _check_subgroup_frac(g_ops_set, h_ops_np, P_frac, p_frac):
     # p encoded as ×den × lcd integers
     p_den_lcd = np.array([int(Fraction(v) * _TRANS_DEN * lcd) for v in p_frac],
                          dtype=np.int64)
+    return _check_subgroup_frac_precomputed(
+        g_ops_set, h_ops_np, P_np, P_adj_np, det_int, lcd, p_den_lcd
+    )
+
+
+def _check_subgroup_frac_precomputed(
+    g_ops_set, h_ops_np, P_np, P_adj_np, det_int, lcd, p_den_lcd
+):
+    """Prepared-matrix variant of _check_subgroup_frac."""
 
     for (R_H_np, t_H_n_np) in h_ops_np:
         # R_G * det_int = P_int @ R_H @ P_adj_int
@@ -1006,7 +1252,7 @@ def _origin_shifts_nontrivial():
     """Return a set of non-trivial origin shifts to try.
 
     Covers single-axis, two-axis, and three-axis shifts with common fractions,
-    including eighths needed by several ITA origin choices.
+    including eighths and selected twelfths needed by ITA origin choices.
     """
     shifts = []
     seen = set()
@@ -1015,6 +1261,7 @@ def _origin_shifts_nontrivial():
         Fraction(5, 8), Fraction(3, 4), Fraction(7, 8),
     ]
     vals_thirds = [Fraction(1, 3), Fraction(2, 3)]
+    vals_twelfths = [Fraction(1, 12), Fraction(5, 12), Fraction(7, 12), Fraction(11, 12)]
     zero = Fraction(0)
 
     def _add(v):
@@ -1024,7 +1271,7 @@ def _origin_shifts_nontrivial():
             shifts.append(list(v))
 
     # Single-axis
-    for v in vals_eighths + vals_thirds:
+    for v in vals_eighths + vals_thirds + vals_twelfths:
         _add((v, zero, zero))
         _add((zero, v, zero))
         _add((zero, zero, v))
@@ -1040,6 +1287,10 @@ def _origin_shifts_nontrivial():
             _add((a, b, zero))
             _add((a, zero, b))
             _add((zero, a, b))
+    for a in vals_twelfths:
+        _add((a, zero, zero))
+        _add((zero, a, zero))
+        _add((zero, zero, a))
 
     # Three-axis: eighth-grid only.  This keeps the search tractable while
     # covering the missing 1/8, 3/8, 5/8 patterns in the ITA tables.
@@ -1352,6 +1603,37 @@ _ITA_EDITORIAL_HINTS = {
     (192,  66, 3): ([[-1, -1, 0], [1, -1, 0], [0, 0, 1]], [_F0, _F0, _F0]),
     # Cubic → tetragonal (index 3)
     (216, 119, 3): ([[Fraction(1, 2), Fraction(1, 2), 0], [Fraction(-1, 2), Fraction(1, 2), 0], [0, 0, 1]], [_F0, _F0, _F0]),
+    # Additional editorial disambiguations required for exact ITA Wyckoff splits
+    (  2,   2, 3): ([[1, _F0, _F0], [_F0, 1, _F0], [_F0, _F0, 3]], [_F0, _F0, _F0]),
+    ( 23,   5, 2): ([[_F0, 1, _F0], [-1, _F0, _F0], [-1, _F0, 1]], [_F0, _F0, _F0]),
+    ( 24,   5, 2): ([[_F0, 1, _F0], [-1, _F0, _F0], [-1, _F0, 1]], [_F0, _F0, Fraction(1, 4)]),
+    ( 44,   8, 2): ([[_F0, 1, _F0], [-1, _F0, _F0], [-1, _F0, 1]], [_F0, _F0, _F0]),
+    ( 70,  43, 2): ([[_F0, _F0, 1], [1, _F0, _F0], [_F0, 1, _F0]], [_F0, Fraction(3, 8), Fraction(3, 8)]),
+    ( 71,  12, 2): ([[_F0, 1, _F0], [-1, _F0, 1], [1, _F0, _F0]], [_F0, _F0, _F0]),
+    ( 84,  86, 2): ([[1, 1, _F0], [-1, 1, _F0], [_F0, _F0, 1]], [Fraction(1, 2), _F0, _F0]),
+    ( 88,  82, 2): ([[1, _F0, _F0], [_F0, 1, _F0], [_F0, _F0, 1]], [_F0, Fraction(1, 4), Fraction(5, 8)]),
+    ( 93,  21, 2): ([[1, 1, _F0], [-1, 1, _F0], [_F0, _F0, 1]], [_F0, _F0, Fraction(1, 4)]),
+    ( 93,  93, 2): ([[1, 1, _F0], [-1, 1, _F0], [_F0, _F0, 1]], [_F0, _F0, Fraction(1, 4)]),
+    ( 93,  94, 2): ([[1, 1, _F0], [-1, 1, _F0], [_F0, _F0, 1]], [_F0, _F0, _F0]),
+    ( 93,  98, 2): ([[1, 1, _F0], [-1, 1, _F0], [_F0, _F0, 2]], [Fraction(1, 2), _F0, _F0]),
+    (112, 116, 2): ([[1, 1, _F0], [-1, 1, _F0], [_F0, _F0, 1]], [_F0, _F0, _F0]),
+    (112, 118, 2): ([[1, 1, _F0], [-1, 1, _F0], [_F0, _F0, 1]], [_F0, _F0, _F0]),
+    (116,  21, 2): ([[1, 1, _F0], [-1, 1, _F0], [_F0, _F0, 1]], [_F0, _F0, Fraction(1, 4)]),
+    (116, 112, 2): ([[1, 1, _F0], [-1, 1, _F0], [_F0, _F0, 1]], [_F0, _F0, _F0]),
+    (118, 122, 2): ([[1, 1, _F0], [-1, 1, _F0], [_F0, _F0, 2]], [_F0, _F0, _F0]),
+    (131,  66, 2): ([[1, 1, _F0], [-1, 1, _F0], [_F0, _F0, 1]], [_F0, _F0, _F0]),
+    (131, 132, 2): ([[1, 1, _F0], [-1, 1, _F0], [_F0, _F0, 1]], [_F0, _F0, _F0]),
+    (131, 134, 2): ([[1, 1, _F0], [-1, 1, _F0], [_F0, _F0, 1]], [_F0, Fraction(1, 2), _F0]),
+    (131, 136, 2): ([[1, 1, _F0], [-1, 1, _F0], [_F0, _F0, 1]], [_F0, _F0, _F0]),
+    (131, 138, 2): ([[1, 1, _F0], [-1, 1, _F0], [_F0, _F0, 1]], [_F0, Fraction(1, 2), _F0]),
+    (132, 131, 2): ([[1, 1, _F0], [-1, 1, _F0], [_F0, _F0, 1]], [_F0, _F0, _F0]),
+    (132, 133, 2): ([[1, 1, _F0], [-1, 1, _F0], [_F0, _F0, 1]], [_F0, Fraction(1, 2), _F0]),
+    (134, 141, 2): ([[1, 1, _F0], [-1, 1, _F0], [_F0, _F0, 2]], [Fraction(1, 2), _F0, _F0]),
+    (134, 142, 2): ([[1, 1, _F0], [-1, 1, _F0], [_F0, _F0, 2]], [Fraction(1, 2), _F0, _F0]),
+    (154, 153, 3): ([[1, 1, _F0], [-1, 2, _F0], [_F0, _F0, 1]], [_F0, _F0, Fraction(1, 6)]),
+    (174, 174, 3): ([[1, _F0, _F0], [_F0, 1, _F0], [_F0, _F0, 3]], [_F0, _F0, _F0]),
+    (181, 181, 3): ([[1, 1, _F0], [-1, 2, _F0], [_F0, _F0, 1]], [_F0, _F0, Fraction(1, 6)]),
+    (220, 122, 3): ([[1, _F0, _F0], [_F0, 1, _F0], [_F0, _F0, 1]], [Fraction(1, 2), Fraction(1, 4), Fraction(1, 8)]),
 }
 
 # ---------------------------------------------------------------------------
@@ -1419,6 +1701,7 @@ def barnighausen_step(from_sg, to_sg):
 
     # Precompute once for the fast numpy subgroup check
     g_ops_set = _precompute_g_ops(sg_G)
+    g_ops_by_rot = _group_g_ops_by_rotation(g_ops_set)
     h_ops_np = _precompute_h_ops(sg_H)
 
     # Centering vectors and order decomposition
@@ -1466,7 +1749,26 @@ def barnighausen_step(from_sg, to_sg):
     results = []
 
     p0 = _origin_shifts_p0()[0]          # [Fraction(0), Fraction(0), Fraction(0)]
+    p0_n = (0, 0, 0)
     p_nontrivial = _origin_shifts_nontrivial()
+    p_nontrivial_n = [
+        tuple(int(v * _TRANS_DEN) for v in p)
+        for p in p_nontrivial
+    ]
+    p_nontrivial_pairs = list(zip(p_nontrivial, p_nontrivial_n))
+    cen_G_nums = _centering_num_tuples(cen_G)
+    cen_H_nums = _centering_num_tuples(cen_H)
+    if is_centering_change:
+        p0_scaled_n = tuple(v * total_z_scale for v in p0_n)
+        p_nontrivial_scaled_n = [
+            tuple(v * total_z_scale for v in p_n)
+            for p_n in p_nontrivial_n
+        ]
+        p_nontrivial_scaled_pairs = list(zip(p_nontrivial, p_nontrivial_scaled_n))
+    else:
+        p0_scaled_n = None
+        p_nontrivial_scaled_n = []
+        p_nontrivial_scaled_pairs = []
 
     # Search all ITA-tabulated index levels.  For each index, compute the
     # required det(P) (same-centering) or det(Q) (centering-change) and
@@ -1508,8 +1810,6 @@ def barnighausen_step(from_sg, to_sg):
             continue
 
         valid_pairs = []        # list of (P, p)
-        trans_fail_cands = []   # integer P: passes rotation but needs non-trivial p
-        trans_fail_cands_frac = []  # fractional P: same
 
         # --- Integer path (always attempted) ---
         # det(P) = index / idx_ratio; must be a positive integer ≤ 9.
@@ -1518,31 +1818,27 @@ def barnighausen_step(from_sg, to_sg):
             n = int(det_P)
 
             candidates = _candidate_P_matrices(n)
-            compat = []
             seen_dedup = set()
             for P in candidates:
-                if not _lattice_compat(P, cen_G, cen_H):
+                P_np = np.array(P, dtype=np.int64)
+                if not _lattice_compat_scaled(P_np, 1, cen_G_nums, cen_H_nums):
                     continue
-                ok, dedup_key = _rot_inject_dedup_key(h_ops_np, P)
+                P_adj = np.array(_adj3(P), dtype=np.int64)
+                ok, dedup_key, prepared_ops = _prepare_candidate_ops_precomputed(
+                    h_ops_np, P_np, P_adj, n, _TRANS_DEN
+                )
                 if not ok or dedup_key in seen_dedup:
                     continue
                 seen_dedup.add(dedup_key)
-                compat.append(P)
 
-            # Pass 1: try p = 0 for all compatible candidates.
-            for P in compat:
-                if _check_subgroup_fast(g_ops_set, h_ops_np, P, p0):
+                if _check_prepared_ops_fast(g_ops_by_rot, prepared_ops, p0_n):
                     valid_pairs.append((P, p0))
                 else:
-                    trans_fail_cands.append(P)
-
-            # Pass 2: for each rotation-compatible P that failed p=0,
-            # find the first valid non-trivial origin shift.
-            for P in trans_fail_cands:
-                for p in p_nontrivial:
-                    if _check_subgroup_fast(g_ops_set, h_ops_np, P, p):
-                        valid_pairs.append((P, p))
-                        break
+                    survivors = _filter_shift_pairs_fast(
+                        g_ops_by_rot, prepared_ops, p_nontrivial_pairs
+                    )
+                    if survivors:
+                        valid_pairs.append((P, survivors[0][0]))
 
             # Fallback: if standard signed_perm × HNF found nothing at
             # det=1, try broader unimodular candidates.  Only det=1 needs
@@ -1556,7 +1852,6 @@ def barnighausen_step(from_sg, to_sg):
                 # Build candidates, dedup by rotation-injection key
                 # to avoid redundant expensive subgroup checks.
                 seen_dedup = set()
-                extra = []
                 for U in _get_unimodular_bounded():
                     for H in hnfs:
                         P = _mul3(U, H)
@@ -1565,94 +1860,76 @@ def barnighausen_step(from_sg, to_sg):
                         if key in seen:
                             continue
                         seen.add(key)
-                        if not _lattice_compat(P, cen_G, cen_H):
+                        P_np = np.array(P, dtype=np.int64)
+                        if not _lattice_compat_scaled(
+                            P_np, 1, cen_G_nums, cen_H_nums
+                        ):
                             continue
-                        ok, dk = _rot_inject_dedup_key(h_ops_np, P)
+                        P_adj = np.array(_adj3(P), dtype=np.int64)
+                        ok, dk, prepared_ops = _prepare_candidate_ops_precomputed(
+                            h_ops_np, P_np, P_adj, n, _TRANS_DEN
+                        )
                         if not ok or dk in seen_dedup:
                             continue
                         seen_dedup.add(dk)
-                        extra.append(P)
 
-                trans_fail_extra = []
-                for P in extra:
-                    if _check_subgroup_fast(g_ops_set, h_ops_np, P, p0):
-                        valid_pairs.append((P, p0))
-                    else:
-                        trans_fail_extra.append(P)
+                        if _check_prepared_ops_fast(g_ops_by_rot, prepared_ops, p0_n):
+                            valid_pairs.append((P, p0))
+                            continue
 
-                for P in trans_fail_extra:
-                    for p in p_nontrivial:
-                        if _check_subgroup_fast(g_ops_set, h_ops_np, P, p):
-                            valid_pairs.append((P, p))
-                            break
+                        survivors = _filter_shift_pairs_fast(
+                            g_ops_by_rot, prepared_ops, p_nontrivial_pairs
+                        )
+                        if survivors:
+                            valid_pairs.append((P, survivors[0][0]))
 
         # --- Centering-change Q-based path (additional) ---
         # Searches P = Z_G_inv · Q · Z_H where Q is an integer matrix in
         # primitive settings.  Finds transformations outside the HNF×signed_perm
         # candidate pool (e.g. non-standard basis changes) and fractional P.
-        # Skip if the integer path already found a p=0 solution at this index
-        # (it will be preferred by canon_score over any fractional P).
-        has_p0 = any(p == p0 for _, p in valid_pairs)
-        if is_centering_change and not has_p0:
+        if is_centering_change:
             det_Q = Fraction(index * n_smx_H, n_smx_G)
             if det_Q.denominator == 1 and 1 <= int(det_Q) <= 9:
                 det_Q_int = int(det_Q)
-
-                # Build Q candidates: unimodular × HNF (broader than
-                # signed_perm × HNF used by integer path).  For det=1,
-                # _candidate_P_matrices gives only 24 signed perms; the
-                # unimodular set has 3480 matrices with entries in {-1,0,1},
-                # covering crystallographic rotations in primitive settings.
-                hnfs_q = _hermite_normal_forms(det_Q_int)
-                Q_candidates = []
-                seen_q_cand = set()
-                for U in _get_unimodular_bounded():
-                    for H in hnfs_q:
-                        Q = _mul3(U, H)
-                        key = tuple(Q[i][j] for i in range(3)
-                                    for j in range(3))
-                        if key not in seen_q_cand:
-                            seen_q_cand.add(key)
-                            Q_candidates.append(Q)
-
                 seen_q_keys = set()
-                for Q in Q_candidates:
+                for Q in _q_candidate_matrices(det_Q_int):
                     # P_scaled = z_G_inv_np @ Q @ z_H_np = P_frac * total_z_scale
                     Q_np = np.array(Q, dtype=np.int64)
                     P_scaled_np = z_G_inv_np @ Q_np @ z_H_np
                     P_scaled_list = [[int(P_scaled_np[i][j]) for j in range(3)]
                                      for i in range(3)]
+                    P_adj_np = np.array(_adj3(P_scaled_list), dtype=np.int64)
+                    det_int = _det3(P_scaled_list)
 
                     # Combined rotation/injectivity check + dedup.
                     # P matrices with the same dedup key produce identical
                     # subgroup results for any origin shift p.
-                    ok, dedup_key = _rot_inject_dedup_key(h_ops_np,
-                                                         P_scaled_list)
+                    ok, dedup_key, prepared_ops = _prepare_candidate_ops_precomputed(
+                        h_ops_np, P_scaled_np, P_adj_np, det_int, _TRANS_DEN
+                    )
                     if not ok or dedup_key in seen_q_keys:
                         continue
                     seen_q_keys.add(dedup_key)
 
-                    # Convert to Fraction for exact checks
+                    if not _lattice_compat_scaled(
+                        P_scaled_np, total_z_scale, cen_G_nums, cen_H_nums
+                    ):
+                        continue
+
                     P_frac = [[Fraction(P_scaled_list[i][j], total_z_scale)
                                for j in range(3)] for i in range(3)]
 
-                    if not _lattice_compat(P_frac, cen_G, cen_H):
-                        continue
-
-                    # Pass 1: try p = 0
-                    if _check_subgroup_frac(g_ops_set, h_ops_np, P_frac, p0):
+                    if _check_prepared_ops_frac(
+                        g_ops_by_rot, prepared_ops, total_z_scale, p0_scaled_n
+                    ):
                         valid_pairs.append((P_frac, p0))
                     else:
-                        trans_fail_cands_frac.append(P_frac)
-
-                # Pass 2: non-trivial origin shifts for fractional P candidates.
-                # Cap at 30 candidates — in practice, if a valid p exists it
-                # will be found within the first few distinct rotation classes.
-                for P_frac in trans_fail_cands_frac[:30]:
-                    for p in p_nontrivial:
-                        if _check_subgroup_frac(g_ops_set, h_ops_np, P_frac, p):
-                            valid_pairs.append((P_frac, p))
-                            break
+                        survivors = _filter_shift_pairs_frac(
+                            g_ops_by_rot, prepared_ops, total_z_scale,
+                            p_nontrivial_scaled_pairs,
+                        )
+                        if survivors:
+                            valid_pairs.append((P_frac, survivors[0][0]))
 
         # Pick the best (P, p) by canonicalization score.
         if valid_pairs:

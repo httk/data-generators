@@ -115,6 +115,9 @@ def _convert(obj):
 _G_hall_keys: list = []     # used by Hall-phase workers
 _G_ita_for: dict = {}       # used by Hall-phase workers
 _G_valid_ita_pairs: frozenset = frozenset()  # used by Hall-phase workers
+_G_from_halls_by_ita: dict = {}  # used by Hall-phase workers
+_G_to_halls_by_ita: dict = {}    # used by Hall-phase workers
+_G_valid_to_itas_by_from_ita: dict = {}  # used by Hall-phase workers
 
 
 def _worker_init():
@@ -125,18 +128,25 @@ def _worker_init():
 # Hall-phase worker
 # ---------------------------------------------------------------------------
 
-def _process_from_hall(from_hall: str) -> tuple:
-    """Compute all Hall-pair results for one supergroup Hall key."""
-    from_ita = _G_ita_for[from_hall]
-    row: dict = {}
-    for to_hall in _G_hall_keys:
-        to_ita = _G_ita_for[to_hall]
-        if (from_ita, to_ita) not in _G_valid_ita_pairs:
-            continue
-        results = barnighausen_step_hall(from_hall, to_hall)
-        if results:
-            row[to_hall] = _convert(results)
-    return from_hall, row
+def _process_from_ita(from_ita: int) -> tuple:
+    """Compute all Hall-pair results for every Hall key with the same from_ita."""
+    rows = []
+    valid_to_itas = _G_valid_to_itas_by_from_ita.get(from_ita, ())
+    to_halls = [
+        to_hall
+        for to_ita in valid_to_itas
+        for to_hall in _G_to_halls_by_ita.get(to_ita, [])
+    ]
+
+    for from_hall in _G_from_halls_by_ita[from_ita]:
+        row: dict = {}
+        for to_hall in to_halls:
+            results = barnighausen_step_hall(from_hall, to_hall)
+            if results:
+                row[to_hall] = _convert(results)
+        rows.append((from_hall, row))
+
+    return from_ita, rows
 
 
 # ---------------------------------------------------------------------------
@@ -145,6 +155,7 @@ def _process_from_hall(from_hall: str) -> tuple:
 
 def main():
     global _G_hall_keys, _G_ita_for, _G_valid_ita_pairs
+    global _G_from_halls_by_ita, _G_to_halls_by_ita, _G_valid_to_itas_by_from_ita
 
     sg_json_path  = Path("spacegroup_data.json")
     sub_json_path = Path("maximal_subgroup_relations.json")
@@ -161,6 +172,14 @@ def main():
     hall_keys = list(sg_data.keys())
     ita_for   = {hk: sg_data[hk]["ita_number"] for hk in hall_keys}
     n         = len(hall_keys)
+    from_halls_by_ita: dict = {}
+    to_halls_by_ita: dict = {}
+    for hk in hall_keys:
+        ita = ita_for[hk]
+        from_halls_by_ita.setdefault(ita, []).append(hk)
+        to_halls_by_ita.setdefault(ita, []).append(hk)
+    from_ita_keys = sorted(from_halls_by_ita)
+    n_ita = len(from_ita_keys)
 
     ncpus = os.cpu_count() or 1
 
@@ -176,6 +195,9 @@ def main():
         for g, subgroups in subgroup_relations.items()
         for h in subgroups
     )
+    valid_to_itas_by_from_ita = {}
+    for from_ita, to_ita in valid_ita_pairs:
+        valid_to_itas_by_from_ita.setdefault(from_ita, []).append(to_ita)
     print(
         f"  {len(valid_ita_pairs)} valid ITA pairs from maximal subgroup relations",
         flush=True,
@@ -190,9 +212,12 @@ def main():
     _G_hall_keys = hall_keys
     _G_ita_for = ita_for
     _G_valid_ita_pairs = valid_ita_pairs
+    _G_from_halls_by_ita = from_halls_by_ita
+    _G_to_halls_by_ita = to_halls_by_ita
+    _G_valid_to_itas_by_from_ita = valid_to_itas_by_from_ita
 
     print(
-        f"Processing {n} supergroups"
+        f"Processing {n} Hall supergroups across {n_ita} ITA groups"
         f"  ({ncpus} workers, main pid={os.getpid()}) ...",
         flush=True,
     )
@@ -200,21 +225,24 @@ def main():
     output: dict = {}
     stored = 0
     t0 = time.monotonic()
+    processed_halls = 0
 
     with mp.Pool(processes=ncpus, initializer=_worker_init) as pool:
-        for i, (from_hall, row) in enumerate(
-            pool.imap_unordered(_process_from_hall, hall_keys, chunksize=1),
+        for i, (_from_ita, rows) in enumerate(
+            pool.imap_unordered(_process_from_ita, from_ita_keys, chunksize=1),
             1,
         ):
-            if row:
-                output[from_hall] = row
-                stored += len(row)
+            for from_hall, row in rows:
+                if row:
+                    output[from_hall] = row
+                    stored += len(row)
+                processed_halls += 1
 
             elapsed = time.monotonic() - t0
-            rate    = i / elapsed if elapsed > 0 else 0
-            eta     = (n - i) / rate if rate > 0 else 0
+            rate    = processed_halls / elapsed if elapsed > 0 else 0
+            eta     = (n - processed_halls) / rate if rate > 0 else 0
             print(
-                f"  [{i:3d}/{n}]  {from_hall:<32s}"
+                f"  [{processed_halls:3d}/{n}]  ITA-group {i:3d}/{n_ita:3d}"
                 f"  stored={stored}  ETA {eta:.0f}s",
                 flush=True,
             )
