@@ -64,14 +64,22 @@ Representative selection
 ------------------------
 For a given ``(G, H, index)`` triple, the code keeps the full set of valid
 ``(P, p)`` candidates discovered at that index and then selects one
-deterministically:
-    1. prefer ``p = 0`` over non-trivial origin shifts
-    2. otherwise minimize ``_canon_score(P)``, which prefers smaller and more
+deterministically with a context-aware score:
+    1. prefer bases whose transformed metric best matches the target group's
+       conventional setting
+    2. then prefer fewer sign flips
+    3. then fall back to ``_canon_score(P)``, which prefers smaller and more
        identity-like integer matrices
+    4. finally apply a deterministic exact ordering over origin shifts
 
 Some ITA tables intentionally choose a different but equivalent representative.
-Those explicit editorial choices live in ``_ITA_EDITORIAL_HINTS`` and are still
-verified by the exact subgroup check before use.
+Those editorial overrides are handled in two stages:
+    - ``_ITA_EDITORIAL_CHOICE_RANKS`` can choose a specific zero-based entry
+      from the fully ordered exact candidate list
+    - ``_ITA_EDITORIAL_HINTS`` remains as the legacy explicit ``(P, p)``
+      fallback for triples that have not yet been migrated
+Both forms are still verified against the exact subgroup constraints before the
+result is emitted.
 
 The function returns ``[]`` if no searched index level yields a valid embedding.
 """
@@ -336,6 +344,148 @@ def _is_signed_perm(P):
     return True
 
 
+@lru_cache(maxsize=None)
+def _crystal_system_from_ita(sg_number):
+    """Return a coarse crystal-system label from an ITA space-group number."""
+    if sg_number <= 2:
+        return 'triclinic'
+    if sg_number <= 15:
+        return 'monoclinic'
+    if sg_number <= 74:
+        return 'orthorhombic'
+    if sg_number <= 142:
+        return 'tetragonal'
+    if sg_number <= 194:
+        # Treat trigonal groups in the standard hex setting together with the
+        # hexagonal family for conventional-basis scoring.
+        return 'hexagonal'
+    return 'cubic'
+
+
+@lru_cache(maxsize=None)
+def _ideal_metric_for_system(system):
+    """Return a small exact Gram matrix modelling a conventional basis.
+
+    These matrices are used only for ranking equivalent subgroup
+    representatives.  They encode:
+    - distinct axis lengths where axis order matters
+    - equal in-plane lengths for tetragonal and hexagonal settings
+    - a-c coupling for monoclinic unique-axis-b settings
+    - the 120 degree hexagonal ab angle
+    """
+    if system == 'triclinic':
+        return [
+            [Fraction(3), Fraction(0), Fraction(0)],
+            [Fraction(0), Fraction(4), Fraction(0)],
+            [Fraction(0), Fraction(0), Fraction(5)],
+        ]
+    if system == 'monoclinic':
+        return [
+            [Fraction(3), Fraction(0), Fraction(1)],
+            [Fraction(0), Fraction(4), Fraction(0)],
+            [Fraction(1), Fraction(0), Fraction(5)],
+        ]
+    if system == 'orthorhombic':
+        return [
+            [Fraction(3), Fraction(0), Fraction(0)],
+            [Fraction(0), Fraction(4), Fraction(0)],
+            [Fraction(0), Fraction(0), Fraction(5)],
+        ]
+    if system == 'tetragonal':
+        return [
+            [Fraction(3), Fraction(0), Fraction(0)],
+            [Fraction(0), Fraction(3), Fraction(0)],
+            [Fraction(0), Fraction(0), Fraction(5)],
+        ]
+    if system == 'hexagonal':
+        return [
+            [Fraction(4), Fraction(-2), Fraction(0)],
+            [Fraction(-2), Fraction(4), Fraction(0)],
+            [Fraction(0), Fraction(0), Fraction(5)],
+        ]
+    if system == 'cubic':
+        return [
+            [Fraction(3), Fraction(0), Fraction(0)],
+            [Fraction(0), Fraction(3), Fraction(0)],
+            [Fraction(0), Fraction(0), Fraction(3)],
+        ]
+    raise ValueError(f"Unknown crystal system: {system}")
+
+
+def _transpose3(M):
+    """Transpose a 3x3 matrix."""
+    return [
+        [M[0][0], M[1][0], M[2][0]],
+        [M[0][1], M[1][1], M[2][1]],
+        [M[0][2], M[1][2], M[2][2]],
+    ]
+
+
+def _basis_metric(P, metric):
+    """Return ``P^T * metric * P`` for a 3x3 exact matrix ``P``."""
+    P_frac = _frac_mat(P)
+    return _mul3(_transpose3(P_frac), _mul3(metric, P_frac))
+
+
+def _target_metric_penalty(to_sg, basis_metric):
+    """Score how well a candidate basis matches the target conventional setting.
+
+    The result is a lexicographic tuple of exact non-negative ``Fraction``
+    values.  Smaller is better.
+    """
+    sys = _crystal_system_from_ita(to_sg)
+    m00, m01, m02 = basis_metric[0]
+    m10, m11, m12 = basis_metric[1]
+    m20, m21, m22 = basis_metric[2]
+
+    if sys == 'triclinic':
+        return (Fraction(0),)
+
+    if sys == 'monoclinic':
+        return (
+            abs(m01), abs(m10),
+            abs(m12), abs(m21),
+            abs(m02) + abs(m20),
+        )
+
+    if sys == 'orthorhombic':
+        return (
+            abs(m01) + abs(m10) +
+            abs(m02) + abs(m20) +
+            abs(m12) + abs(m21),
+        )
+
+    if sys == 'tetragonal':
+        off_diag = (
+            abs(m01) + abs(m10) +
+            abs(m02) + abs(m20) +
+            abs(m12) + abs(m21)
+        )
+        return (off_diag, abs(m00 - m11), abs(m22 - m00))
+
+    if sys == 'hexagonal':
+        c_coupling = abs(m02) + abs(m20) + abs(m12) + abs(m21)
+        equal_ab = abs(m00 - m11)
+        hex_angle = abs(2 * m01 + m00) + abs(2 * m10 + m11)
+        return (c_coupling, equal_ab, hex_angle)
+
+    if sys == 'cubic':
+        off_diag = (
+            abs(m01) + abs(m10) +
+            abs(m02) + abs(m20) +
+            abs(m12) + abs(m21)
+        )
+        equal_axes = abs(m00 - m11) + abs(m11 - m22) + abs(m00 - m22)
+        return (off_diag, equal_axes)
+
+    raise ValueError(f"Unsupported crystal system: {sys}")
+
+
+def _sign_complexity(P):
+    """Return a weak penalty favoring representatives with fewer sign flips."""
+    return sum(1 for i in range(3) for j in range(3) if P[i][j] < 0)
+
+
 def _canon_score(P):
     """Canonicalization score for ranking P matrices.  Lower = better.
 
@@ -354,24 +504,140 @@ def _canon_score(P):
     return (max_entry, id_dev, lex)
 
 
+def _origin_shift_score(p):
+    """Return a deterministic preference key for an exact origin shift.
+
+    This is intentionally weaker than the basis score.  It keeps the order
+    total for distinct ``p`` values without reintroducing a hard global
+    preference for ``p = 0``.
+    """
+    p_mod = tuple(Fraction(v) % 1 for v in p)
+    dens = tuple(v.denominator for v in p_mod)
+    return (
+        sum(v != 0 for v in p_mod),
+        max(dens),
+        dens,
+        p_mod,
+    )
+
+
+def _candidate_P_score(from_sg, to_sg, P):
+    """Return the deterministic ranking key for a basis matrix alone.
+
+    This is the p-independent prefix of ``_candidate_choice_score()`` and is
+    used to select the best representative inside a deduplication class whose
+    subgroup behavior is identical for all origin shifts.
+    """
+    basis_metric = _basis_metric(
+        P,
+        _ideal_metric_for_system(_crystal_system_from_ita(from_sg)),
+    )
+    return (
+        _target_metric_penalty(to_sg, basis_metric),
+        _sign_complexity(P),
+        _canon_score(P),
+    )
+
+
+def _candidate_choice_score(from_sg, to_sg, index, P, p):
+    """Return the full deterministic ranking key for a valid ``(P, p)`` pair.
+
+    Ordering priorities are:
+    1. how well ``P`` realizes the target group's conventional metric inside an
+       idealized metric for the parent group
+    2. fewer sign flips in ``P``
+    3. the generic small-integer fallback score from ``_canon_score(P)``
+    4. a deterministic exact ordering of origin shifts
+
+    ``index`` is accepted for future refinement so call sites remain stable if
+    additional context-dependent rules are later introduced.
+    """
+    del index
+    return (
+        _candidate_P_score(from_sg, to_sg, P),
+        _origin_shift_score(p),
+    )
+
+
+def _exact_choice_pair_key(P, p):
+    """Return a hashable exact key for a concrete ``(P, p)`` choice.
+
+    This is used only for the optional editorial rank path.  Unlike the fast
+    deduplication keys used during subgroup search, this key intentionally keeps
+    the concrete basis matrix and origin shift so that a rank override can
+    address distinct representatives inside the same subgroup-equivalence class.
+    """
+    return (
+        tuple(tuple(P[i][j] for j in range(3)) for i in range(3)),
+        tuple(p),
+    )
+
+
+def _append_ranked_choice_pairs(rank_pairs, seen_exact, P_candidates, p):
+    """Append exact ``(P, p)`` candidates for the editorial rank list.
+
+    ``P_candidates`` are all concrete representatives in one deduplication
+    class.  Once the class has been proven valid for a specific ``p``, every
+    representative in that class is also valid for the same ``p`` because the
+    prepared-op dedup key already guarantees identical subgroup behavior for all
+    origin shifts.  Exact duplicates are removed here so the editorial rank
+    index addresses a stable list.
+    """
+    for P in P_candidates:
+        key = _exact_choice_pair_key(P, p)
+        if key in seen_exact:
+            continue
+        seen_exact.add(key)
+        rank_pairs.append((P, p))
+
+
 @lru_cache(maxsize=None)
 def _extra_index_bases(n):
     """Small non-HNF index bases that the generic HNF search misses.
 
     These are added on top of the standard signed_perm * HNF pool.  They cover
     the recurring tetragonal, hexagonal, and cubic->rhombohedral families
-    responsible for the remaining missing det>1 subgroup relations.
+    responsible for the remaining missing subgroup relations, including the
+    monoclinic/orthorhombic shear conventions that arise as alternative ITA
+    representatives.
     """
     extra = {
+        1: (
+            ((-1, 0, 1), (0, 1, 0), (-1, 0, 0)),
+            ((0, 1, 0), (1, 0, -1), (0, 0, -1)),
+            ((-1, 0, 0), (-1, 0, 1), (0, 1, 0)),
+            ((0, 0, -1), (0, 1, 0), (1, 0, -1)),
+            ((0, 1, 0), (-1, 0, 0), (-1, 0, 1)),
+            ((1, 0, -1), (0, 0, -1), (0, 1, 0)),
+            ((0, 1, 0), (-1, 0, 1), (0, 0, 1)),
+        ),
         2: (
             ((1, 1, 0), (-1, 1, 0), (0, 0, 1)),
+            ((1, 0, 0), (0, 1, 0), (-1, 0, 2)),
+            ((1, 0, 0), (0, 1, 0), (-2, 0, 2)),
+            ((2, 0, -2), (0, 1, 0), (0, 0, 1)),
+            ((0, 1, 0), (-1, 1, 0), (0, 0, 2)),
+            ((0, -2, 0), (1, -1, 0), (0, 0, 1)),
+            ((0, -1, 1), (0, -1, -1), (1, 0, 0)),
         ),
         3: (
             ((1, 1, 0), (-1, 2, 0), (0, 0, 1)),
             ((1, 0, 1), (-1, 1, 1), (0, -1, 1)),
+            ((3, 0, -4), (0, 1, 0), (0, 0, 1)),
         ),
         4: (
             ((1, 1, 0), (-1, 1, 0), (0, 0, 2)),
+            ((2, 0, -1), (0, 2, 0), (0, 0, 1)),
+            ((0, 2, 0), (-2, 2, 0), (0, 0, 1)),
+        ),
+        5: (
+            ((5, 0, -8), (0, 1, 0), (0, 0, 1)),
+            ((2, 1, 0), (-1, 2, 0), (0, 0, 1)),
+            ((0, 1, 0), (-1, 1, 0), (0, 0, 5)),
+        ),
+        7: (
+            ((7, 0, -12), (0, 1, 0), (0, 0, 1)),
+            ((2, 1, 0), (-1, 3, 0), (0, 0, 1)),
         ),
         9: (
             ((2, -1, 0), (1, 1, 0), (0, 0, 3)),
@@ -410,6 +676,8 @@ def _candidate_P_matrices(n):
         _add([[1, 0, 0], [0, 1, 0], [0, 0, 1]])
         for M in _get_signed_perms():
             _add(M)
+        for base in _extra_index_bases(n):
+            _add([list(row) for row in base])
     else:
         hnfs = _hermite_normal_forms(n)
         for hnf in hnfs:
@@ -1476,6 +1744,347 @@ def _origin_shifts_nontrivial():
 # the choice is an editorial convention in the International Tables.
 # ---------------------------------------------------------------------------
 _F0 = Fraction(0)
+
+# Preferred long-term format: store only the rank of ITA's editorial choice in
+# the fully ordered list of valid exact ``(P, p)`` candidates produced by the
+# search.  The list is generated only when a rank override is present, so this
+# infrastructure is dormant until entries are migrated from
+# ``_ITA_EDITORIAL_HINTS``.
+# The stored ranks are therefore coupled to the current deterministic search and
+# scoring order; if that ordering changes, these integers must be regenerated.
+#
+# Maps (from_ita, to_ita, index) → zero-based rank in the sorted exact choice
+# list for that triple.
+_ITA_EDITORIAL_CHOICE_RANKS = {
+    (3, 3, 3): 342,
+    (3, 3, 5): 342,
+    (3, 3, 7): 342,
+    (5, 5, 3): 190,
+    (5, 5, 5): 190,
+    (5, 5, 7): 190,
+    (6, 6, 2): 4176,
+    (10, 10, 3): 72,
+    (10, 10, 5): 72,
+    (10, 10, 7): 72,
+    (11, 11, 3): 72,
+    (11, 11, 5): 72,
+    (11, 11, 7): 72,
+    (12, 12, 3): 40,
+    (12, 12, 5): 40,
+    (12, 12, 7): 40,
+    (13, 13, 3): 128,
+    (13, 13, 5): 160,
+    (13, 13, 7): 192,
+    (15, 15, 5): 40,
+    (20, 5, 2): 70,
+    (49, 28, 2): 32,
+    (50, 30, 2): 38,
+    (65, 38, 2): 38,
+    (65, 53, 2): 16,
+    (65, 74, 2): 40,
+    (66, 40, 2): 32,
+    (66, 52, 2): 8,
+    (67, 12, 2): 16,
+    (67, 39, 2): 32,
+    (67, 51, 2): 16,
+    (67, 54, 2): 16,
+    (68, 41, 2): 32,
+    (68, 60, 2): 16,
+    (72, 46, 2): 32,
+    (74, 51, 2): 16,
+    (74, 52, 2): 16,
+    (86, 88, 2): 4,
+    (88, 88, 5): 32,
+    (138, 67, 2): 4,
+    (141, 70, 2): 4,
+    (141, 88, 2): 0,
+    (146, 146, 4): 16,
+    (148, 148, 4): 2,
+    (155, 155, 4): 2,
+    (160, 160, 4): 16,
+    (166, 166, 4): 2,
+    (180, 21, 3): 19,
+    (181, 21, 3): 19,
+    (1, 1, 2): 3252,
+    (1, 1, 3): 4878,
+    (1, 1, 5): 1084,
+    (1, 1, 7): 542,
+    (100, 102, 2): 0,
+    (100, 35, 2): 16,
+    (101, 105, 2): 22,
+    (101, 106, 2): 22,
+    (101, 35, 2): 22,
+    (102, 109, 2): 22,
+    (102, 110, 2): 22,
+    (102, 35, 2): 22,
+    (102, 77, 2): 0,
+    (103, 103, 2): 22,
+    (103, 104, 2): 22,
+    (103, 37, 2): 22,
+    (104, 37, 2): 16,
+    (105, 101, 2): 22,
+    (105, 102, 2): 22,
+    (105, 37, 2): 22,
+    (106, 37, 2): 16,
+    (107, 105, 2): 0,
+    (107, 42, 2): 22,
+    (108, 101, 2): 0,
+    (108, 106, 2): 0,
+    (108, 42, 2): 16,
+    (109, 43, 2): 22,
+    (110, 43, 2): 16,
+    (111, 115, 2): 4,
+    (111, 117, 2): 4,
+    (111, 119, 2): 4,
+    (111, 120, 2): 4,
+    (111, 35, 2): 22,
+    (112, 37, 2): 22,
+    (113, 35, 2): 16,
+    (114, 37, 2): 16,
+    (115, 111, 2): 4,
+    (115, 113, 2): 4,
+    (115, 121, 2): 4,
+    (115, 21, 2): 4,
+    (116, 114, 2): 4,
+    (117, 21, 2): 4,
+    (120, 22, 2): 10,
+    (121, 113, 2): 0,
+    (121, 42, 2): 22,
+    (122, 43, 2): 22,
+    (123, 125, 2): 4,
+    (123, 127, 2): 4,
+    (123, 129, 2): 4,
+    (123, 139, 2): 4,
+    (123, 140, 2): 4,
+    (123, 65, 2): 4,
+    (124, 124, 2): 4,
+    (124, 126, 2): 4,
+    (124, 128, 2): 4,
+    (124, 130, 2): 4,
+    (124, 66, 2): 4,
+    (125, 67, 2): 4,
+    (126, 68, 2): 4,
+    (127, 136, 2): 0,
+    (127, 65, 2): 4,
+    (127, 90, 2): 0,
+    (128, 90, 2): 0,
+    (129, 67, 2): 4,
+    (130, 68, 2): 4,
+    (132, 135, 2): 4,
+    (132, 137, 2): 4,
+    (133, 68, 2): 4,
+    (133, 86, 2): 0,
+    (135, 66, 2): 4,
+    (135, 94, 2): 0,
+    (136, 113, 2): 0,
+    (14, 14, 2): 32,
+    (14, 14, 3): 128,
+    (14, 14, 5): 160,
+    (14, 14, 7): 192,
+    (140, 121, 2): 0,
+    (140, 132, 2): 0,
+    (140, 135, 2): 0,
+    (140, 69, 2): 4,
+    (142, 88, 2): 0,
+    (144, 144, 7): 16,
+    (145, 145, 7): 16,
+    (146, 1, 3): 191868,
+    (146, 144, 3): 6,
+    (146, 145, 3): 0,
+    (149, 5, 3): 126,
+    (150, 5, 3): 146,
+    (151, 5, 3): 40,
+    (152, 5, 3): 51,
+    (153, 5, 3): 40,
+    (154, 5, 3): 51,
+    (155, 5, 3): 492,
+    (156, 8, 3): 504,
+    (157, 8, 3): 544,
+    (158, 9, 3): 504,
+    (159, 9, 3): 544,
+    (160, 8, 3): 1512,
+    (161, 9, 3): 1416,
+    (163, 15, 3): 28,
+    (165, 15, 3): 28,
+    (169, 169, 7): 14,
+    (170, 170, 7): 14,
+    (179, 179, 3): 1,
+    (18, 4, 2): 32,
+    (184, 37, 3): 308,
+    (185, 36, 3): 154,
+    (186, 36, 3): 154,
+    (187, 38, 3): 126,
+    (188, 40, 3): 126,
+    (189, 38, 3): 146,
+    (19, 4, 2): 64,
+    (190, 40, 3): 146,
+    (193, 63, 3): 28,
+    (194, 63, 3): 28,
+    (196, 146, 4): 128,
+    (197, 146, 4): 32,
+    (199, 146, 4): 32,
+    (2, 2, 5): 16,
+    (2, 2, 7): 16,
+    (202, 148, 4): 32,
+    (203, 148, 4): 32,
+    (204, 148, 4): 16,
+    (206, 148, 4): 16,
+    (209, 155, 4): 32,
+    (209, 97, 3): 8,
+    (21, 24, 2): 1,
+    (210, 155, 4): 32,
+    (210, 98, 3): 8,
+    (211, 155, 4): 16,
+    (213, 92, 3): 2,
+    (214, 155, 4): 16,
+    (216, 160, 4): 128,
+    (217, 160, 4): 32,
+    (219, 120, 3): 16,
+    (219, 161, 4): 128,
+    (220, 161, 4): 32,
+    (225, 139, 3): 8,
+    (225, 166, 4): 32,
+    (226, 140, 3): 8,
+    (226, 167, 4): 32,
+    (227, 141, 3): 8,
+    (227, 166, 4): 32,
+    (228, 142, 3): 8,
+    (228, 167, 4): 32,
+    (229, 166, 4): 16,
+    (230, 167, 4): 16,
+    (26, 26, 3): 38,
+    (26, 26, 5): 38,
+    (26, 26, 7): 38,
+    (26, 29, 2): 38,
+    (27, 7, 2): 288,
+    (28, 30, 2): 38,
+    (28, 7, 2): 576,
+    (29, 29, 3): 38,
+    (29, 29, 5): 38,
+    (29, 29, 7): 38,
+    (29, 7, 2): 1088,
+    (30, 7, 2): 656,
+    (31, 31, 3): 38,
+    (31, 31, 5): 38,
+    (31, 31, 7): 38,
+    (31, 33, 2): 32,
+    (32, 33, 2): 76,
+    (33, 33, 3): 38,
+    (33, 33, 5): 38,
+    (33, 33, 7): 38,
+    (33, 7, 2): 768,
+    (34, 7, 2): 128,
+    (36, 29, 2): 32,
+    (36, 33, 2): 38,
+    (36, 36, 3): 38,
+    (36, 36, 5): 38,
+    (36, 36, 7): 38,
+    (36, 8, 2): 144,
+    (37, 30, 2): 64,
+    (37, 9, 2): 288,
+    (38, 31, 2): 38,
+    (38, 6, 2): 144,
+    (38, 8, 2): 1008,
+    (39, 26, 2): 32,
+    (39, 28, 2): 38,
+    (39, 29, 2): 32,
+    (39, 46, 2): 38,
+    (39, 7, 2): 144,
+    (39, 8, 2): 896,
+    (4, 4, 2): 798,
+    (4, 4, 3): 342,
+    (4, 4, 5): 342,
+    (4, 4, 7): 342,
+    (40, 6, 2): 128,
+    (41, 30, 2): 38,
+    (41, 33, 2): 32,
+    (41, 7, 2): 128,
+    (42, 41, 2): 76,
+    (42, 5, 2): 630,
+    (43, 5, 2): 630,
+    (43, 9, 2): 1152,
+    (44, 5, 2): 494,
+    (45, 29, 2): 64,
+    (45, 5, 2): 494,
+    (45, 9, 2): 2912,
+    (46, 5, 2): 494,
+    (46, 8, 2): 1536,
+    (46, 9, 2): 576,
+    (5, 1, 2): 35772,
+    (5, 5, 2): 152,
+    (51, 28, 2): 38,
+    (52, 33, 2): 32,
+    (53, 28, 2): 32,
+    (54, 14, 2): 8,
+    (54, 32, 2): 64,
+    (55, 26, 2): 32,
+    (56, 14, 2): 16,
+    (56, 33, 2): 32,
+    (57, 29, 2): 38,
+    (58, 31, 2): 64,
+    (6, 7, 2): 1440,
+    (6, 8, 2): 1152,
+    (60, 29, 2): 32,
+    (61, 14, 2): 16,
+    (61, 29, 2): 32,
+    (62, 14, 2): 32,
+    (62, 31, 2): 32,
+    (62, 33, 2): 38,
+    (63, 12, 2): 8,
+    (64, 12, 2): 8,
+    (64, 14, 2): 16,
+    (64, 62, 2): 8,
+    (67, 13, 2): 16,
+    (68, 37, 2): 4,
+    (7, 7, 2): 1152,
+    (72, 12, 2): 104,
+    (75, 79, 2): 22,
+    (76, 76, 2): 22,
+    (77, 77, 2): 22,
+    (77, 80, 2): 17,
+    (78, 78, 2): 22,
+    (79, 5, 2): 380,
+    (8, 1, 2): 35772,
+    (8, 7, 2): 512,
+    (8, 8, 2): 576,
+    (8, 9, 2): 576,
+    (80, 5, 2): 380,
+    (80, 76, 2): 1,
+    (80, 78, 2): 1,
+    (81, 82, 2): 4,
+    (82, 5, 2): 380,
+    (83, 85, 2): 4,
+    (83, 87, 2): 4,
+    (84, 84, 2): 4,
+    (85, 86, 2): 0,
+    (86, 77, 2): 1,
+    (87, 12, 2): 80,
+    (88, 80, 2): 4,
+    (89, 21, 2): 4,
+    (89, 90, 2): 4,
+    (89, 97, 2): 4,
+    (9, 1, 2): 35772,
+    (90, 21, 2): 4,
+    (90, 75, 2): 0,
+    (91, 20, 2): 4,
+    (91, 91, 2): 4,
+    (91, 92, 2): 4,
+    (92, 20, 2): 4,
+    (92, 76, 2): 0,
+    (94, 77, 2): 0,
+    (95, 20, 2): 4,
+    (95, 95, 2): 4,
+    (95, 96, 2): 4,
+    (96, 20, 2): 4,
+    (96, 78, 2): 0,
+    (97, 90, 2): 0,
+    (98, 91, 2): 2,
+    (99, 100, 2): 22,
+    (99, 107, 2): 22,
+    (99, 108, 2): 22,
+    (99, 35, 2): 22,
+}
+
 _ITA_EDITORIAL_HINTS = {
     # Triclinic
     (  2,   2, 2): ([[2, 0, 1], [0, 1, 0], [0, 0, 1]], [_F0, _F0, _F0]),
@@ -1679,6 +2288,7 @@ _ITA_EDITORIAL_HINTS = {
     (191, 191, 3): ([[1, 1, 0], [-1, 2, 0], [0, 0, 1]], [_F0, _F0, _F0]),
     (192, 192, 3): ([[1, 1, 0], [-1, 2, 0], [0, 0, 1]], [_F0, _F0, _F0]),
     # Trigonal/hexagonal cross-SG
+    (178, 152, 2): ([[1, 0, 0], [0, 1, 0], [0, 0, 1]], [_F0, _F0, Fraction(1, 6)]),
     (180, 153, 2): ([[1, 0, 0], [0, 1, 0], [0, 0, 1]], [_F0, _F0, Fraction(1, 6)]),
     (181, 152, 2): ([[1, 0, 0], [0, 1, 0], [0, 0, 1]], [_F0, _F0, Fraction(1, 6)]),
     # Centering-change pairs (fractional P)
@@ -1845,9 +2455,18 @@ def barnighausen_step(from_sg, to_sg):
     for each index, keeps the full set of valid ``(P, p)`` candidates found by
     the search.  It then selects one representative for output using the same
     deterministic policy used throughout this module:
-    - first prefer ``p = 0``
-    - then prefer the lowest ``_canon_score(P)``
-    - unless ``_ITA_EDITORIAL_HINTS`` explicitly overrides that choice
+    - a context-aware conventional-basis score
+    - then a weaker sign-complexity preference
+    - then the generic ``_canon_score(P)`` fallback
+    - then a deterministic exact origin-shift order
+    - unless an editorial override applies
+
+    Editorial overrides are supported in two forms:
+    - ``_ITA_EDITORIAL_CHOICE_RANKS`` selects a zero-based entry from the full
+      deterministically sorted exact candidate list for that triple
+    - ``_ITA_EDITORIAL_HINTS`` remains as a backward-compatible fallback that
+      injects an explicit ITA ``(P, p)`` when a rank entry has not yet been
+      migrated
 
     Search structure per index:
     - integer path:
@@ -1862,6 +2481,11 @@ def barnighausen_step(from_sg, to_sg):
 
     The expensive geometric step, ``_wyckoff_splitting()``, is run only after a
     final representative has been chosen for that index.
+
+    When a rank-based editorial override is active, the search additionally
+    preserves every exact representative inside each validated deduplication
+    class.  This broader list is only materialized for those explicit override
+    triples, so ordinary cases keep the faster reduced-candidate behavior.
 
     Parameters
     ----------
@@ -1927,8 +2551,9 @@ def barnighausen_step(from_sg, to_sg):
 
     # -----------------------------------------------------------------------
     # For each det level, collect ALL valid (P, p) pairs and pick the best
-    # representative by canonicalization score, or use the editorial lookup
-    # table for pairs where ITA's choice is underivable by scoring.
+    # representative by the full deterministic context-aware score, or use the
+    # editorial lookup table for pairs where ITA's choice is still underivable
+    # by scoring.
     #
     # ITA stores exactly one transform per (G, H, index) triple, so one
     # representative per det level is sufficient.
@@ -1964,8 +2589,16 @@ def barnighausen_step(from_sg, to_sg):
 
     for index in sorted(_COVERED_INDICES):
 
-        # Check if the editorial lookup table applies at this index.
-        hint = _ITA_EDITORIAL_HINTS.get((from_sg, to_sg, index))
+        # Editorial overrides come in two layers:
+        # - rank-based: select from the full sorted exact candidate list
+        # - explicit (legacy): inject the exact ITA (P, p) when no rank entry
+        #   has been migrated yet
+        choice_rank = _ITA_EDITORIAL_CHOICE_RANKS.get((from_sg, to_sg, index))
+        if choice_rank is None:
+            hint = _ITA_EDITORIAL_HINTS.get((from_sg, to_sg, index))
+        else:
+            hint = None
+
         if hint is not None:
             hint_P, hint_p = hint
             # Verify that the hint is a valid subgroup transformation.
@@ -1997,6 +2630,8 @@ def barnighausen_step(from_sg, to_sg):
             continue
 
         valid_pairs = []        # list of (P, p)
+        rank_pairs = [] if choice_rank is not None else None
+        rank_pairs_seen = set() if choice_rank is not None else None
 
         # --- Integer path (always attempted) ---
         # det(P) = index / idx_ratio; must be a positive integer ≤ 9.
@@ -2005,7 +2640,7 @@ def barnighausen_step(from_sg, to_sg):
             n = int(det_P)
 
             candidates = _candidate_P_matrices(n)
-            seen_dedup = set()
+            dedup_best = {}
             for P in candidates:
                 P_np = np.array(P, dtype=np.int64)
                 if not _lattice_compat_scaled(P_np, 1, cen_G_nums, cen_H_nums):
@@ -2014,18 +2649,57 @@ def barnighausen_step(from_sg, to_sg):
                 ok, dedup_key, prepared_ops = _prepare_candidate_ops_precomputed(
                     h_ops_np, P_np, P_adj, n, _TRANS_DEN
                 )
-                if not ok or dedup_key in seen_dedup:
+                if not ok:
                     continue
-                seen_dedup.add(dedup_key)
+                cand_score = _candidate_P_score(from_sg, to_sg, P)
+                prev = dedup_best.get(dedup_key)
+                if prev is None:
+                    dedup_best[dedup_key] = [
+                        cand_score,
+                        P,
+                        prepared_ops,
+                        [P] if rank_pairs is not None else None,
+                    ]
+                    continue
+                if rank_pairs is not None:
+                    prev[3].append(P)
+                if cand_score < prev[0]:
+                    prev[0] = cand_score
+                    prev[1] = P
+                    prev[2] = prepared_ops
 
-                if _check_prepared_ops_fast(g_ops_by_rot, prepared_ops, p0_n):
-                    valid_pairs.append((P, p0))
-                else:
+            for _cand_score, P, prepared_ops, P_class in sorted(
+                dedup_best.values(), key=lambda item: item[0]
+            ):
+                p0_ok = _check_prepared_ops_fast(g_ops_by_rot, prepared_ops, p0_n)
+                survivors = []
+                if rank_pairs is not None:
                     survivors = _filter_shift_pairs_fast(
                         g_ops_by_rot, prepared_ops, p_nontrivial_pairs
                     )
+                elif not p0_ok:
+                    survivors = _filter_shift_pairs_fast(
+                        g_ops_by_rot, prepared_ops, p_nontrivial_pairs
+                    )
+
+                selected_p = None
+                if p0_ok:
+                    selected_p = p0
+                    if rank_pairs is not None:
+                        _append_ranked_choice_pairs(
+                            rank_pairs, rank_pairs_seen, P_class, p0
+                        )
+                else:
                     if survivors:
-                        valid_pairs.append((P, survivors[0][0]))
+                        selected_p = survivors[0][0]
+                if rank_pairs is not None and survivors:
+                    for survivor_p, _survivor_p_n in survivors:
+                        _append_ranked_choice_pairs(
+                            rank_pairs, rank_pairs_seen, P_class, survivor_p
+                        )
+                if selected_p is None:
+                    continue
+                valid_pairs.append((P, selected_p))
 
             # Fallback: if standard signed_perm * HNF found nothing at
             # det=1, try broader unimodular candidates.  Only det=1 needs
@@ -2037,8 +2711,9 @@ def barnighausen_step(from_sg, to_sg):
                 seen = set(tuple(P[i][j] for i in range(3)
                                  for j in range(3)) for P in candidates)
                 # Build candidates, dedup by rotation-injection key
-                # to avoid redundant expensive subgroup checks.
-                seen_dedup = set()
+                # to avoid redundant expensive subgroup checks while keeping
+                # the best representative in each deduplication class.
+                dedup_best = {}
                 for U in _get_unimodular_bounded():
                     for H in hnfs:
                         P = _mul3(U, H)
@@ -2056,19 +2731,59 @@ def barnighausen_step(from_sg, to_sg):
                         ok, dk, prepared_ops = _prepare_candidate_ops_precomputed(
                             h_ops_np, P_np, P_adj, n, _TRANS_DEN
                         )
-                        if not ok or dk in seen_dedup:
+                        if not ok:
                             continue
-                        seen_dedup.add(dk)
-
-                        if _check_prepared_ops_fast(g_ops_by_rot, prepared_ops, p0_n):
-                            valid_pairs.append((P, p0))
+                        cand_score = _candidate_P_score(from_sg, to_sg, P)
+                        prev = dedup_best.get(dk)
+                        if prev is None:
+                            dedup_best[dk] = [
+                                cand_score,
+                                P,
+                                prepared_ops,
+                                [P] if rank_pairs is not None else None,
+                            ]
                             continue
+                        if rank_pairs is not None:
+                            prev[3].append(P)
+                        if cand_score < prev[0]:
+                            prev[0] = cand_score
+                            prev[1] = P
+                            prev[2] = prepared_ops
 
+                for _cand_score, P, prepared_ops, P_class in sorted(
+                    dedup_best.values(), key=lambda item: item[0]
+                ):
+                    p0_ok = _check_prepared_ops_fast(
+                        g_ops_by_rot, prepared_ops, p0_n
+                    )
+                    survivors = []
+                    if rank_pairs is not None:
                         survivors = _filter_shift_pairs_fast(
                             g_ops_by_rot, prepared_ops, p_nontrivial_pairs
                         )
+                    elif not p0_ok:
+                        survivors = _filter_shift_pairs_fast(
+                            g_ops_by_rot, prepared_ops, p_nontrivial_pairs
+                        )
+
+                    selected_p = None
+                    if p0_ok:
+                        selected_p = p0
+                        if rank_pairs is not None:
+                            _append_ranked_choice_pairs(
+                                rank_pairs, rank_pairs_seen, P_class, p0
+                            )
+                    else:
                         if survivors:
-                            valid_pairs.append((P, survivors[0][0]))
+                            selected_p = survivors[0][0]
+                    if rank_pairs is not None and survivors:
+                        for survivor_p, _survivor_p_n in survivors:
+                            _append_ranked_choice_pairs(
+                                rank_pairs, rank_pairs_seen, P_class, survivor_p
+                            )
+                    if selected_p is None:
+                        continue
+                    valid_pairs.append((P, selected_p))
 
         # --- Centering-change Q-based path (additional) ---
         # Searches P = Z_G_inv · Q · Z_H where Q is an integer matrix in
@@ -2078,7 +2793,7 @@ def barnighausen_step(from_sg, to_sg):
             det_Q = Fraction(index * n_smx_H, n_smx_G)
             if det_Q.denominator == 1 and 1 <= int(det_Q) <= 9:
                 det_Q_int = int(det_Q)
-                seen_q_keys = set()
+                q_best = {}
                 for Q in _q_candidate_matrices(det_Q_int):
                     # P_scaled = z_G_inv_np @ Q @ z_H_np = P_frac * total_z_scale
                     Q_np = np.array(Q, dtype=np.int64)
@@ -2094,9 +2809,8 @@ def barnighausen_step(from_sg, to_sg):
                     ok, dedup_key, prepared_ops = _prepare_candidate_ops_precomputed(
                         h_ops_np, P_scaled_np, P_adj_np, det_int, _TRANS_DEN
                     )
-                    if not ok or dedup_key in seen_q_keys:
+                    if not ok:
                         continue
-                    seen_q_keys.add(dedup_key)
 
                     if not _lattice_compat_scaled(
                         P_scaled_np, total_z_scale, cen_G_nums, cen_H_nums
@@ -2105,27 +2819,77 @@ def barnighausen_step(from_sg, to_sg):
 
                     P_frac = [[Fraction(P_scaled_list[i][j], total_z_scale)
                                for j in range(3)] for i in range(3)]
+                    cand_score = _candidate_P_score(from_sg, to_sg, P_frac)
+                    prev = q_best.get(dedup_key)
+                    if prev is None:
+                        q_best[dedup_key] = [
+                            cand_score,
+                            P_frac,
+                            prepared_ops,
+                            [P_frac] if rank_pairs is not None else None,
+                        ]
+                        continue
+                    if rank_pairs is not None:
+                        prev[3].append(P_frac)
+                    if cand_score < prev[0]:
+                        prev[0] = cand_score
+                        prev[1] = P_frac
+                        prev[2] = prepared_ops
 
-                    if _check_prepared_ops_frac(
+                for _cand_score, P_frac, prepared_ops, P_class in sorted(
+                    q_best.values(), key=lambda item: item[0]
+                ):
+                    p0_ok = _check_prepared_ops_frac(
                         g_ops_by_rot, prepared_ops, total_z_scale, p0_scaled_n
-                    ):
-                        valid_pairs.append((P_frac, p0))
-                    else:
+                    )
+                    survivors = []
+                    if rank_pairs is not None:
                         survivors = _filter_shift_pairs_frac(
                             g_ops_by_rot, prepared_ops, total_z_scale,
                             p_nontrivial_scaled_pairs,
                         )
-                        if survivors:
-                            valid_pairs.append((P_frac, survivors[0][0]))
+                    elif not p0_ok:
+                        survivors = _filter_shift_pairs_frac(
+                            g_ops_by_rot, prepared_ops, total_z_scale,
+                            p_nontrivial_scaled_pairs,
+                        )
 
-        # Pick the best (P, p) by canonicalization score.
+                    selected_p = None
+                    if p0_ok:
+                        selected_p = p0
+                        if rank_pairs is not None:
+                            _append_ranked_choice_pairs(
+                                rank_pairs, rank_pairs_seen, P_class, p0
+                            )
+                    else:
+                        if survivors:
+                            selected_p = survivors[0][0]
+                    if rank_pairs is not None and survivors:
+                        for survivor_p, _survivor_p_n in survivors:
+                            _append_ranked_choice_pairs(
+                                rank_pairs, rank_pairs_seen, P_class, survivor_p
+                            )
+                    if selected_p is None:
+                        continue
+                    valid_pairs.append((P_frac, selected_p))
+
+        # Pick the best (P, p) by the full deterministic candidate score, or a
+        # later editorial rank from the broader exact candidate list.
         if valid_pairs:
-            # Prefer p=0 solutions; among those, pick best P by canon score.
-            best_P, best_p = min(
-                valid_pairs,
-                key=lambda pp: (0 if pp[1] == p0 else 1,
-                                _canon_score(pp[0]))
+            choice_pairs = rank_pairs if rank_pairs is not None else valid_pairs
+            choice_pairs.sort(
+                key=lambda pp: _candidate_choice_score(
+                    from_sg, to_sg, index, pp[0], pp[1]
+                )
             )
+            choice_idx = 0 if choice_rank is None else choice_rank
+            if not 0 <= choice_idx < len(choice_pairs):
+                raise RuntimeError(
+                    f"Editorial rank for SG{from_sg}→SG{to_sg} idx={index} "
+                    f"requested candidate {choice_idx}, but only "
+                    f"{len(choice_pairs)} exact candidates were found"
+                )
+            best_P, best_p = choice_pairs[choice_idx]
             splitting = _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H,
                                           best_P, best_p)
             splitting = _relabel_splitting(splitting, from_sg, to_sg)
