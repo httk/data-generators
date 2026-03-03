@@ -1,23 +1,79 @@
 """barnighausen.py
 
-Computes one step in a Bärnighausen tree: given two ITA space group numbers
-(G = supergroup, H = subgroup), returns all affine transformations (P, p)
-expressing H as a subgroup of G in G's conventional cell, together with
-the Wyckoff position splitting table for each transformation.
+Core search engine for a single step in a Bärnighausen tree.
 
-Searches ITA index levels {1, 2, 3, 4, 5, 7, 9}, finding t-subgroups
-(det=1), k-subgroups (det>1), and centering-change subgroups (P↔C, P↔I,
-P↔F, F↔R, etc.) that require non-integer (Fraction) P matrices.
-Centering-change pairs are handled by working in primitive settings with
-integer Q matrices and converting: P = Z_G⁻¹ · Q · Z_H.
+Given two ITA space-group numbers, G (supergroup) and H (subgroup), the module
+enumerates subgroup embeddings of H inside G expressed in G's conventional
+setting.  Each returned embedding consists of an exact affine transformation
+(P, p) together with the induced Wyckoff-position splitting.
 
-Output per transformation:
-  index                 : int — ITA subgroup index
-  transformation_matrix : list[list[int|Fraction]] — 3×3 P matrix
-  origin_shift          : list[Fraction] — origin shift p in G fractional coords
-  wyckoff_splitting     : dict — G-letter → list of (H-letter, repr_xyz_in_H)
+The public entry point is :func:`barnighausen_step`.  Its return value is a list
+of dictionaries, one chosen representative per ITA subgroup index, with:
 
-Returns [] for non-subgroup pairs.
+    index                 ITA subgroup index
+    transformation_matrix exact 3x3 basis-change matrix P
+    origin_shift          exact origin shift p in G fractional coordinates
+    wyckoff_splitting     G-letter -> [(H-letter, first_orbit, affine_3x4), ...]
+
+Algorithm overview
+------------------
+1. Build cctbx space-group objects for G and H.
+2. Precompute symmetry operations in exact integer form on a shared
+   translation grid with denominator ``_TRANS_DEN = 24``.
+   This is a deliberate choice:
+   - cctbx stores translations naturally on a twelfths grid;
+   - ITA also needs eighth-based origin shifts such as 1/8 and 3/8;
+   - 24 is the smallest fixed denominator that represents both exactly.
+3. For each ITA-tabulated index in ``{1, 2, 3, 4, 5, 7, 9}``, search for all
+   valid subgroup embeddings and then choose one representative.
+4. Compute the full Wyckoff splitting only for the chosen representative.
+
+There are two search branches per index:
+
+Integer path (same-centering pairs, and also some cross-centering cases)
+    ``det(P)`` is derived from the group-order ratio.  Candidate matrices are
+    generated from signed-permutation matrices times 3x3 Hermite normal forms,
+    plus a small curated set of additional basis families that cover the
+    tetragonal, hexagonal, and cubic-to-rhombohedral cases missed by the pure
+    HNF construction.  For ``det(P) = 1`` there is an additional bounded
+    unimodular fallback for cases where the standard pool still misses a valid
+    basis.
+
+Centering-change path
+    When G and H have different centering vectors, the search is performed in
+    primitive settings.  Integer matrices ``Q`` are enumerated in primitive
+    coordinates and converted back to conventional coordinates via
+    ``P = Z_G_inv * Q * Z_H``.  The search itself is still carried out with
+    exact integer arithmetic by scaling the fractional matrix entries to a
+    common integer grid.
+
+The performance-critical tricks are:
+    - Candidate-specific, p-independent data are prepared once in
+      ``_prepare_candidate_ops_precomputed()`` and reused across all origin
+      shifts for that candidate.
+    - Non-trivial origin shifts are not checked by running the full subgroup
+      test repeatedly.  Instead, ``_filter_shift_pairs_fast()`` and
+      ``_filter_shift_pairs_frac()`` intersect the exact subgroup congruences
+      for the prepared candidate and retain only shifts that satisfy every
+      constraint.
+    - Expensive centering-change ``Q`` candidate pools are cached per
+      determinant, since the same determinant values recur across many
+      group-subgroup pairs.
+
+Representative selection
+------------------------
+For a given ``(G, H, index)`` triple, the code keeps the full set of valid
+``(P, p)`` candidates discovered at that index and then selects one
+deterministically:
+    1. prefer ``p = 0`` over non-trivial origin shifts
+    2. otherwise minimize ``_canon_score(P)``, which prefers smaller and more
+       identity-like integer matrices
+
+Some ITA tables intentionally choose a different but equivalent representative.
+Those explicit editorial choices live in ``_ITA_EDITORIAL_HINTS`` and are still
+verified by the exact subgroup check before use.
+
+The function returns ``[]`` if no searched index level yields a valid embedding.
 """
 
 from collections import Counter
@@ -42,11 +98,11 @@ from .extract_spacegroup_data import simplify_wyckoff as _simplify_wyckoff
 
 
 # ---------------------------------------------------------------------------
-# 3×3 integer / rational matrix utilities
+# 3*3 integer / rational matrix utilities
 # ---------------------------------------------------------------------------
 
 def _det3(M):
-    """Determinant of a 3×3 matrix (integer or Fraction entries)."""
+    """Determinant of a 3*3 matrix (integer or Fraction entries)."""
     a = M
     return (a[0][0] * (a[1][1]*a[2][2] - a[1][2]*a[2][1])
           - a[0][1] * (a[1][0]*a[2][2] - a[1][2]*a[2][0])
@@ -54,7 +110,7 @@ def _det3(M):
 
 
 def _adj3(M):
-    """Adjugate (transpose of cofactor matrix) of a 3×3 matrix."""
+    """Return the exact adjugate of a 3x3 matrix (integer or Fraction entries)."""
     a, b, c = M[0][0], M[0][1], M[0][2]
     d, e, f = M[1][0], M[1][1], M[1][2]
     g, h, i = M[2][0], M[2][1], M[2][2]
@@ -66,7 +122,7 @@ def _adj3(M):
 
 
 def _mul3(A, B):
-    """Multiply two 3×3 matrices."""
+    """Return the exact adjugate of a 3x3 matrix (integer or Fraction entries)."""    
     a00, a01, a02 = A[0][0], A[0][1], A[0][2]
     a10, a11, a12 = A[1][0], A[1][1], A[1][2]
     a20, a21, a22 = A[2][0], A[2][1], A[2][2]
@@ -95,7 +151,12 @@ def _mul3(A, B):
 
 
 def _mv3(M, v):
-    """Multiply 3×3 matrix M by 3-vector v."""
+    """Multiply a 3x3 matrix by a length-3 vector.
+
+    Like ``_mul3()``, this is written as fixed-size straight-line arithmetic
+    because it sits in tight inner loops and must preserve exact ``Fraction``
+    values when required.
+    """
     m00, m01, m02 = M[0][0], M[0][1], M[0][2]
     m10, m11, m12 = M[1][0], M[1][1], M[1][2]
     m20, m21, m22 = M[2][0], M[2][1], M[2][2]
@@ -108,7 +169,12 @@ def _mv3(M, v):
 
 
 def _frac_mat(M):
-    """Convert matrix with numeric entries to Fraction entries."""
+    """Convert a 3x3 numeric matrix to exact ``Fraction`` entries.
+
+    The implementation is intentionally specialized to 3x3 matrices so the
+    conversion remains cheap when called repeatedly while constructing affine
+    maps and exact subgroup transforms.
+    """
     return [
         [Fraction(M[0][0]), Fraction(M[0][1]), Fraction(M[0][2])],
         [Fraction(M[1][0]), Fraction(M[1][1]), Fraction(M[1][2])],
@@ -148,7 +214,7 @@ def _centering_num_tuples(cen_vecs):
 
 
 def _get_z_matrices(sg):
-    """Return (Z, Z_inv) as Fraction 3×3 matrices.
+    """Return (Z, Z_inv) as Fraction 3*3 matrices.
 
     Z: conventional → primitive  (z2p_op forward).
     Z_inv: primitive → conventional  (z2p_op inverse).
@@ -174,7 +240,7 @@ def _get_z_matrices(sg):
 # ---------------------------------------------------------------------------
 
 def _hermite_normal_forms(n):
-    """All 3×3 upper-triangular HNF integer matrices with determinant n.
+    """All 3*3 upper-triangular HNF integer matrices with determinant n.
 
     HNF: [[a,b,d],[0,c,e],[0,0,f]] with a*c*f == n, 0 <= b < a, 0 <= d < a,
     0 <= e < c.
@@ -196,7 +262,7 @@ def _hermite_normal_forms(n):
 
 
 def _signed_perm_det1():
-    """All 3×3 signed permutation matrices with det = +1 (24 matrices)."""
+    """All 3*3 signed permutation matrices with det = +1 (24 matrices)."""
     mats = []
     for perm in permutations([0, 1, 2]):
         for sgns in product([-1, 1], repeat=3):
@@ -213,6 +279,12 @@ _UNIMOD_BOUNDED = None  # cached
 
 
 def _get_signed_perms():
+    """Return the cached list of determinant +1 signed permutation matrices.
+
+    This is the base orientation pool for the integer ``P`` search.  The value
+    is cached once because it is reused at every determinant level and across
+    many subgroup pairs.
+    """
     global _SIGNED_PERMS
     if _SIGNED_PERMS is None:
         _SIGNED_PERMS = _signed_perm_det1()
@@ -220,10 +292,17 @@ def _get_signed_perms():
 
 
 def _get_unimodular_bounded(max_entry=1):
-    """Return all 3×3 integer matrices with det=+1 and entries in [-max_entry, max_entry].
+    """Return a cached bounded unimodular pool for exhaustive small-basis search.
 
-    Cached after first call.  For max_entry=1 this yields 3480 matrices
-    (a superset of the 24 signed permutation matrices).
+    The returned matrices have determinant ``+1`` and entries in
+    ``[-max_entry, max_entry]``.  For ``max_entry = 1`` the set contains 3480
+    matrices, which is large enough to cover the needed primitive-basis search
+    but still finite enough to cache and reuse.
+
+    This pool is used in two places:
+    - the det=1 fallback in the integer path
+    - construction of primitive-setting ``Q = U * H`` candidates for
+      centering-change searches
     """
     global _UNIMOD_BOUNDED
     if _UNIMOD_BOUNDED is not None:
@@ -249,7 +328,7 @@ def _p_identity_dev(M):
 
 def _is_signed_perm(P):
     """True if P is a signed permutation matrix (each row/col has exactly one
-    nonzero entry, which is ±1)."""
+    nonzero entry, which is +/-1)."""
     for row in P:
         nonzero = [v for v in row if v != 0]
         if len(nonzero) != 1 or abs(nonzero[0]) != 1:
@@ -279,7 +358,7 @@ def _canon_score(P):
 def _extra_index_bases(n):
     """Small non-HNF index bases that the generic HNF search misses.
 
-    These are added on top of the standard signed_perm × HNF pool.  They cover
+    These are added on top of the standard signed_perm * HNF pool.  They cover
     the recurring tetragonal, hexagonal, and cubic->rhombohedral families
     responsible for the remaining missing det>1 subgroup relations.
     """
@@ -303,9 +382,19 @@ def _extra_index_bases(n):
 
 @lru_cache(maxsize=None)
 def _candidate_P_matrices(n):
-    """Candidate P matrices with determinant = n, deduplicated.
+    """Enumerate integer candidate ``P`` matrices with determinant ``n``.
 
-    Returns list sorted so that identity-like matrices come first.
+    The candidate pool is:
+    - ``signed_perm * HNF`` for every 3x3 Hermite normal form with determinant
+      ``n``
+    - the same signed-permutation augmentation applied to
+      ``_extra_index_bases(n)``, which captures the specific det>1 basis
+      families that the plain HNF construction misses in the ITA tables
+
+    The result is deduplicated exactly and sorted by ``_canon_score()`` so
+    that the most identity-like small-integer matrices are considered first.
+    Search completeness does not depend on that order; it only affects how
+    quickly the common cases are found.
     """
     seen = set()
     result = []
@@ -338,10 +427,17 @@ def _candidate_P_matrices(n):
 
 @lru_cache(maxsize=None)
 def _q_candidate_matrices(n):
-    """Unique Q = U * H candidates for the centering-change search.
+    """Enumerate cached primitive-setting ``Q`` candidates with determinant ``n``.
 
-    Cached per determinant so the expensive unimodular × HNF expansion is not
-    rebuilt for every (G, H) pair.  Returned in deterministic first-seen order.
+    ``Q`` matrices are built as ``U * H``, where ``U`` comes from the bounded
+    unimodular pool and ``H`` is a 3x3 Hermite normal form of determinant
+    ``n``.  This is the exhaustive primitive-basis search used for
+    centering-change pairs after converting back through the z-to-primitive
+    change-of-basis matrices.
+
+    The expansion is expensive, so it is cached per determinant.  The returned
+    order is deterministic first-seen order; no extra sorting is done because
+    completeness and final representative ranking are handled later.
     """
     seen = set()
     result = []
@@ -357,7 +453,13 @@ def _q_candidate_matrices(n):
 
 
 def _point_group_rots(sg):
-    """Return unique det=+1 integer 3×3 rotation matrices from sg's point group."""
+    """Return the unique proper point-group rotations of ``sg`` as 3x3 integers.
+
+    This helper is currently retained as a diagnostic/experimental utility.  It
+    is not part of the main candidate enumeration path, but it remains useful
+    when comparing the search basis against a space group's native rotational
+    symmetries.
+    """
     seen = set()
     rots = []
     for i in range(sg.order_z()):
@@ -428,11 +530,15 @@ def _lattice_compat_scaled(P_int_np, scale, cen_G_nums, cen_H_nums):
 # ---------------------------------------------------------------------------
 
 def _precompute_g_ops(sg_G):
-    """Precompute G-ops as a frozenset of (r_9int_tuple, t_den_3int_tuple).
+    """Encode G's symmetry operations into exact integer lookup keys.
 
-    r is the flattened 3×3 rotation matrix (row-major, integer entries).
-    t is the translation vector encoded as integer numerators with denominator
-    _TRANS_DEN, normalised to [0, _TRANS_DEN).
+    Each operation is stored as ``(r_key, t_key)`` where:
+    - ``r_key`` is the flattened 3x3 integer rotation matrix
+    - ``t_key`` is the translation vector on the shared ``_TRANS_DEN`` grid
+
+    This representation is the backbone of the exact subgroup checks.  By
+    reducing every operation to hashable integer tuples once, the inner loops
+    can perform only integer arithmetic and set lookups.
     """
     ops = set()
     for op in sg_G:
@@ -444,7 +550,13 @@ def _precompute_g_ops(sg_G):
 
 
 def _group_g_ops_by_rotation(g_ops_set):
-    """Group G-ops as {r_key: {t_key, ...}} for faster lookup in inner loops."""
+    """Re-index ``g_ops_set`` by rotation for inner-loop translation tests.
+
+    The subgroup congruence filters repeatedly ask:
+    "for this derived rotation, which translations are allowed in G?"
+    Storing the data as ``{r_key: {t_key, ...}}`` avoids rebuilding combined
+    ``(rotation, translation)`` tuples during every shift test.
+    """
     grouped = {}
     for r_key, t_key in g_ops_set:
         grouped.setdefault(r_key, set()).add(t_key)
@@ -452,11 +564,12 @@ def _group_g_ops_by_rotation(g_ops_set):
 
 
 def _precompute_h_ops(sg_H):
-    """Precompute H-ops as numpy int64 arrays.
+    """Precompute H's symmetry operations in array form for repeated transforms.
 
-    Returns list of (R_H_np, t_H_n_np) where R_H is a 3×3 int64 ndarray
-    and t_H_n is the translation vector with denominator _TRANS_DEN as int64
-    3-vector.
+    Returns ``[(R_H_np, t_H_n_np), ...]`` with ``int64`` NumPy arrays.  The
+    actual subgroup search is still exact integer arithmetic; NumPy is used here
+    only where dense tiny-matrix products are repeatedly applied to many
+    candidates and the arrays are already available.
     """
     ops = []
     for op in sg_H:
@@ -508,11 +621,26 @@ def _rot_inject_dedup_key_precomputed(h_ops_np, P_np, P_adj, det, mod_base):
 
 
 def _prepare_candidate_ops_precomputed(h_ops_np, P_np, P_adj, det, mod_base):
-    """Prepare p-independent transformed H-ops for repeated subgroup checks.
+    """Precompute all p-independent data for a candidate transform matrix.
 
-    Returns (True, dedup_key, prepared_ops) on success, where prepared_ops is a
-    list of (r_key, A_flat_9, base_3) and A = I - R_G.  Returns
-    (False, None, None) if the candidate fails the rotation-integrality check.
+    For each H operation this derives:
+    - ``R_G`` (the induced rotation in G), rejecting the candidate if the
+      rotation is not integral
+    - ``A = I - R_G``
+    - ``base = P * t_H`` on the chosen integer grid
+
+    The returned ``prepared_ops`` list contains ``(r_key, A_flat, base)``
+    tuples.  Once this preparation is done, every later origin-shift check is
+    reduced to plugging a candidate ``p`` into
+
+        t_G = A * p + base
+
+    and performing a translation-set lookup.  This is the key optimization that
+    prevents the code from recomputing ``P * R_H * P^-1`` for every trial shift.
+
+    ``dedup_key`` summarizes the p-independent subgroup behavior of the
+    candidate.  Two candidates with the same key are equivalent for all tested
+    shifts, so only one needs to continue through the expensive path.
     """
     dedup_parts = []
     prepared_ops = []
@@ -545,7 +673,12 @@ def _prepare_candidate_ops_precomputed(h_ops_np, P_np, P_adj, det, mod_base):
 
 
 def _check_prepared_ops_fast(g_ops_by_rot, prepared_ops, p_n):
-    """Check subgroup membership using precomputed p-independent candidate data."""
+    """Evaluate a prepared integer candidate for one exact origin shift.
+
+    This is the cheap inner-loop check after ``_prepare_candidate_ops_precomputed``.
+    It performs only integer arithmetic on the shared translation grid and then
+    checks membership in ``g_ops_by_rot``.
+    """
     p0, p1, p2 = p_n
     for r_key, A, base in prepared_ops:
         t0 = (A[0] * p0 + A[1] * p1 + A[2] * p2 + base[0]) % _TRANS_DEN
@@ -558,7 +691,13 @@ def _check_prepared_ops_fast(g_ops_by_rot, prepared_ops, p_n):
 
 
 def _check_prepared_ops_frac(g_ops_by_rot, prepared_ops, lcd, p_den_lcd):
-    """Fractional-P subgroup check using precomputed p-independent candidate data."""
+    """Evaluate a prepared fractional candidate for one exact origin shift.
+
+    ``prepared_ops`` is still integer data, but the candidate ``P`` was scaled
+    by ``lcd``.  The extra divisibility test by ``lcd`` ensures that the
+    resulting translation is crystallographic before it is reduced back to the
+    common ``_TRANS_DEN`` grid.
+    """
     p0, p1, p2 = p_den_lcd
     for r_key, A, base in prepared_ops:
         n0 = A[0] * p0 + A[1] * p1 + A[2] * p2 + base[0]
@@ -576,11 +715,18 @@ def _check_prepared_ops_frac(g_ops_by_rot, prepared_ops, lcd, p_den_lcd):
 
 
 def _filter_shift_pairs_fast(g_ops_by_rot, prepared_ops, shift_pairs):
-    """Filter candidate shifts by exact congruence intersection (integer P).
+    """Intersect all subgroup congruences for an integer candidate shift search.
 
-    `shift_pairs` is an ordered list of (p_obj, p_num_tuple).  The returned
-    list preserves that order and contains exactly the candidates that satisfy
-    all subgroup congruences for the prepared candidate.
+    This is the replacement for the old "run the full subgroup check for every
+    non-trivial p" brute-force loop.  For the fixed candidate matrix, each
+    prepared H operation contributes an exact congruence constraint on ``p``.
+    The function applies those constraints in order of increasing allowed
+    translation-set size, which tends to eliminate invalid shifts quickly while
+    remaining exact and exhaustive.
+
+    ``shift_pairs`` is an ordered list of ``(p_object, p_integer_encoding)``.
+    The output preserves that order, so callers can still choose "the first
+    valid non-trivial shift" with the same semantics as before.
     """
     constraints = []
     for r_key, A, base in prepared_ops:
@@ -609,7 +755,12 @@ def _filter_shift_pairs_fast(g_ops_by_rot, prepared_ops, shift_pairs):
 
 
 def _filter_shift_pairs_frac(g_ops_by_rot, prepared_ops, lcd, shift_pairs):
-    """Filter candidate shifts by exact congruence intersection (fractional P)."""
+    """Fractional-``P`` analogue of ``_filter_shift_pairs_fast()``.
+
+    The logic is the same, but every candidate shift first has to pass the
+    divisibility test induced by the scaling factor ``lcd`` before its reduced
+    translation can be compared against G's allowed translation set.
+    """
     constraints = []
     for r_key, A, base in prepared_ops:
         t_set = g_ops_by_rot.get(r_key)
@@ -642,12 +793,12 @@ def _filter_shift_pairs_frac(g_ops_by_rot, prepared_ops, lcd, shift_pairs):
 
 
 def _check_subgroup_fast(g_ops_set, h_ops_np, P, p):
-    """Check if H ≤ G under the transformation (P, p) using integer arithmetic.
+    """Check if H <= G under the transformation (P, p) using integer arithmetic.
 
     For each H-op (R_H, t_H), computes:
         R_G = P * R_H * P_inv           (must be an integer matrix)
         t_G = (I - R_G) * p + P * t_H  (mod 1)
-    and checks that (R_G, t_G) ∈ g_ops_set.
+    and checks that (R_G, t_G) [in] g_ops_set.
 
     All arithmetic is done with int64 numpy arrays.  Translations are encoded
     as integer numerators with denominator _TRANS_DEN, so mod 1 becomes
@@ -659,7 +810,7 @@ def _check_subgroup_fast(g_ops_set, h_ops_np, P, p):
         Precomputed from _precompute_g_ops.
     h_ops_np : list of (R_np, t_n_np)
         Precomputed from _precompute_h_ops.
-    P : 3×3 list of int
+    P : 3*3 list of int
         Candidate transformation matrix.
     p : list of 3 Fraction
         Origin shift in G fractional coordinates.
@@ -690,7 +841,7 @@ def _check_subgroup_fast_precomputed(g_ops_set, h_ops_np, P_np, P_adj, det, p_n)
             return False
         R_G_n = R_G_det // det   # the actual integer rotation matrix of G
 
-        # t_G × den = (I - R_G) @ p×den + P @ t_H×den   (mod den)
+        # t_G * den = (I - R_G) @ p*den + P @ t_H*den   (mod den)
         t_G_den = ((_I3_NP - R_G_n) @ p_n + P_np @ t_H_n) % _TRANS_DEN
 
         r_key = tuple(int(x) for x in R_G_n.flatten())
@@ -714,7 +865,7 @@ def _frac_lcd(P_frac):
 
 
 def _scale_P_to_int(P_frac):
-    """Scale a Fraction 3×3 matrix to integer by multiplying by LCD.
+    """Scale a Fraction 3*3 matrix to integer by multiplying by LCD.
 
     Returns (P_np_int64, P_adj_np_int64, det_int, lcd).
     """
@@ -772,8 +923,8 @@ def _check_subgroup_frac(g_ops_set, h_ops_np, P_frac, p_frac):
     by scaling to integer via LCD and using numpy int64 arithmetic.
 
     Translation computation:
-        t_G × den × lcd = (I - R_G) @ (p × den × lcd) + P_int @ (t_H × den)
-    where P_int = P_frac × lcd.  If t_G × den × lcd is not divisible by lcd,
+        t_G * den * lcd = (I - R_G) @ (p * den * lcd) + P_int @ (t_H * den)
+    where P_int = P_frac * lcd.  If t_G * den * lcd is not divisible by lcd,
     the translation is non-crystallographic and the candidate is invalid.
     """
     det = _det3(P_frac)
@@ -781,7 +932,7 @@ def _check_subgroup_frac(g_ops_set, h_ops_np, P_frac, p_frac):
         return False
     P_np, P_adj_np, det_int, lcd = _scale_P_to_int(P_frac)
 
-    # p encoded as ×den × lcd integers
+    # p encoded as *den * lcd integers
     p_den_lcd = np.array([int(Fraction(v) * _TRANS_DEN * lcd) for v in p_frac],
                          dtype=np.int64)
     return _check_subgroup_frac_precomputed(
@@ -801,10 +952,10 @@ def _check_subgroup_frac_precomputed(
             return False
         R_G_n = R_G_det // det_int
 
-        # t_G × den × lcd = (I - R_G) @ (p×den×lcd) + P_int @ (t_H×den)
+        # t_G * den * lcd = (I - R_G) @ (p*den*lcd) + P_int @ (t_H*den)
         t_G_den_lcd = (_I3_NP - R_G_n) @ p_den_lcd + P_np @ t_H_n_np
 
-        # t_G × den must be integer: check divisible by lcd
+        # t_G * den must be integer: check divisible by lcd
         if np.any(t_G_den_lcd % lcd != 0):
             return False
         t_G_den = t_G_den_lcd // lcd
@@ -900,6 +1051,11 @@ def _snap(x):
 
 
 def _snap_pos(pos):
+    """Snap an entire position tuple onto the crystallographic ``_SNAP_DEN`` grid.
+
+    This is used only for exact crystallographic representatives, not for the
+    generic irrational probe positions handled by ``_pos_key()``.
+    """
     return tuple(_snap(x % 1.0) for x in pos)
 
 
@@ -1017,7 +1173,7 @@ def _g_lattice_images_in_h_cell(P):
 # ---------------------------------------------------------------------------
 
 def _compose_affine_3x4(R_G_int, t_G_frac, R_H_int, t_H_frac, P_adj_frac, det, p):
-    """Compute 3×4 Fraction affine matrix M such that:
+    """Compute 3*4 Fraction affine matrix M such that:
 
         x_H_canonical = M[:, :3] @ x_G + M[:, 3]   (mod 1 for constant col)
 
@@ -1033,11 +1189,11 @@ def _compose_affine_3x4(R_G_int, t_G_frac, R_H_int, t_H_frac, P_adj_frac, det, p
     R_G_frac = [[Fraction(R_G_int[i][j]) for j in range(3)] for i in range(3)]
     R_H_frac = [[Fraction(R_H_int[i][j]) for j in range(3)] for i in range(3)]
 
-    # P_inv @ R_G  (3×3, Fraction)
+    # P_inv @ R_G  (3*3, Fraction)
     PiRG = [[sum(P_adj_frac[i][k] * R_G_frac[k][j] for k in range(3)) / det_f
              for j in range(3)] for i in range(3)]
 
-    # R_H @ PiRG  (3×3, rotation part of composed map)
+    # R_H @ PiRG  (3*3, rotation part of composed map)
     rot = [[sum(R_H_frac[i][k] * PiRG[k][j] for k in range(3))
             for j in range(3)] for i in range(3)]
 
@@ -1054,7 +1210,7 @@ def _compose_affine_3x4(R_G_int, t_G_frac, R_H_int, t_H_frac, P_adj_frac, det, p
 
 
 def _affine_coord_str(row, var_names=('x', 'y', 'z')):
-    """Format one row of a 3×4 Fraction affine matrix as a coordinate string.
+    """Format one row of a 3*4 Fraction affine matrix as a coordinate string.
 
     Example: [0, -1, 0, Fraction(1,2)]  →  '-y+1/2'
     """
@@ -1080,7 +1236,7 @@ def _affine_coord_str(row, var_names=('x', 'y', 'z')):
 
 
 def affine_to_xyz_str(affine_3x4, var_names=('x', 'y', 'z')):
-    """Format a 3×4 Fraction affine matrix as an 'expr_x,expr_y,expr_z' string.
+    """Format a 3*4 Fraction affine matrix as an 'expr_x,expr_y,expr_z' string.
 
     This is a public helper for displaying the affine matrices stored in the
     wyckoff_splitting entries returned by barnighausen_step().
@@ -1111,7 +1267,7 @@ def _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H, P, p):
 
     Returns dict: G-letter → list of (H-letter, first_orbit_expr, affine_3x4).
 
-    affine_3x4 is a 3×4 list of Fractions M such that:
+    affine_3x4 is a 3*4 list of Fractions M such that:
         x_H_canonical = M[:, :3] @ x_G + M[:, 3]   (mod 1)
     maps the G-WP first_orbit position (with concrete free-parameter values
     substituted) to the corresponding H-WP canonical orbit position.
@@ -1155,7 +1311,7 @@ def _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H, P, p):
         # Get all G-orbit positions with their generating G-ops
         orbit_G_with_ops = _get_orbit_with_ops(wp_G, sg_G)
 
-        # Count how many G-orbit positions (×lattice-images) land on each H-WP.
+        # Count how many G-orbit positions (*lattice-images) land on each H-WP.
         # Collect one witness (G-op, H-op) per DISTINCT H-orbit within each
         # H-WP letter.  Two positions are in the same H-orbit iff the canonical
         # H-WP position (fixed point of sop_H) is the same (up to _pos_key).
@@ -1249,10 +1405,18 @@ def _origin_shifts_p0():
 
 
 def _origin_shifts_nontrivial():
-    """Return a set of non-trivial origin shifts to try.
+    """Return the deterministic pool of non-trivial origin shifts.
 
-    Covers single-axis, two-axis, and three-axis shifts with common fractions,
-    including eighths and selected twelfths needed by ITA origin choices.
+    This is intentionally a finite curated search set, not a generic lattice
+    solve.  It is designed to cover the ITA origin conventions that actually
+    occur in the dataset while keeping the search space bounded:
+    - eighth-based shifts for the many 1/8, 3/8, 5/8, 7/8 cases
+    - thirds for the standard trigonal/hexagonal conventions
+    - selected twelfths for the 1/12, 5/12, 7/12, 11/12 editorial cases
+
+    The pool is ordered by construction and deduplicated exactly so that:
+    - the congruence filters can preserve the original priority order
+    - "first surviving non-trivial shift" remains deterministic
     """
     shifts = []
     seen = set()
@@ -1650,7 +1814,12 @@ _WYCKOFF_RELABEL = {
 
 
 def _relabel_splitting(splitting, from_sg, to_sg):
-    """Swap Wyckoff letters in a splitting dict to match ITA conventions."""
+    """Apply known ITA-vs-cctbx Wyckoff-letter relabelings to a splitting.
+
+    The underlying splitting geometry is unchanged.  This only corrects the few
+    cases where cctbx and the ITA assign different labels to degenerate
+    positions with the same multiplicity and site symmetry.
+    """
     g_map = _WYCKOFF_RELABEL.get(from_sg)
     h_map = _WYCKOFF_RELABEL.get(to_sg)
     if not g_map and not h_map:
@@ -1670,29 +1839,47 @@ def _relabel_splitting(splitting, from_sg, to_sg):
 # ---------------------------------------------------------------------------
 
 def barnighausen_step(from_sg, to_sg):
-    """Compute all affine transformations (P, p) expressing to_sg (H) as a
-    subgroup of from_sg (G) in G's conventional cell, across all searched
-    index levels.
+    """Compute the chosen subgroup representatives for ``from_sg -> to_sg``.
 
-    Handles both same-centering pairs (integer P via HNF enumeration) and
-    centering-change pairs (Fraction P via primitive-setting Q matrices:
-    P = Z_G_inv · Q · Z_H).
+    The routine searches every ITA index level supported by this generator and,
+    for each index, keeps the full set of valid ``(P, p)`` candidates found by
+    the search.  It then selects one representative for output using the same
+    deterministic policy used throughout this module:
+    - first prefer ``p = 0``
+    - then prefer the lowest ``_canon_score(P)``
+    - unless ``_ITA_EDITORIAL_HINTS`` explicitly overrides that choice
+
+    Search structure per index:
+    - integer path:
+      derive ``det(P)``, enumerate cached integer candidates, reject quickly by
+      lattice compatibility and rotation integrality, then test ``p = 0`` and
+      finally the surviving non-trivial shifts from the congruence filter
+    - centering-change path:
+      derive ``det(Q)`` in primitive coordinates, enumerate cached ``Q``
+      candidates, convert them back to fractional conventional ``P``, and apply
+      the same prepared-ops / congruence-filter machinery on the scaled integer
+      representation
+
+    The expensive geometric step, ``_wyckoff_splitting()``, is run only after a
+    final representative has been chosen for that index.
 
     Parameters
     ----------
     from_sg : int
-        ITA space group number for G (supergroup).
+        ITA number of the supergroup ``G``.
     to_sg : int
-        ITA space group number for H (subgroup).
+        ITA number of the subgroup ``H``.
 
     Returns
     -------
-    list of dict, each with:
-        index                : int  — ITA subgroup index
-        transformation_matrix: list[list[int|Fraction]]  — 3×3 P
-        origin_shift         : list[Fraction]   — p in G fractional coords
-        wyckoff_splitting    : dict             — G-letter → [(H-letter, repr)]
-    Returns [] if H is not a subgroup of G at any searched index level.
+    list[dict]
+        One dictionary per successful searched index.  The list is ordered by
+        increasing index.  Each dictionary contains:
+        ``index``, ``transformation_matrix``, ``origin_shift``, and
+        ``wyckoff_splitting``.
+
+    Returns an empty list if no searched index level yields a valid subgroup
+    embedding.
     """
     sgi_G = sgtbx.space_group_info(number=from_sg)
     sgi_H = sgtbx.space_group_info(number=to_sg)
@@ -1840,9 +2027,9 @@ def barnighausen_step(from_sg, to_sg):
                     if survivors:
                         valid_pairs.append((P, survivors[0][0]))
 
-            # Fallback: if standard signed_perm × HNF found nothing at
+            # Fallback: if standard signed_perm * HNF found nothing at
             # det=1, try broader unimodular candidates.  Only det=1 needs
-            # this because for det>1 the signed_perm × HNF pool is already
+            # this because for det>1 the signed_perm * HNF pool is already
             # diverse.  Skipping det>1 avoids a costly search at every
             # (G, H, index) that simply has no subgroup relation.
             if not valid_pairs and n == 1:
@@ -1885,7 +2072,7 @@ def barnighausen_step(from_sg, to_sg):
 
         # --- Centering-change Q-based path (additional) ---
         # Searches P = Z_G_inv · Q · Z_H where Q is an integer matrix in
-        # primitive settings.  Finds transformations outside the HNF×signed_perm
+        # primitive settings.  Finds transformations outside the HNF*signed_perm
         # candidate pool (e.g. non-standard basis changes) and fractional P.
         if is_centering_change:
             det_Q = Fraction(index * n_smx_H, n_smx_G)

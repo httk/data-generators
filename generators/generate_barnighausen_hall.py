@@ -1,43 +1,57 @@
 #!/usr/bin/env python3
 """generate_barnighausen_hall.py
 
-Generate barnighausen_hall.json: Bärnighausen tree step data for
-every (supergroup G, subgroup H) Hall-symbol pair drawn from
-spacegroup_data.json, restricted to maximal subgroup relations as
-defined in maximal_subgroup_relations.json.
+Generate ``barnighausen_hall.json`` for every maximal subgroup relation in the
+Hall-setting database.
 
-Only pairs where H is a maximal subgroup of G (according to
-maximal_subgroup_relations.json) and barnighausen_step_hall returns
-a non-empty list are stored.
+The script combines three data sources:
+    - ``spacegroup_data.json`` for the full list of Hall settings
+    - ``maximal_subgroup_relations.json`` for the allowed ITA-level G -> H pairs
+    - ``barnighausen_step_hall()`` for the actual subgroup transforms
 
-Output
-------
-barnighausen_hall.json
-Two-level dict keyed by from_hall (G) then to_hall (H):
+Only Hall pairs whose ITA numbers form a maximal subgroup relation are tried.
+Only non-empty results are written.
+
+Performance strategy
+--------------------
+This generator is dominated by repeated calls into the standard-setting search.
+The important implementation choices are therefore documented explicitly:
+
+1. ``barnighausen_step(from_ita, to_ita)`` is wrapped in an unbounded
+   ``lru_cache``.
+2. ``_cb_op_matrices(hall_symbol)`` inside ``barnighausen_hall.py`` is also
+   wrapped in an ``lru_cache``.
+3. Work is partitioned by ``from_ita``, not by individual ``from_hall``.
+   That is deliberate: many Hall settings share the same ITA number, so
+   grouping them in the same worker allows the per-process caches to be reused
+   heavily instead of recomputing the same ITA-pair search in multiple workers.
+4. The parent process injects the already-loaded ``spacegroup_data.json`` into
+   ``generators.barnighausen_hall`` before the worker pool is created so the
+   forked workers inherit the in-memory object instead of reloading it.
+
+Output format
+-------------
+``barnighausen_hall.json`` is a nested dictionary:
 
     {
       "<from_hall>": {
         "<to_hall>": [
           {
-            "index"               : <int>,
-            "transformation_matrix": [["<frac>", ...], ...],   # 3×3
-            "origin_shift"        : ["<frac>", ...],           # 3-vector
-            "wyckoff_splitting"   : {
+            "index": <int>,
+            "transformation_matrix": [["<frac>", ...], ...],
+            "origin_shift": ["<frac>", ...],
+            "wyckoff_splitting": {
               "<G-letter>": [
-                ["<H-letter>", "<first_orbit_xyz>",
-                 [["<frac>", ...], ...]]                        # 3×4 affine
-              ],
-              ...
+                ["<H-letter>", "<first_orbit_xyz>", [["<frac>", ...], ...]]
+              ]
             }
-          },
-          ...          ← multiple transforms when symmetry allows
+          }
         ]
-      },
-      ...
+      }
     }
 
-Fraction values are serialised as "numerator/denominator" strings
-(e.g. "1/2", "0", "1"), which round-trip exactly via fractions.Fraction().
+All ``Fraction`` values are serialized as exact strings such as ``"1/2"`` so
+the JSON round-trips losslessly.
 """
 
 import functools
@@ -82,6 +96,13 @@ from generators.barnighausen_hall import barnighausen_step_hall
 
 @functools.lru_cache(maxsize=None)
 def _std_step_cached(from_ita, to_ita):
+    """Cache the expensive standard-setting subgroup search by ITA pair.
+
+    ``barnighausen_step_hall()`` ultimately delegates to
+    ``barnighausen_step(from_ita, to_ita)``.  Many Hall pairs collapse to the
+    same ITA pair, so caching at this boundary removes the dominant duplicate
+    work inside each worker process.
+    """
     return _orig_std_step(from_ita, to_ita)
 
 
@@ -98,7 +119,13 @@ _bnh_mod._cb_op_matrices     = functools.lru_cache(maxsize=None)(
 # ---------------------------------------------------------------------------
 
 def _convert(obj):
-    """Recursively convert Fraction → "num/den" str; tuple → list."""
+    """Recursively convert in-memory results into JSON-safe exact values.
+
+    The conversion rules intentionally preserve mathematical exactness:
+    - ``Fraction`` becomes its canonical string form
+    - tuples become lists so the structure is JSON-serializable
+    - dicts/lists are traversed recursively
+    """
     if isinstance(obj, Fraction):
         return str(obj)
     if isinstance(obj, dict):
@@ -121,6 +148,11 @@ _G_valid_to_itas_by_from_ita: dict = {}  # used by Hall-phase workers
 
 
 def _worker_init():
+    """Emit a small startup log line for each worker process.
+
+    The function does not mutate any state.  It exists purely to make long
+    generation runs easier to diagnose when multiprocessing starts or stalls.
+    """
     print(f"  worker started  pid={os.getpid()}  ppid={os.getppid()}", flush=True)
 
 
@@ -129,7 +161,16 @@ def _worker_init():
 # ---------------------------------------------------------------------------
 
 def _process_from_ita(from_ita: int) -> tuple:
-    """Compute all Hall-pair results for every Hall key with the same from_ita."""
+    """Compute all stored rows for one ITA supergroup bucket.
+
+    Every Hall key whose ITA number is ``from_ita`` is handled in the same
+    worker invocation.  This is the core work-partitioning trick that preserves
+    cache locality for ``_std_step_cached()`` across all Hall variants of the
+    same supergroup.
+
+    Returns ``(from_ita, rows)`` where ``rows`` is a list of
+    ``(from_hall, row_dict)`` pairs ready to be merged by the parent process.
+    """
     rows = []
     valid_to_itas = _G_valid_to_itas_by_from_ita.get(from_ita, ())
     to_halls = [
@@ -154,6 +195,18 @@ def _process_from_ita(from_ita: int) -> tuple:
 # ---------------------------------------------------------------------------
 
 def main():
+    """Load inputs, run the parallel Hall-pair expansion, and write JSON output.
+
+    The parent process is responsible for:
+    - loading and broadcasting the input datasets
+    - building the ITA-level maximal-subgroup filter
+    - preparing the worker-global lookup tables before the pool is created
+    - merging worker results and reporting progress / ETA
+
+    The resulting file is written into the current working directory, which is
+    expected to be ``data-generators/data`` when invoked by the project Makefile
+    but also works when run directly from the generators directory.
+    """
     global _G_hall_keys, _G_ita_for, _G_valid_ita_pairs
     global _G_from_halls_by_ita, _G_to_halls_by_ita, _G_valid_to_itas_by_from_ita
 

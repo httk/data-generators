@@ -1,34 +1,30 @@
 """barnighausen_hall.py
 
-Extends barnighausen_step() to arbitrary Hall symbol settings from
-spacegroup_data.json.  The main entry point is barnighausen_step_hall().
+Hall-setting wrapper around :func:`generators.barnighausen.barnighausen_step`.
 
-Usage
------
-    from barnighausen_hall import barnighausen_step_hall, affine_to_xyz_str
+``barnighausen.py`` does the expensive subgroup search in the ITA reference
+setting for each space group.  This module does *not* redo that search.
+Instead, it:
 
-    # SG 139 (I4/mmm) in reference setting → SG 123 (P4/mmm) in reference setting
-    results = barnighausen_step_hall("-i_4_2_3", "-p_4_2_3")
+1. resolves the requested Hall keys from ``spacegroup_data.json``
+2. obtains the cctbx change-of-basis operator from each Hall setting to the
+   ITA reference setting
+3. runs ``barnighausen_step(from_ita, to_ita)`` once in the standard setting
+4. transports every returned object back into the requested Hall settings:
+   - the basis matrix ``P``
+   - the origin shift ``p``
+   - each stored 3x4 affine map in the Wyckoff splitting
+   - the Wyckoff letters and first-orbit strings
 
-    # SG 139 reference → SG 123 reference  (same as above; see barnighausen_step)
-    # SG 48 origin-choice-1 (non-reference) → SG 47 reference
-    results = barnighausen_step_hall("p_2_2_-1n", "-p_2_2")
+The main entry point is :func:`barnighausen_step_hall`.  Its output has the
+same shape as ``barnighausen_step()``, but all coordinates and Wyckoff labels
+are expressed in the requested Hall settings rather than the ITA reference
+setting.
 
-The returned structure is the same dict as barnighausen_step(), but with
-coordinates expressed in the respective Hall settings:
-
-    {
-        "index"               : int,
-        "transformation_matrix": list[list[Fraction]],  # may be non-integer!
-        "origin_shift"        : list[Fraction],
-        "wyckoff_splitting"   : dict,  # Hall G-letter → [(Hall H-letter, first_orbit, affine)]
-    }
-
-Note: transformation_matrix entries are exact Fraction values.  For reference
-(standard ITA) settings they happen to be integers.  For non-reference settings
-(axis permutations, origin choices) they are still integers in practice (the
-cb_op rotation is always a signed permutation matrix for this dataset).  The
-Fraction type is used throughout for generality.
+Exact arithmetic is preserved throughout with ``Fraction`` values.  Even when
+the transformed matrices are integral in practice (which they are for the Hall
+variants in this dataset), the code keeps the exact rational form so the
+transport logic is mathematically explicit and safe.
 """
 
 from fractions import Fraction
@@ -55,6 +51,13 @@ _SG_DATA = None
 
 
 def _get_sg_data():
+    """Load and cache ``spacegroup_data.json`` from the generators directory.
+
+    The cache allows repeated Hall-key resolution and Wyckoff lookups without
+    rereading the JSON file.  ``generate_barnighausen_hall.py`` may also inject
+    already-loaded data into ``_SG_DATA`` so worker processes can reuse the same
+    object without path-dependent reloads.
+    """
     global _SG_DATA
     if _SG_DATA is None:
         data_path = Path(__file__).parent / "spacegroup_data.json"
@@ -68,10 +71,12 @@ def _get_sg_data():
 # ---------------------------------------------------------------------------
 
 def _resolve_hall_key(hall_key):
-    """Return (ita_number, hall_symbol) for a hall_key from spacegroup_data.json.
+    """Resolve a stored Hall key to ``(ita_number, cctbx_hall_symbol)``.
 
-    hall_symbol has spaces instead of underscores (cctbx convention).
-    Raises KeyError if hall_key is not found.
+    ``spacegroup_data.json`` stores keys with underscores because they are used
+    as JSON object keys and filesystem-friendly identifiers.  cctbx expects the
+    Hall symbol with literal spaces, so this helper also performs that
+    formatting conversion.
     """
     entry = _get_sg_data()[hall_key]
     ita_number = entry["ita_number"]
@@ -84,18 +89,15 @@ def _resolve_hall_key(hall_key):
 # ---------------------------------------------------------------------------
 
 def _cb_op_matrices(hall_symbol):
-    """Extract change-of-basis matrices for Hall → ITA reference setting.
+    """Extract the Hall<->reference change-of-basis operators from cctbx.
 
     Conventions (cctbx):
         x_ref  = T     @ x_hall + t      (forward:  hall → ref/std)
         x_hall = T_inv @ x_ref  + t_inv  (inverse:  ref/std → hall)
 
-    Returns
-    -------
-    T     : 3×3 list[list[Fraction]]   hall → ref rotation
-    t     : list[Fraction]             hall → ref translation
-    T_inv : 3×3 list[list[Fraction]]   ref → hall rotation
-    t_inv : list[Fraction]             ref → hall translation
+    The values are converted immediately into exact ``Fraction`` objects.  That
+    avoids any later ambiguity about whether a transformed subgroup description
+    is merely numerically close to an exact rational result.
     """
     sgi = sgtbx.space_group_info(symbol='Hall: ' + hall_symbol)
     cb_op = sgi.change_of_basis_op_to_reference_setting()
@@ -120,19 +122,22 @@ def _cb_op_matrices(hall_symbol):
 # ---------------------------------------------------------------------------
 
 def _transform_P(P_std, T_G_inv, T_H):
-    """Compute P_hall = T_G_inv @ P_std @ T_H.
+    """Transport the basis matrix from standard settings to Hall settings.
 
-    P_std   : 3×3 list[list[int]]              integer std transform matrix
-    T_G_inv : 3×3 list[list[Fraction]]         std → hall_G rotation
-    T_H     : 3×3 list[list[Fraction]]         hall_H → std rotation
+    If ``P_std`` satisfies ``x_G_std = P_std * x_H_std + p_std`` in the ITA
+    reference settings, then after substituting the change-of-basis operators
+    the Hall-setting matrix is:
 
-    Returns 3×3 list[list[Fraction]].
+        P_hall = T_G_inv * P_std * T_H
+
+    The result is kept as exact ``Fraction`` entries because the Hall change of
+    basis is represented exactly.
     """
     return _mul3(T_G_inv, _mul3(_frac_mat(P_std), T_H))
 
 
 def _transform_p(p_std, T_G_inv, t_G, P_std, t_H):
-    """Compute p_hall = T_G_inv @ (p_std - t_G + P_std @ t_H)  mod 1.
+    """Transport the origin shift from standard settings to Hall settings.
 
     Derivation: the subgroup condition x_H = P^{-1}(x_G - p) is preserved
     under the combined change-of-basis; collecting origin-shift terms gives:
@@ -144,7 +149,8 @@ def _transform_p(p_std, T_G_inv, t_G, P_std, t_H):
     P_std   : 3×3 list[list[int]]       standard transformation matrix
     t_H     : list[Fraction]            hall_H → std translation
 
-    Returns list[Fraction], each entry in [0, 1).
+    The final modulo reduction is done componentwise so the returned shift is a
+    normalized Hall-setting origin choice in ``[0, 1)``.
     """
     P_t_H = _mv3(_frac_mat(P_std), t_H)
     inner = [p_std[k] - t_G[k] + P_t_H[k] for k in range(3)]
@@ -152,7 +158,7 @@ def _transform_p(p_std, T_G_inv, t_G, P_std, t_H):
 
 
 def _transform_affine(affine_std, T_G, t_G, T_H_inv, t_H_inv):
-    """Transform a 3×4 affine matrix from standard to Hall coordinates.
+    """Transport one stored 3x4 affine map into Hall coordinates.
 
     In standard:   x_H_can_std  = M[:, :3] @ x_G_std  + M[:, 3]
     In Hall:       x_H_can_hall = M_hall[:, :3] @ x_G_hall + M_hall[:, 3]
@@ -173,7 +179,10 @@ def _transform_affine(affine_std, T_G, t_G, T_H_inv, t_H_inv):
     T_H_inv    : 3×3 list[list[Fraction]]   std → hall_H rotation
     t_H_inv    : list[Fraction]             std → hall_H translation
 
-    Returns 3×4 list[list[Fraction]].
+    This is the affine analogue of ``_transform_P()`` and ``_transform_p()``.
+    It preserves the semantic contract of the stored affine map: applying the
+    transformed matrix in Hall coordinates lands on the canonical Hall-setting
+    representative of the target Wyckoff orbit.
     """
     M_rot   = [[affine_std[i][j] for j in range(3)] for i in range(3)]
     M_trans = [affine_std[i][3]                     for i in range(3)]
@@ -195,12 +204,17 @@ def _transform_affine(affine_std, T_G, t_G, T_H_inv, t_H_inv):
 # ---------------------------------------------------------------------------
 
 def _build_wp_label_map(sgi_hall, sg_hall, T_std_to_hall, t_std_to_hall):
-    """Build dict: std_WP_letter → hall_WP_letter.
+    """Build the exact Wyckoff-letter correspondence from standard to Hall.
 
-    For each WP in the ITA reference setting, computes a numerical
-    representative (using _GEN substitution for free parameters), transforms
-    to Hall coordinates, and finds the matching letter in the Hall WP table
-    using cctbx's native site_symmetry + wyckoff_table.mapping().
+    Letter transport is not always a simple permutation known a priori.  The
+    safe way to map labels is:
+    - evaluate a representative point for each standard-setting Wyckoff
+      position using the same generic probe point as the core search
+    - transport that point to the Hall setting
+    - ask cctbx which Hall-setting Wyckoff position contains it
+
+    This produces a direct ``std_letter -> hall_letter`` mapping that is then
+    applied to the computed splitting.
 
     Parameters
     ----------
@@ -209,7 +223,8 @@ def _build_wp_label_map(sgi_hall, sg_hall, T_std_to_hall, t_std_to_hall):
     T_std_to_hall  : 3×3 list[list[Fraction]]  std → hall rotation
     t_std_to_hall  : list[Fraction]            std → hall translation
 
-    Returns dict: std_letter (str) → hall_letter (str).
+    The mapping is computed separately for the G and H settings because both
+    sides of the splitting may relabel under the Hall change of basis.
     """
     ita_number = sgi_hall.type().number()
     sgi_std    = sgtbx.space_group_info(number=ita_number)
@@ -261,7 +276,7 @@ def _build_wp_label_map(sgi_hall, sg_hall, T_std_to_hall, t_std_to_hall):
 def _transform_splitting(splitting_std, g_label_map, h_label_map,
                           hall_wyckoff_H,
                           T_G, t_G, T_H_inv, t_H_inv):
-    """Transform a wyckoff_splitting dict from standard to Hall coordinates.
+    """Transport a full Wyckoff splitting from standard to Hall coordinates.
 
     Parameters
     ----------
@@ -274,7 +289,14 @@ def _transform_splitting(splitting_std, g_label_map, h_label_map,
     T_G, t_G       : 3×3 Fraction, 3-vec Fraction   hall_G → std transform
     T_H_inv, t_H_inv : 3×3 Fraction, 3-vec Fraction   std → hall_H transform
 
-    Returns dict: G_hall_letter → [(H_hall_letter, first_orbit_hall, affine_hall), ...]
+    For each entry the function:
+    - remaps the G and H Wyckoff letters through the precomputed label maps
+    - replaces the first-orbit string with the one stored for the Hall H
+      setting in ``spacegroup_data.json``
+    - transports the stored 3x4 affine map with ``_transform_affine()``
+
+    The combinatorics of the split are unchanged.  Only the coordinate system,
+    letters, and displayed first-orbit strings are rewritten.
     """
     result = {}
     for g_std_letter, h_list in splitting_std.items():
@@ -301,7 +323,7 @@ def _transform_splitting(splitting_std, g_label_map, h_label_map,
 # ---------------------------------------------------------------------------
 
 def barnighausen_step_hall(from_hall_key, to_hall_key):
-    """Compute a Bärnighausen tree step between two arbitrary Hall settings.
+    """Compute a Bärnighausen step between arbitrary Hall settings.
 
     Parameters
     ----------
@@ -321,18 +343,12 @@ def barnighausen_step_hall(from_hall_key, to_hall_key):
         wyckoff_splitting     : dict
             G_hall_letter → [(H_hall_letter, first_orbit_hall, affine_3x4), ...]
 
-    Returns [] if H is not a subgroup of G.
+    No subgroup search is repeated here.  The expensive work is delegated to
+    ``barnighausen_step(from_ita, to_ita)``, and this wrapper only performs the
+    exact coordinate transport described in the module docstring.
 
-    Notes
-    -----
-    - For reference settings the result is identical (modulo WP letter order)
-      to barnighausen_step(from_ita, to_ita).
-    - transformation_matrix entries are exact Fraction values; for the dataset
-      in spacegroup_data.json (monoclinic axis choices, orthorhombic axis
-      permutations, and origin-choice variants) they are always integers in
-      practice.
-    - affine_to_xyz_str() from this module (re-exported from barnighausen.py)
-      works unchanged on the transformed affine_3x4 entries.
+    Returns an empty list if the standard-setting computation finds no subgroup
+    relation.
     """
     sg_data = _get_sg_data()
 
