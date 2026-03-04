@@ -594,6 +594,54 @@ def _append_ranked_choice_pairs(rank_pairs, seen_exact, P_candidates, p):
         rank_pairs.append((P, p))
 
 
+def _sort_exact_choice_pairs(from_sg, to_sg, index, rank_pairs):
+    """Return ``rank_pairs`` sorted by the full deterministic choice order.
+
+    The fully expanded exact candidate list can contain many repeated basis
+    matrices (paired with different origin shifts) and many repeated origin
+    shifts across different matrices.  A naive ``list.sort(key=...)`` would
+    therefore recompute the expensive ``Fraction``-heavy basis and shift scores
+    once per exact pair.
+
+    This helper caches:
+    - the p-independent basis score once per concrete ``P``
+    - the origin-shift score once per concrete ``p``
+
+    and sorts a decorated list instead.  The resulting order is identical to
+    sorting directly by ``_candidate_choice_score()``.
+    """
+    del index
+    p_score_cache = {}
+    by_P = {}
+
+    for P, p in rank_pairs:
+        P_key = tuple(tuple(P[i][j] for j in range(3)) for i in range(3))
+        entry = by_P.get(P_key)
+        if entry is None:
+            entry = [
+                _candidate_P_score(from_sg, to_sg, P),
+                P,
+                [],
+            ]
+            by_P[P_key] = entry
+
+        p_key = tuple(p)
+        p_score = p_score_cache.get(p_key)
+        if p_score is None:
+            p_score = _origin_shift_score(p)
+            p_score_cache[p_key] = p_score
+
+        entry[2].append((p_score, p))
+
+    ordered = []
+    for P_score, P, p_entries in sorted(by_P.values(), key=lambda item: item[0]):
+        del P_score
+        p_entries.sort(key=lambda item: item[0])
+        ordered.extend((P, p) for _p_score, p in p_entries)
+
+    return ordered
+
+
 @lru_cache(maxsize=None)
 def _extra_index_bases(n):
     """Small non-HNF index bases that the generic HNF search misses.
@@ -2294,11 +2342,8 @@ def barnighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
         # Pick from the full exact candidate list.  The default choice is rank
         # 0; the editorial table can choose any later exact candidate.
         if rank_pairs:
-            choice_pairs = rank_pairs
-            choice_pairs.sort(
-                key=lambda pp: _candidate_choice_score(
-                    from_sg, to_sg, index, pp[0], pp[1]
-                )
+            choice_pairs = _sort_exact_choice_pairs(
+                from_sg, to_sg, index, rank_pairs
             )
             if choice_pairs_by_index is not None:
                 choice_pairs_by_index[index] = list(choice_pairs)
