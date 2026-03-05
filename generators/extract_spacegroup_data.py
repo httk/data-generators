@@ -836,8 +836,8 @@ def hm_to_latex(hm):
     """Convert underscore HM ASCII to LaTeX math content (no delimiters).
 
     Examples:
-      "P_1_21/m_1" -> "\\mathrm{P}\\,1\\,2_{1}/m\\,1"
-      "P_21/c"     -> "\\mathrm{P}\\,2_{1}/c"
+      "P_1_21/m_1" -> "\\mathit{P}\\,1\\,2_{1}/m\\,1"
+      "P_21/c"     -> "\\mathit{P}\\,2_{1}/c"
     """
     parts = hm.split("_")
     if not parts:
@@ -863,7 +863,7 @@ def hm_to_latex(hm):
             return m.group(1) + r"_{" + m.group(2) + r"}"
         return tok
 
-    out = [r"\mathrm{" + lattice + r"}"]
+    out = [r"\mathit{" + lattice + r"}"]
     for tok in rest:
         tok = tok.strip()
         if not tok:
@@ -966,7 +966,7 @@ def latex_to_unicode(s):
     out = out.replace(r"\,", " ").replace(r"\ ", " ")
 
     # Flatten common wrappers used by this generator.
-    out = re.sub(r"\\mathrm\{([^{}]*)\}", r"\1", out)
+    out = re.sub(r"\\(?:mathrm|mathit)\{([^{}]*)\}", r"\1", out)
     while True:
         nxt = re.sub(r"\\(?:overline|bar)\{([^{}]*)\}",
                      lambda m: _overbar_text(m.group(1)), out)
@@ -1006,7 +1006,7 @@ def _hall_generator_latex(token):
       - Digit N followed by digit k   →  Nk                  (screw: '31', '61', etc.)
       - '"' in codes                  →  ^{\\prime\\prime}   (superscript double-prime)
       - '*' in codes                  →  ^{*}                (superscript star)
-      - Remaining letter codes        →  _{\\mathrm{codes}}  (subscript in upright font)
+      - Remaining letter codes        →  _{\\mathit{codes}}  (subscript in italic)
     """
     improper = token.startswith('-')
     s = token[1:] if improper else token
@@ -1040,7 +1040,7 @@ def _hall_generator_latex(token):
     result = ('\\overline{' + rotation_str + '}') if improper else rotation_str
     result += superscript
     if subscript_chars:
-        result += '_{\\mathrm{' + subscript_chars + '}}'
+        result += '_{\\mathit{' + subscript_chars + '}}'
     return result
 
 
@@ -1049,11 +1049,11 @@ def hall_key_to_latex(hall_key):
 
     Conventions
     -----------
-    - Lattice letter        : \\mathrm{L}              (upright roman)
-    - Inverted lattice -L   : \\overline{\\mathrm{L}}
+    - Lattice letter        : \\mathit{L}              (italic)
+    - Inverted lattice -L   : \\overline{\\mathit{L}}
     - Improper rotation -N  : \\overline{N}
     - Screw axis Nk         : Nk  (e.g. '31', '61'; digit as two-char number)
-    - Translation/axis codes: _{\\mathrm{codes}}       (subscript in upright font)
+    - Translation/axis codes: _{\\mathit{codes}}       (subscript in italic)
     - Direction marker '"'  : ^{\\prime\\prime}        (superscript double-prime)
     - Direction marker '*'  : ^{*}                     (superscript star)
     - Origin-shift vector   : (a\\ b\\ c)              (space-separated integers)
@@ -1061,12 +1061,12 @@ def hall_key_to_latex(hall_key):
 
     Examples
     --------
-    'p_1'              → '\\(\\mathrm{P}\\ 1\\)'
-    '-p_1'             → '\\(\\overline{\\mathrm{P}}\\ 1\\)'
-    'p_-2y'            → '\\(\\mathrm{P}\\ \\overline{2}_{\\mathrm{y}}\\)'
-    'p_31_2_(0_0_4)'   → '\\(\\mathrm{P}\\ 31\\ 2\\ (0\\ 0\\ 4)\\)'
-    'r_3_-2"'          → '\\(\\mathrm{R}\\ 3\\ \\overline{2}^{\\prime\\prime}\\)'
-    'c_2_2_-1ac'       → '\\(\\mathrm{C}\\ 2\\ 2\\ \\overline{1}_{\\mathrm{ac}}\\)'
+    'p_1'              → '\\(\\mathit{P}\\ 1\\)'
+    '-p_1'             → '\\(\\overline{\\mathit{P}}\\ 1\\)'
+    'p_-2y'            → '\\(\\mathit{P}\\ \\overline{2}_{\\mathit{y}}\\)'
+    'p_31_2_(0_0_4)'   → '\\(\\mathit{P}\\ 31\\ 2\\ (0\\ 0\\ 4)\\)'
+    'r_3_-2"'          → '\\(\\mathit{R}\\ 3\\ \\overline{2}^{\\prime\\prime}\\)'
+    'c_2_2_-1ac'       → '\\(\\mathit{C}\\ 2\\ 2\\ \\overline{1}_{\\mathit{ac}}\\)'
     """
     tokens = hall_key.replace('_', ' ').split()
     parts = []
@@ -1078,9 +1078,9 @@ def hall_key_to_latex(hall_key):
         if i == 0:
             # Lattice symbol: [-]L
             if token.startswith('-'):
-                parts.append('\\overline{\\mathrm{' + token[1:].upper() + '}}')
+                parts.append('\\overline{\\mathit{' + token[1:].upper() + '}}')
             else:
-                parts.append('\\mathrm{' + token.upper() + '}')
+                parts.append('\\mathit{' + token.upper() + '}')
 
         elif token.startswith('('):
             # Explicit origin-shift vector spanning 1–3 tokens: (0 0 4) → (0\ 0\ 4)
@@ -1168,6 +1168,37 @@ def spacegroup_symbol_to_latex(s: str) -> str:
     latex = f"{body}" if not has_star else f"{body}^{{*}}"
     if suffix:
         latex += r"\," + suffix
+    return latex
+
+
+def schoenflies_to_latex(s: str) -> str:
+    """Convert a Schoenflies symbol to LaTeX math content (no delimiters).
+
+    Examples:
+      "C2h^1" -> "\\mathit{C}_{2h}^{1}"
+      "T^5"   -> "\\mathit{T}^{5}"
+    """
+    if not s:
+        return s
+    s = s.strip().replace(" ", "")
+    if not s:
+        return s
+
+    if "^" in s:
+        base, sup = s.split("^", 1)
+    else:
+        base, sup = s, ""
+
+    if not base:
+        return s
+
+    head = base[0]
+    tail = base[1:]
+    latex = r"\mathit{" + head + r"}"
+    if tail:
+        latex += r"_{" + tail + r"}"
+    if sup:
+        latex += r"^{" + sup + r"}"
     return latex
 
 
@@ -1696,9 +1727,14 @@ def extract_sg_properties(sgi):
 
     universal_hm = sg_type.universal_hermann_mauguin_symbol()
 
+    schoenflies = match.schoenflies()
+    schoenflies_latex = schoenflies_to_latex(schoenflies)
+
     return {
         # Labels and classification
-        "schoenflies":       match.schoenflies(),
+        "schoenflies":       schoenflies,
+        "schoenflies_latex": schoenflies_latex,
+        "schoenflies_unicode": latex_to_unicode(schoenflies_latex),
         "qualifier":         match.qualifier(),
         "hm_universal":      universal_hm,
         "hm_universal_latex": universal_hm_to_latex(universal_hm),
