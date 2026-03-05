@@ -21,6 +21,8 @@ Keys in spacegroup_data.json are the Hall symbols in computer notation
 
 import json
 import re
+import argparse
+import bz2
 from fractions import Fraction
 
 from cctbx import sgtbx, uctbx
@@ -777,6 +779,222 @@ def _rename_universal_hm(old_short, new_short, old_universal):
 
 
 # ---------------------------------------------------------------------------
+# HM entry/symbol normalization and LaTeX
+# ---------------------------------------------------------------------------
+
+def _hm_entry_to_ascii(hm_entry):
+    """Normalize iterator HM text to underscore-separated ASCII.
+
+    Examples:
+      "P 1 21/m 1 :1"   -> "P_1_21/m_1"
+      "C c c b"         -> "C_c_c_b"
+    """
+    raw = hm_entry.strip()
+    # Drop origin-choice suffix (":1", ":2", ...) and setting transform suffix.
+    raw = re.sub(r"\s*:\s*\d+\s*$", "", raw)
+    raw = re.sub(r"\s*\([^)]+\)\s*$", "", raw)
+    return re.sub(r"\s+", "_", raw)
+
+
+def hm_extended_to_short_ascii(hm, ita=None):
+    """Convert extended underscore HM entry to short underscore HM symbol.
+
+    Example: "P_1_21_1" -> "P_21"
+
+    For triclinic (1-2) and trigonal (143-167), standalone "1" tokens are
+    preserved, matching ITA short-symbol conventions.
+    """
+    parts = hm.split("_")
+    if not parts:
+        return hm
+    head = parts[0]
+    rest = parts[1:]
+    if ita is None or not (ita <= 2 or 143 <= ita <= 167):
+        rest = [p for p in rest if p != "1"]
+    return "_".join([head] + rest)
+
+
+def _apply_e_glide_rename_to_ascii(hm_ascii):
+    """Apply E_GLIDE_RENAMES to underscore HM ASCII (best effort)."""
+    compact_old = hm_ascii.replace("_", "")
+    compact_new = E_GLIDE_RENAMES.get(compact_old)
+    if not compact_new:
+        return hm_ascii
+
+    # Exactly one character changes in current e-glide renames.
+    old_char = new_char = None
+    for oc, nc in zip(compact_old, compact_new):
+        if oc != nc:
+            old_char, new_char = oc, nc
+            break
+    if old_char is None:
+        return hm_ascii
+    return hm_ascii.replace(old_char, new_char, 1)
+
+
+def hm_to_latex(hm):
+    """Convert underscore HM ASCII to LaTeX math content (no delimiters).
+
+    Examples:
+      "P_1_21/m_1" -> "\\mathrm{P}\\,1\\,2_{1}/m\\,1"
+      "P_21/c"     -> "\\mathrm{P}\\,2_{1}/c"
+    """
+    parts = hm.split("_")
+    if not parts:
+        return hm
+
+    lattice = parts[0]
+    rest = parts[1:]
+
+    def overbar_if_needed(tok):
+        m = re.fullmatch(r"-([0-9]+)", tok)
+        if m:
+            return r"\bar{" + m.group(1) + "}"
+        return tok
+
+    def is_screw(tok):
+        return re.fullmatch(r"(2[1]|3[12]|4[123]|6[1-5])", tok) is not None
+
+    def screwify(tok):
+        if is_screw(tok):
+            return tok[0] + r"_{" + tok[1:] + r"}"
+        m = re.fullmatch(r"(\\bar\{\d+\})(\d+)", tok)
+        if m:
+            return m.group(1) + r"_{" + m.group(2) + r"}"
+        return tok
+
+    out = [r"\mathrm{" + lattice + r"}"]
+    for tok in rest:
+        tok = tok.strip()
+        if not tok:
+            continue
+
+        if "/" in tok:
+            left, right = tok.split("/", 1)
+            left = overbar_if_needed(left)
+            right = overbar_if_needed(right)
+            out.append(screwify(left) + "/" + screwify(right))
+            continue
+
+        out.append(overbar_if_needed(tok))
+
+    final = [out[0]]
+    for tok in out[1:]:
+        final.append(screwify(tok))
+
+    return r"\,".join(final)
+
+
+def universal_hm_to_latex(universal_hm):
+    """Convert cctbx universal HM text to LaTeX math content (no delimiters).
+
+    This keeps any setting-transform suffix "(c,a,b)" and origin-choice suffix
+    ":1" inside the same math expression.
+    """
+    if not universal_hm:
+        return universal_hm
+
+    raw = universal_hm.strip()
+
+    transform_suffix = ""
+    m = re.search(r"\s*(\([^)]+\))\s*$", raw)
+    if m:
+        transform_suffix = m.group(1)
+        raw = raw[:m.start()].strip()
+
+    origin_suffix = ""
+    m = re.search(r"\s*:\s*(\d+)\s*$", raw)
+    if m:
+        origin_suffix = m.group(1)
+        raw = raw[:m.start()].strip()
+
+    hm_ascii = re.sub(r"\s+", "_", raw)
+    latex = hm_to_latex(hm_ascii)
+
+    if transform_suffix:
+        spec = transform_suffix[1:-1].replace(" ", "")
+        spec_tex = re.sub(
+            r"([A-Za-z]+)",
+            lambda mm: r"\mathrm{" + mm.group(1) + r"}",
+            spec,
+        )
+        latex += r"\,\left(" + spec_tex + r"\right)"
+
+    if origin_suffix:
+        latex += r"\,:\," + origin_suffix
+
+    return latex
+
+
+# ---------------------------------------------------------------------------
+# LaTeX -> Unicode helpers
+# ---------------------------------------------------------------------------
+
+_SUBSCRIPT_MAP = {
+    "0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄",
+    "5": "₅", "6": "₆", "7": "₇", "8": "₈", "9": "₉",
+    "+": "₊", "-": "₋", "=": "₌", "(": "₍", ")": "₎",
+    "a": "ₐ", "e": "ₑ", "h": "ₕ", "i": "ᵢ", "j": "ⱼ",
+    "k": "ₖ", "l": "ₗ", "m": "ₘ", "n": "ₙ", "o": "ₒ",
+    "p": "ₚ", "r": "ᵣ", "s": "ₛ", "t": "ₜ", "u": "ᵤ",
+    "v": "ᵥ", "x": "ₓ",
+}
+
+
+def _to_subscript(text):
+    return "".join(_SUBSCRIPT_MAP.get(ch, ch) for ch in text)
+
+
+def _overbar_text(text):
+    return "".join(ch + "\u0305" if not ch.isspace() else ch for ch in text)
+
+
+def latex_to_unicode(s):
+    """Best-effort conversion of generated LaTeX symbol strings to Unicode."""
+    if not s:
+        return s
+
+    out = s.strip()
+    if out.startswith(r"\(") and out.endswith(r"\)"):
+        out = out[2:-2]
+    elif out.startswith("$") and out.endswith("$"):
+        out = out[1:-1]
+        if out.startswith("{") and out.endswith("}"):
+            out = out[1:-1]
+
+    out = out.replace(r"\left", "").replace(r"\right", "")
+    out = out.replace(r"\,", " ").replace(r"\ ", " ")
+
+    # Flatten common wrappers used by this generator.
+    out = re.sub(r"\\mathrm\{([^{}]*)\}", r"\1", out)
+    while True:
+        nxt = re.sub(r"\\(?:overline|bar)\{([^{}]*)\}",
+                     lambda m: _overbar_text(m.group(1)), out)
+        if nxt == out:
+            break
+        out = nxt
+
+    out = out.replace(r"^{\prime\prime}", "″")
+    out = out.replace(r"^{\prime}", "′")
+    out = out.replace(r"^{*}", "*")
+
+    while True:
+        nxt = re.sub(r"_\{([^{}]*)\}", lambda m: _to_subscript(m.group(1)), out)
+        if nxt == out:
+            break
+        out = nxt
+
+    # Clean up any remaining TeX braces/backslashes from generated patterns.
+    out = out.replace("{", "").replace("}", "").replace("\\", "")
+    return out
+
+
+def _compact_unicode(s):
+    """Remove spaces from unicode HM renderings."""
+    return s.replace(" ", "") if s else s
+
+
+# ---------------------------------------------------------------------------
 # Hall symbol → LaTeX
 # ---------------------------------------------------------------------------
 
@@ -827,9 +1045,7 @@ def _hall_generator_latex(token):
 
 
 def hall_key_to_latex(hall_key):
-    """Return a LaTeX inline-math string for the Hall symbol.
-
-    Wraps the result in \\(...\\) for MathJax/KaTeX.
+    """Return LaTeX math content for the Hall symbol (no delimiters).
 
     Conventions
     -----------
@@ -880,7 +1096,7 @@ def hall_key_to_latex(hall_key):
 
         i += 1
 
-    return '\\(' + '\\ '.join(parts) + '\\)'
+    return '\\ '.join(parts)
 
 
 def spacegroup_symbol_to_latex(s: str) -> str:
@@ -893,7 +1109,7 @@ def spacegroup_symbol_to_latex(s: str) -> str:
         return s
     s = s.strip()
 
-    # Trailing parenthetical (e.g., " (194.268)") kept OUTSIDE math
+    # Trailing parenthetical (e.g., " (194.268)") kept INSIDE math
     m = re.search(r'\s*(\([^)]+\))\s*$', s)
     suffix = ""
     if m:
@@ -948,10 +1164,10 @@ def spacegroup_symbol_to_latex(s: str) -> str:
 
     body = add_mathrm(s)
 
-    # Build final
-    latex = f"${{{body}}}$" if not has_star else f"${{{body}}}^{{*}}$"
+    # Build final (no math delimiters)
+    latex = f"{body}" if not has_star else f"{body}^{{*}}"
     if suffix:
-        latex += suffix
+        latex += r"\," + suffix
     return latex
 
 
@@ -1484,8 +1700,9 @@ def extract_sg_properties(sgi):
         # Labels and classification
         "schoenflies":       match.schoenflies(),
         "qualifier":         match.qualifier(),
-        "universal_hm":      universal_hm,
-        "universal_hm_latex": spacegroup_symbol_to_latex(universal_hm),
+        "hm_universal":      universal_hm,
+        "hm_universal_latex": universal_hm_to_latex(universal_hm),
+        "hm_universal_unicode": latex_to_unicode(universal_hm_to_latex(universal_hm)),
         "point_group":       sg.point_group_type(),
         "laue_class":        laue_class,
         "crystal_system":    LAUE_CLASS_TO_CRYSTAL_SYSTEM.get(laue_class, "unknown"),
@@ -1523,6 +1740,14 @@ def extract_sg_properties(sgi):
 # ---------------------------------------------------------------------------
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--human-readable",
+        action="store_true",
+        help="Write indented, uncompressed JSON (spacegroup_data.json).",
+    )
+    args = parser.parse_args()
+
     entries = build_hall_entries()
     total = len(entries)
     output = {}
@@ -1532,6 +1757,10 @@ def main():
         sgi = sgtbx.space_group_info(symbol=f"Hall: {hall_sym}")
         ita = sgi.type().number()
         hm_symbol = setting_hm_symbol(sgi)
+        hm_entry_ascii = _hm_entry_to_ascii(hm_entry)
+        hm_symbol_ascii = hm_extended_to_short_ascii(hm_entry_ascii, ita=ita)
+        hm_symbol_ascii = _apply_e_glide_rename_to_ascii(hm_symbol_ascii)
+        hm_extended = hm_entry_ascii.replace("_", " ")
 
         print(f"[{idx:3d}/{total}] {hall_key:<32s} ITA {ita:3d}  {hm_symbol}",
               flush=True)
@@ -1552,20 +1781,39 @@ def main():
 
         # Apply the same rename to the universal HM when needed, recording
         # the old form for the aliases list.
-        old_universal_hm = props["universal_hm"]
+        old_universal_hm = props["hm_universal"]
         if old_hm_symbol:
             new_universal_hm = _rename_universal_hm(
                 old_hm_symbol, hm_symbol, old_universal_hm
             )
-            props["universal_hm"] = new_universal_hm
-            props["universal_hm_latex"] = spacegroup_symbol_to_latex(new_universal_hm)
+            props["hm_universal"] = new_universal_hm
+            props["hm_universal_latex"] = universal_hm_to_latex(new_universal_hm)
+            props["hm_universal_unicode"] = latex_to_unicode(props["hm_universal_latex"])
+
+        hm_symbol_latex = hm_to_latex(hm_symbol_ascii)
+        hm_extended_latex = hm_to_latex(hm_entry_ascii)
+        hall_latex = hall_key_to_latex(hall_key)
+        hm_full = hm_symbol_ascii.replace("_", " ")
+        hm_symbol_unicode = _compact_unicode(latex_to_unicode(hm_symbol_latex))
+        hm_extended_unicode = _compact_unicode(latex_to_unicode(hm_extended_latex))
+        hm_short_latex = hm_symbol_latex
+        hm_short_unicode = _compact_unicode(latex_to_unicode(hm_short_latex))
 
         entry = {
             "n_c": n_c,
             "ita_number": ita,
-            "short_hm_symbol": hm_symbol,
-            "short_hm_symbol_latex": spacegroup_symbol_to_latex(hm_symbol),
-            "hall_latex": hall_key_to_latex(hall_key),
+            "hall_entry": hall_key,
+            "hm_extended": hm_extended,
+            "hm_extended_latex": hm_extended_latex,
+            "hm_extended_unicode": hm_extended_unicode,
+            "hm_full": hm_full,
+            "hm_full_latex": hm_symbol_latex,
+            "hm_full_unicode": hm_symbol_unicode,
+            "hm_short": hm_symbol,
+            "hm_short_latex": hm_short_latex,
+            "hm_short_unicode": hm_short_unicode,
+            "hall_latex": hall_latex,
+            "hall_unicode": latex_to_unicode(hall_latex),
             **props,
             "wyckoff": wyckoff,
             "wyckoff_sets": wsets,
@@ -1600,23 +1848,34 @@ def main():
             universal_aliases = []
 
         if short_aliases:
-            entry["short_hm_symbol_aliases"] = short_aliases
-            entry["short_hm_symbol_aliases_latex"] = [
+            entry["hm_short_aliases"] = short_aliases
+            entry["hm_short_aliases_latex"] = [
                 spacegroup_symbol_to_latex(s) for s in short_aliases
             ]
+            entry["hm_short_aliases_unicode"] = [
+                latex_to_unicode(s) for s in entry["hm_short_aliases_latex"]
+            ]
         if universal_aliases:
-            entry["universal_hm_aliases"] = universal_aliases
-            entry["universal_hm_aliases_latex"] = [
-                spacegroup_symbol_to_latex(h) for h in universal_aliases
+            entry["hm_universal_aliases"] = universal_aliases
+            entry["hm_universal_aliases_latex"] = [
+                universal_hm_to_latex(h) for h in universal_aliases
+            ]
+            entry["hm_universal_aliases_unicode"] = [
+                latex_to_unicode(h) for h in entry["hm_universal_aliases_latex"]
             ]
 
         output[hall_key] = entry
 
-    out_path = "spacegroup_data.json"
-    with open(out_path, "w", encoding="utf-8") as f:
-        json.dump(output, f, ensure_ascii=False, indent=2)
+    if args.human_readable:
+        out_path = "spacegroup_data.json"
+        with open(out_path, "w", encoding="utf-8") as f:
+            json.dump(output, f, ensure_ascii=False, indent=2)
+    else:
+        out_path = "spacegroup_data.json.bz2"
+        with bz2.open(out_path, "wt", encoding="utf-8") as f:
+            json.dump(output, f, ensure_ascii=False, separators=(",", ":"))
 
-    alias_count = sum(1 for v in output.values() if "short_hm_symbol_aliases" in v)
+    alias_count = sum(1 for v in output.values() if "hm_short_aliases" in v)
     print(f"\nWrote {out_path}  ({len(output)} Hall symbol entries, "
           f"{alias_count} with legacy HM alias fields)")
 
