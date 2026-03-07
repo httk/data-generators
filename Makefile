@@ -20,6 +20,12 @@ data/spacegroup_data.json:
 data/maximal_subgroup_relations.json:
 	cd data && $(PYTHON) ../generators/generate_maximal_subgroup_relations.py
 
+data/barnighausen_std.json:
+	cd data && $(PYTHON) ../generators/generate_barnighausen_std.py
+
+data/commensurator_std.json:
+	cd data && $(PYTHON) ../generators/generate_commensurator_std.py
+
 format:
 	$(PYTHON) -m ruff check generators --select F401 --fix
 	$(PYTHON) -m isort generators
