@@ -26,6 +26,9 @@ data/barnighausen_std.json:
 data/commensurator_std.json:
 	cd data && $(PYTHON) ../generators/generate_commensurator_std.py
 
+data/euclidian_normalizer.json:
+	cd data && $(PYTHON) ../generators/generate_euclidian_normalizer.py
+
 format:
 	$(PYTHON) -m ruff check generators --select F401 --fix
 	$(PYTHON) -m isort generators
