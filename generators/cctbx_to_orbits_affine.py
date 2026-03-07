@@ -4,7 +4,7 @@ from fractions import Fraction
 from cctbx import sgtbx, uctbx
 import numpy as np
 
-from extract_spacegroup_data import (
+from generate_basics_hall import (
     VARS,
     parse_linear,
     gauss_solve_rational,

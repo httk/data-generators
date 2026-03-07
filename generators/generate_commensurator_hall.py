@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate commensurator transforms for each Hall setting.
 
-For every Hall symbol in ``spacegroup_data.json``, this script searches
+For every Hall symbol in ``symmetry_basics.json``, this script searches
 transformation matrices ``P`` with ``det(P) = 1..max_index`` (default 9) such
 that the transformed group is a commensurate subgroup of the same Hall setting,
 i.e. there exists at least one origin shift ``p`` for which the subgroup check
@@ -66,10 +66,10 @@ def _parse_args():
     parser.add_argument(
         "--spacegroup-data",
         type=Path,
-        default=_DATA_DIR / "spacegroup_data.json",
+        default=_DATA_DIR / "symmetry_basics.json",
         help=(
-            "Path to spacegroup_data.json "
-            f"(default: {_DATA_DIR / 'spacegroup_data.json'})"
+            "Path to symmetry_basics.json "
+            f"(default: {_DATA_DIR / 'symmetry_basics.json'})"
         ),
     )
     parser.add_argument(

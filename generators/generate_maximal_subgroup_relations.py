@@ -3,7 +3,7 @@
 
 This script computes maximal subgroup ITA-number relations for standard ITA
 space-group settings (1..230), using only cctbx group operations plus
-spacegroup_data.json for reference-setting validation.
+symmetry_basics.json for reference-setting validation.
 
 Constructive split (Hermann):
 - maximal t-subgroups: maximal point-group subgroups, lifted by preimage
@@ -125,7 +125,7 @@ def _validate_reference_settings(spacegroup_data_path: Path):
     multi = [n for n in range(1, 231) if refs.get(n, 0) > 1]
     if missing or multi:
         raise RuntimeError(
-            "spacegroup_data.json must contain exactly one reference setting per ITA number. "
+            "symmetry_basics.json must contain exactly one reference setting per ITA number. "
             f"missing={missing[:10]} multi={multi[:10]}"
         )
 
@@ -596,9 +596,9 @@ def main():
     )
     parser.add_argument(
         "--spacegroup-data",
-        default="spacegroup_data.json",
+        default="symmetry_basics.json",
         type=Path,
-        help="Path to spacegroup_data.json (default: %(default)s)",
+        help="Path to symmetry_basics.json (default: %(default)s)",
     )
     parser.add_argument(
         "--output",

@@ -105,7 +105,7 @@ _DUMMY_UC = uctbx.unit_cell('500 500 500 90 90 90')
 # exact support for the 1/8 and 3/8 origin shifts used in ITA tables.
 _TRANS_DEN = 24
 
-from .extract_spacegroup_data import simplify_wyckoff as _simplify_wyckoff
+from .generate_basics_hall import simplify_wyckoff as _simplify_wyckoff
 
 
 # ---------------------------------------------------------------------------

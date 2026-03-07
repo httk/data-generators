@@ -2,7 +2,7 @@ PYTHON ?= python3
 
 .PHONY: data clean format format-check typecheck_pyright typecheck lint
 
-data: data/spgpinfo_sitesym_orbits_affine.json data/spacegroup_data.json
+data: data/spgpinfo_sitesym_orbits_affine.json data/symmetry_basics.json
 
 clean:
 	find . -name "*.pyc" -print0 | xargs -0 rm -f
@@ -14,8 +14,8 @@ data/spgpinfo_sitesym_orbits_affine.json:
 
 #echo '7ebc884a5f76eacdc511ff41573cfec15fa4f0d3a640ab16a78dca55963f19ef data/spgpinfo_sitesym_orbits_affine.json' | sha256sum -c -
 
-data/spacegroup_data.json:
-	cd data && $(PYTHON) ../generators/extract_spacegroup_data.py
+data/symmetry_basics.json:
+	cd data && $(PYTHON) ../generators/generate_basics_hall.py --human-readable
 
 data/maximal_subgroup_relations.json:
 	cd data && $(PYTHON) ../generators/generate_maximal_subgroup_relations.py
@@ -28,6 +28,12 @@ data/commensurator_std.json:
 
 data/euclidian_normalizer.json:
 	cd data && $(PYTHON) ../generators/generate_euclidian_normalizer.py
+
+data/continuous_euclidian_normalizer_hall.json:
+	cd data && $(PYTHON) ../generators/generate_continuous_euclidian_normalizer_hall.py
+
+data/ita_to_hall_entry.json:
+	cd data && $(PYTHON) ../generators/generate_ita_to_hall_entry.py
 
 format:
 	$(PYTHON) -m ruff check generators --select F401 --fix

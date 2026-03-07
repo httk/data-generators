@@ -5,7 +5,7 @@ Generate ``barnighausen_hall.json`` for every maximal subgroup relation in the
 Hall-setting database.
 
 The script combines three data sources:
-    - ``spacegroup_data.json`` for the full list of Hall settings
+    - ``symmetry_basics.json`` for the full list of Hall settings
     - ``maximal_subgroup_relations.json`` for the allowed ITA-level G -> H pairs
     - ``barnighausen_step_hall()`` for the actual subgroup transforms
 
@@ -25,7 +25,7 @@ The important implementation choices are therefore documented explicitly:
    That is deliberate: many Hall settings share the same ITA number, so
    grouping them in the same worker allows the per-process caches to be reused
    heavily instead of recomputing the same ITA-pair search in multiple workers.
-4. The parent process injects the already-loaded ``spacegroup_data.json`` into
+4. The parent process injects the already-loaded ``symmetry_basics.json`` into
    ``generators.barnighausen_hall`` before the worker pool is created so the
    forked workers inherit the in-memory object instead of reloading it.
 
@@ -210,7 +210,7 @@ def main():
     global _G_hall_keys, _G_ita_for, _G_valid_ita_pairs
     global _G_from_halls_by_ita, _G_to_halls_by_ita, _G_valid_to_itas_by_from_ita
 
-    sg_json_path  = Path("spacegroup_data.json")
+    sg_json_path  = Path("symmetry_basics.json")
     sub_json_path = Path("maximal_subgroup_relations.json")
     out_path      = Path("barnighausen_hall.json")
 

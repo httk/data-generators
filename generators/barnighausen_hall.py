@@ -6,7 +6,7 @@ Hall-setting wrapper around :func:`generators.barnighausen.barnighausen_step`.
 setting for each space group.  This module does *not* redo that search.
 Instead, it:
 
-1. resolves the requested Hall keys from ``spacegroup_data.json``
+1. resolves the requested Hall keys from ``symmetry_basics.json``
 2. obtains the cctbx change-of-basis operator from each Hall setting to the
    ITA reference setting
 3. runs ``barnighausen_step(from_ita, to_ita)`` once in the standard setting
@@ -44,14 +44,14 @@ from .barnighausen import (
 
 
 # ---------------------------------------------------------------------------
-# Lazy-loaded spacegroup_data.json
+# Lazy-loaded symmetry_basics.json
 # ---------------------------------------------------------------------------
 
 _SG_DATA = None
 
 
 def _get_sg_data():
-    """Load and cache ``spacegroup_data.json`` from the generators directory.
+    """Load and cache ``symmetry_basics.json`` from the generators directory.
 
     The cache allows repeated Hall-key resolution and Wyckoff lookups without
     rereading the JSON file.  ``generate_barnighausen_hall.py`` may also inject
@@ -60,7 +60,7 @@ def _get_sg_data():
     """
     global _SG_DATA
     if _SG_DATA is None:
-        data_path = Path(__file__).parent / "spacegroup_data.json"
+        data_path = Path(__file__).parent / "symmetry_basics.json"
         with open(data_path) as f:
             _SG_DATA = json.load(f)
     return _SG_DATA
@@ -73,7 +73,7 @@ def _get_sg_data():
 def _resolve_hall_key(hall_key):
     """Resolve a stored Hall key to ``(ita_number, cctbx_hall_symbol)``.
 
-    ``spacegroup_data.json`` stores keys with underscores because they are used
+    ``symmetry_basics.json`` stores keys with underscores because they are used
     as JSON object keys and filesystem-friendly identifiers.  cctbx expects the
     Hall symbol with literal spaces, so this helper also performs that
     formatting conversion.
@@ -285,14 +285,14 @@ def _transform_splitting(splitting_std, g_label_map, h_label_map,
         G_std_letter → [(H_std_letter, first_orbit_std, affine_std), ...]
     g_label_map    : dict   std → hall letter mapping for G
     h_label_map    : dict   std → hall letter mapping for H
-    hall_wyckoff_H : dict   spacegroup_data.json wyckoff sub-dict for to_hall_key
+    hall_wyckoff_H : dict   symmetry_basics.json wyckoff sub-dict for to_hall_key
     T_G, t_G       : 3×3 Fraction, 3-vec Fraction   hall_G → std transform
     T_H_inv, t_H_inv : 3×3 Fraction, 3-vec Fraction   std → hall_H transform
 
     For each entry the function:
     - remaps the G and H Wyckoff letters through the precomputed label maps
     - replaces the first-orbit string with the one stored for the Hall H
-      setting in ``spacegroup_data.json``
+      setting in ``symmetry_basics.json``
     - transports the stored 3x4 affine map with ``_transform_affine()``
 
     The combinatorics of the split are unchanged.  Only the coordinate system,
@@ -305,7 +305,7 @@ def _transform_splitting(splitting_std, g_label_map, h_label_map,
         for (h_std_letter, first_orbit_std, affine_std) in h_list:
             h_hall_letter = h_label_map.get(h_std_letter, h_std_letter)
 
-            # first_orbit from spacegroup_data.json for the Hall H setting
+            # first_orbit from symmetry_basics.json for the Hall H setting
             if h_hall_letter in hall_wyckoff_H:
                 first_orbit_hall = hall_wyckoff_H[h_hall_letter]['first_orbit']
             else:
@@ -328,7 +328,7 @@ def barnighausen_step_hall(from_hall_key, to_hall_key):
     Parameters
     ----------
     from_hall_key : str
-        Hall key for G (supergroup) as in spacegroup_data.json.
+        Hall key for G (supergroup) as in symmetry_basics.json.
         Underscores represent spaces.  Example: "-i_4_2_3"  (I4/mmm, ref).
     to_hall_key : str
         Hall key for H (subgroup).  Example: "-p_4_2_3"  (P4/mmm, ref).

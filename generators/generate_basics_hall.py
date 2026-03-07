@@ -1,7 +1,7 @@
-"""extract_spacegroup_data.py
+"""generate_basics_hall.py
 
 Extracts comprehensive space group and Wyckoff position data from cctbx for all
-530 Hall symbol settings, writing spacegroup_data.json.
+530 Hall symbol settings, writing symmetry_basics.json.
 
 The setting list is derived from sgtbx.space_group_symbol_iterator(), which
 yields exactly 530 entries.  The 3 SG 68 origin-choice-1 pairs that share an
@@ -15,7 +15,7 @@ applies to SG 39, 41, 64, 67, and all settings of SG 68.  The pre-rename
 alongside any duplicate iterator names, so consumers can find entries by either
 the modern or the legacy notation.
 
-Keys in spacegroup_data.json are the Hall symbols in computer notation
+Keys in symmetry_basics.json are the Hall symbols in computer notation
 (e.g. 'p_1', '-p_2y', 'c_-2yc'), with underscores representing spaces.
 """
 
@@ -940,9 +940,20 @@ _SUBSCRIPT_MAP = {
     "v": "ᵥ", "x": "ₓ",
 }
 
+_SUPERSCRIPT_MAP = {
+    "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴",
+    "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹",
+    "+": "⁺", "-": "⁻", "=": "⁼", "(": "⁽", ")": "⁾",
+    "n": "ⁿ", "i": "ⁱ",
+}
+
 
 def _to_subscript(text):
     return "".join(_SUBSCRIPT_MAP.get(ch, ch) for ch in text)
+
+
+def _to_superscript(text):
+    return "".join(_SUPERSCRIPT_MAP.get(ch, ch) for ch in text)
 
 
 def _overbar_text(text):
@@ -977,6 +988,12 @@ def latex_to_unicode(s):
     out = out.replace(r"^{\prime\prime}", "″")
     out = out.replace(r"^{\prime}", "′")
     out = out.replace(r"^{*}", "*")
+
+    while True:
+        nxt = re.sub(r"\^\{([^{}]*)\}", lambda m: _to_superscript(m.group(1)), out)
+        if nxt == out:
+            break
+        out = nxt
 
     while True:
         nxt = re.sub(r"_\{([^{}]*)\}", lambda m: _to_subscript(m.group(1)), out)
@@ -1674,11 +1691,29 @@ def _rot_type_str(r_type):
 
 
 def _extract_symops(sg):
-    """Representative symmetry operations (n_smx ops via sg.smx()).
+    """Full symmetry operations (order_z ops via full group iteration).
 
     Returns list of dicts with keys: xyz, rot_type, sense, axis,
     screw_glide, origin_shift.
     """
+    ops = []
+    for s in sg:
+        ri = sgtbx.rot_mx_info(s.r())
+        ti = sgtbx.translation_part_info(s)
+        ops.append({
+            "xyz":          s.as_xyz(),
+            "rot_type":     _rot_type_str(ri.type()),
+            "sense":        ri.sense(),
+            "axis":         list(ri.ev()),
+            "screw_glide":  str(ti.intrinsic_part()),
+            "origin_shift": str(ti.origin_shift()),
+        })
+    ops.sort(key=lambda op: op["xyz"])
+    return ops
+
+
+def _extract_symops_representative(sg):
+    """Representative symmetry operations (n_smx ops via sg.smx())."""
     ops = []
     for s in sg.smx():
         ri = sgtbx.rot_mx_info(s.r())
@@ -1691,6 +1726,7 @@ def _extract_symops(sg):
             "screw_glide":  str(ti.intrinsic_part()),
             "origin_shift": str(ti.origin_shift()),
         })
+    ops.sort(key=lambda op: op["xyz"])
     return ops
 
 
@@ -1738,7 +1774,9 @@ def extract_sg_properties(sgi):
         "qualifier":         match.qualifier(),
         "hm_universal":      universal_hm,
         "hm_universal_latex": universal_hm_to_latex(universal_hm),
-        "hm_universal_unicode": latex_to_unicode(universal_hm_to_latex(universal_hm)),
+        "hm_universal_unicode": _compact_unicode(
+            latex_to_unicode(universal_hm_to_latex(universal_hm))
+        ),
         "point_group":       sg.point_group_type(),
         "laue_class":        laue_class,
         "crystal_system":    LAUE_CLASS_TO_CRYSTAL_SYSTEM.get(laue_class, "unknown"),
@@ -1753,8 +1791,10 @@ def extract_sg_properties(sgi):
         "is_reference_setting": bool(sgi.is_reference_setting()),
         # Asymmetric unit (brick)
         "asym_unit":         str(sgtbx.brick(sg_type)),
-        # Representative symmetry operations
+        # Full symmetry operations
         "symops":            _extract_symops(sg),
+        # Representative symmetry operations (one per coset of centering translations)
+        "symops_representative": _extract_symops_representative(sg),
         # Harker planes (Patterson map)
         "harker_planes":     _extract_harker_planes(sg),
         # Structure seminvariants
@@ -1780,7 +1820,7 @@ def main():
     parser.add_argument(
         "--human-readable",
         action="store_true",
-        help="Write indented, uncompressed JSON (spacegroup_data.json).",
+        help="Write indented, uncompressed JSON (symmetry_basics.json).",
     )
     args = parser.parse_args()
 
@@ -1824,7 +1864,9 @@ def main():
             )
             props["hm_universal"] = new_universal_hm
             props["hm_universal_latex"] = universal_hm_to_latex(new_universal_hm)
-            props["hm_universal_unicode"] = latex_to_unicode(props["hm_universal_latex"])
+            props["hm_universal_unicode"] = _compact_unicode(
+                latex_to_unicode(props["hm_universal_latex"])
+            )
 
         hm_symbol_latex = hm_to_latex(hm_symbol_ascii)
         hm_extended_latex = hm_to_latex(hm_entry_ascii)
@@ -1897,17 +1939,18 @@ def main():
                 universal_hm_to_latex(h) for h in universal_aliases
             ]
             entry["hm_universal_aliases_unicode"] = [
-                latex_to_unicode(h) for h in entry["hm_universal_aliases_latex"]
+                _compact_unicode(latex_to_unicode(h))
+                for h in entry["hm_universal_aliases_latex"]
             ]
 
         output[hall_key] = entry
 
     if args.human_readable:
-        out_path = "spacegroup_data.json"
+        out_path = "symmetry_basics.json"
         with open(out_path, "w", encoding="utf-8") as f:
             json.dump(output, f, ensure_ascii=False, indent=2)
     else:
-        out_path = "spacegroup_data.json.bz2"
+        out_path = "symmetry_basics.json.bz2"
         with bz2.open(out_path, "wt", encoding="utf-8") as f:
             json.dump(output, f, ensure_ascii=False, separators=(",", ":"))
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate full Euclidian normalizers for Hall settings.
 
-For each Hall entry from ``spacegroup_data.json``, this script computes the
+For each Hall entry from ``symmetry_basics.json``, this script computes the
 Euclidean normalizer returned by cctbx
 ``expand_addl_generators_of_euclidean_normalizer(True, True)`` and writes all
 normalizer operations keyed by Hall entry.
@@ -136,10 +136,10 @@ def _parse_args():
     parser.add_argument(
         "--spacegroup-data",
         type=Path,
-        default=_DATA_DIR / "spacegroup_data.json",
+        default=_DATA_DIR / "symmetry_basics.json",
         help=(
-            "Path to spacegroup_data.json "
-            f"(default: {_DATA_DIR / 'spacegroup_data.json'})"
+            "Path to symmetry_basics.json "
+            f"(default: {_DATA_DIR / 'symmetry_basics.json'})"
         ),
     )
     parser.add_argument(
@@ -163,7 +163,7 @@ def _parse_args():
         default=[],
         help=(
             "Optional Hall key filter (repeatable). If omitted, all hall keys "
-            "from spacegroup_data.json are processed."
+            "from symmetry_basics.json are processed."
         ),
     )
     parser.add_argument(
