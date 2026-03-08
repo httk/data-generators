@@ -2,7 +2,7 @@ PYTHON ?= python3
 
 .PHONY: data clean format format-check typecheck_pyright typecheck lint
 
-data: data/symmetry_basics.json.gz data/maximal_subgroup_relations.json.gz data/barnighausen_std.json.gz data/backward_lift_criteria_std.json.gz data/cell_commensurator_std.json.gz data/euclidian_normalizer.json.gz data/continuous_euclidian_normalizer_hall.json.gz data/ita_to_hall_entry.json.gz
+data: data/symmetry_basics.json.gz data/maximal_subgroup_relations.json.gz data/barnighausen_std.json.gz data/backward_lift_criteria_std.json.gz data/cell_commensurator_std.json.gz data/euclidian_normalizer.json.gz data/continuous_euclidian_normalizer_hall.json.gz data/ita_to_hall_entry.json.gz data/hall_to_ita_standard_transform.json.gz data/same_group_affine_images_std.json.gz
 
 clean:
 	find . -name "*.pyc" -print0 | xargs -0 rm -f
@@ -40,6 +40,12 @@ data/continuous_euclidian_normalizer_hall.json.gz:
 
 data/ita_to_hall_entry.json.gz:
 	cd data && $(PYTHON) ../generators/generate_ita_to_hall_entry.py
+
+data/hall_to_ita_standard_transform.json.gz:
+	cd data && $(PYTHON) ../generators/generate_hall_to_ita_standard_transform.py
+
+data/same_group_affine_images_std.json.gz:
+	cd data && $(PYTHON) ../generators/generate_same_group_affine_images_std.py
 
 format:
 	$(PYTHON) -m ruff check generators --select F401 --fix
