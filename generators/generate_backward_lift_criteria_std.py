@@ -145,12 +145,12 @@ def _ordered_pair_work(barnighausen_std, from_filter):
             continue
         to_itas = sorted(int(value) for value in barnighausen_std[from_key])
         if to_itas:
-            work.append((from_ita, to_itas))
+            work.append((from_ita, to_itas, len(to_itas)))
     return work
 
 
 def _process_from_ita(work_item):
-    from_ita, to_itas = work_item
+    from_ita, to_itas, pair_count = work_item
     row = {}
 
     super_hall = resolve_reference_hall(from_ita, _ITA_TO_HALL, _SYMMETRY_BASICS)
@@ -161,7 +161,7 @@ def _process_from_ita(work_item):
         subgroup_info = _SYMMETRY_BASICS[sub_hall]
         transforms = _BARNIGHAUSEN_STD[str(from_ita)][str(to_ita)]
         generated = []
-        for transform in transforms:
+        for transform_idx, transform in enumerate(transforms):
             generated.append(
                 {
                     "index": transform["index"],
@@ -178,7 +178,7 @@ def _process_from_ita(work_item):
             )
         row[str(to_ita)] = generated
 
-    return from_ita, row
+    return from_ita, row, pair_count
 
 
 def main():
@@ -196,11 +196,12 @@ def main():
     from_filter = set(args.from_ita)
     work = _ordered_pair_work(barnighausen_std, from_filter)
     total = len(work)
+    total_pairs = sum(pair_count for _from_ita, _to_itas, pair_count in work)
     workers = max(1, int(args.workers))
 
     print(
         f"Computing backward-lift criteria for {total} from_ita buckets "
-        f"using {workers} worker(s) ...",
+        f"({total_pairs} subgroup-pair buckets) using {workers} worker(s) ...",
         flush=True,
     )
 
@@ -220,14 +221,17 @@ def main():
         iterator = pool.imap_unordered(_process_from_ita, work)
 
     try:
-        for done, (from_ita, row) in enumerate(iterator, 1):
+        processed_pairs = 0
+        for done, (from_ita, row, pair_count) in enumerate(iterator, 1):
             if row:
                 output[str(from_ita)] = row
+            processed_pairs += pair_count
             elapsed = time.time() - started
             rate = done / elapsed if elapsed > 0 else 0.0
             eta = (total - done) / rate if rate > 0 else 0.0
             print(
                 f"  processed {done}/{total} from_ita={from_ita} "
+                f"to_pairs={pair_count} total_pairs={processed_pairs}/{total_pairs} "
                 f"elapsed={elapsed:.1f}s eta={eta:.1f}s",
                 flush=True,
             )

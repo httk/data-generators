@@ -324,13 +324,28 @@ def apply_affine_to_parent_rep(affine_3x4: list[list[Fraction]],
     return AffineImage(matrix=matrix, offset=offset)
 
 
+def apply_parent_orbit_affine_to_parent_rep(affine_4x4: list[list[Fraction]],
+                                            parent_rep: ParametricOrbit) -> AffineImage:
+    """Apply one 4x4 parent orbit-member affine to the parent representative."""
+    linear = [row[:3] for row in affine_4x4[:3]]
+    matrix = _matmul(linear, parent_rep.matrix)
+    offset = [
+        sum(affine_4x4[i][j] * parent_rep.offset[j] for j in range(3)) + affine_4x4[i][3]
+        for i in range(3)
+    ]
+    return AffineImage(matrix=matrix, offset=offset)
+
+
 def _build_role_images(parent_rep: ParametricOrbit,
                        split_pieces: list[list],
-                       subgroup_wyckoff: dict[str, dict]) -> list[RoleImage]:
+                       subgroup_wyckoff: dict[str, dict],
+                       *,
+                       parent_orbit_affine_indices: tuple[int, ...] | None = None,
+                       parent_orbit_affines: list[list[list[str]]] | None = None) -> list[RoleImage]:
     role_count: dict[str, int] = {}
     role_images: list[RoleImage] = []
 
-    for subgroup_label, _subgroup_orbit_expr, affine_json in split_pieces:
+    for piece_index, (subgroup_label, _subgroup_orbit_expr, affine_json) in enumerate(split_pieces):
         role_id = role_count.get(subgroup_label, 0)
         role_count[subgroup_label] = role_id + 1
 
@@ -338,7 +353,24 @@ def _build_role_images(parent_rep: ParametricOrbit,
             subgroup_wyckoff[subgroup_label]["first_orbit"]
         )
         affine = [[Fraction(value) for value in row] for row in affine_json]
-        image_3d = apply_affine_to_parent_rep(affine, parent_rep)
+        if parent_orbit_affine_indices is not None:
+            orbit_idx = int(parent_orbit_affine_indices[piece_index])
+            orbit_affine = [
+                [Fraction(value) for value in row]
+                for row in parent_orbit_affines[orbit_idx]
+            ]
+            parent_image = apply_parent_orbit_affine_to_parent_rep(orbit_affine, parent_rep)
+            image_3d = apply_affine_to_parent_rep(
+                affine,
+                ParametricOrbit(
+                    matrix=parent_image.matrix,
+                    offset=parent_image.offset,
+                    decode_matrix=parent_rep.decode_matrix,
+                    decode_offset=parent_rep.decode_offset,
+                ),
+            )
+        else:
+            image_3d = apply_affine_to_parent_rep(affine, parent_rep)
         local_matrix = _matmul(subgroup_orbit.decode_matrix, image_3d.matrix)
         local_offset = [
             _normalize_mod1(lhs + rhs)
@@ -364,10 +396,19 @@ def _build_role_images(parent_rep: ParametricOrbit,
 
 def build_role_images_for_parent(parent_first_orbit: str,
                                  split_pieces: list[list],
-                                 subgroup_wyckoff: dict[str, dict]) -> list[RoleImage]:
+                                 subgroup_wyckoff: dict[str, dict],
+                                 *,
+                                 parent_orbit_affine_indices: tuple[int, ...] | None = None,
+                                 parent_orbit_affines: list[list[list[str]]] | None = None) -> list[RoleImage]:
     """Public wrapper for building per-role symbolic images for one parent WP."""
     parent_rep = build_parametric_orbit(parent_first_orbit)
-    return _build_role_images(parent_rep, split_pieces, subgroup_wyckoff)
+    return _build_role_images(
+        parent_rep,
+        split_pieces,
+        subgroup_wyckoff,
+        parent_orbit_affine_indices=parent_orbit_affine_indices,
+        parent_orbit_affines=parent_orbit_affines,
+    )
 
 
 def derive_constraints_from_split_images(parent_rep_vars: int,
