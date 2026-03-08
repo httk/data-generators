@@ -31,6 +31,11 @@ import numpy as np
 
 from json_io import resolve_output_path, write_json
 
+try:
+    from generators.asu_branch_feasibility import first_orbit_index_hitting_asu
+except ModuleNotFoundError:
+    from asu_branch_feasibility import first_orbit_index_hitting_asu
+
 
 # -------
 # Helpers
@@ -1295,17 +1300,17 @@ def simplify_wyckoff(wp, sg):
 
     Returns
     -------
-    first_orbit : str
-        Algebraic expression for the representative site (matches old_data
-        first_orbit convention).
+    first_orbit_ita : str
+        Algebraic expression for the representative site in the legacy ITA /
+        special_op convention.
     orbit_affine : list of 4×4 Fraction lists
         Affine matrices for each orbit position, canonicalized and sorted.
-        orbit_affine[0] corresponds to first_orbit.
+        orbit_affine[0] corresponds to first_orbit_ita.
     hasfreedom : list of bool, length 3
         True for each of (x, y, z) that introduces a new free parameter.
     orbit_xyz : list of str
         Full orbit as algebraic strings, same order as orbit_affine.
-        orbit_xyz[0] == first_orbit.
+        orbit_xyz[0] == first_orbit_ita.
     """
     ops = wp.unique_ops(sg)
     sop_xyz = str(wp.special_op()).split(",")
@@ -1353,7 +1358,7 @@ def simplify_wyckoff(wp, sg):
             _fvec, fconst, fname = forms[fi]
             display_const = k - ratio * fconst
             first_orbit_parts.append(fmt_param_expr(ratio, fname, display_const))
-    first_orbit = ",".join(first_orbit_parts)
+    first_orbit_ita = ",".join(first_orbit_parts)
 
     # Pre-build the coefficient matrix once (used for all ops)
     A_mat = (
@@ -1398,13 +1403,13 @@ def simplify_wyckoff(wp, sg):
     canon_pairs = [(_canonicalize_affine(a), xyz) for a, xyz in pairs]
     canon_pairs.sort(key=lambda p: _affine_sort_key(p[0]))
 
-    # Ensure first_orbit is orbit_xyz[0] (rotate if needed)
+    # Ensure first_orbit_ita is orbit_xyz[0] (rotate if needed)
     idx = next(
-        (i for i, (_, xyz) in enumerate(canon_pairs) if xyz == first_orbit),
+        (i for i, (_, xyz) in enumerate(canon_pairs) if xyz == first_orbit_ita),
         None,
     )
     if idx is None:
-        # first_orbit not found verbatim; leave sorted order as-is
+        # first_orbit_ita not found verbatim; leave sorted order as-is
         pass
     elif idx != 0:
         canon_pairs = (
@@ -1416,7 +1421,7 @@ def simplify_wyckoff(wp, sg):
     orbit_affine = [a for a, _ in canon_pairs]
     orbit_xyz = [xyz for _, xyz in canon_pairs]
 
-    return first_orbit, orbit_affine, hasfreedom, orbit_xyz
+    return first_orbit_ita, orbit_affine, hasfreedom, orbit_xyz
 
 
 # ---------------------------------------------------------------------------
@@ -1440,6 +1445,7 @@ def wyckoff_for_hall(hall_key, sgi):
     sg = sgi.type().group()
     ita = sgi.type().number()
     wt = sgi.wyckoff_table()
+    direct_space_asu = _extract_direct_space_asu(sgi)
 
     wyckoff = {}
     for i in range(wt.size()):
@@ -1448,7 +1454,7 @@ def wyckoff_for_hall(hall_key, sgi):
         if letter == "@":
             letter = "A"
 
-        first_orbit, orbit_affine, hasfreedom, orbit_xyz = simplify_wyckoff(
+        first_orbit_ita, orbit_affine, hasfreedom, orbit_xyz = simplify_wyckoff(
             wp, sg
         )
         sitesym = oriented_sitesym(ita, wp, sg)
@@ -1457,7 +1463,8 @@ def wyckoff_for_hall(hall_key, sgi):
             "multiplicity": wp.multiplicity(),
             "sitesym": sitesym,
             "hasfreedom": hasfreedom,
-            "first_orbit": first_orbit,
+            "first_orbit_ita": first_orbit_ita,
+            "first_orbit": first_orbit_ita,
             "orbit_affine": [_serialize_affine(aff) for aff in orbit_affine],
             "orbit_xyz": orbit_xyz,
         }
@@ -1473,6 +1480,9 @@ def wyckoff_for_hall(hall_key, sgi):
     # Flip the x parameter sign throughout WP e to match.
     if hall_key == "i_4bw_2bw" and "e" in wyckoff:
         _flip_sg98_wp_e(wyckoff["e"])
+
+    for wp_entry in wyckoff.values():
+        _choose_asu_first_orbit(wp_entry, direct_space_asu)
 
     return wyckoff
 
@@ -1491,6 +1501,7 @@ def _flip_x_sign(coord_str):
 
 def _flip_sg98_wp_e(wp_e):
     """In-place: flip x-parameter sign in WP e of SG 98 to match old_data."""
+    wp_e["first_orbit_ita"] = "-x,x,0"
     wp_e["first_orbit"] = "-x,x,0"
 
     # Flip x-column (column 0) in all affine matrices, then re-sort
@@ -1514,7 +1525,7 @@ def _flip_sg98_wp_e(wp_e):
         new_orbit_xyz.append(",".join(_flip_x_sign(c) for c in coords))
     wp_e["orbit_xyz"] = new_orbit_xyz
 
-    # Move "-x,x,0" to position 0 to preserve first_orbit convention
+    # Move "-x,x,0" to position 0 to preserve first_orbit_ita convention
     idx = next(
         (i for i, s in enumerate(wp_e["orbit_xyz"]) if s == "-x,x,0"), None
     )
@@ -1523,6 +1534,30 @@ def _flip_sg98_wp_e(wp_e):
             [wp_e["orbit_xyz"][idx]]
             + [s for i, s in enumerate(wp_e["orbit_xyz"]) if i != idx]
         )
+        wp_e["orbit_affine"] = (
+            [wp_e["orbit_affine"][idx]]
+            + [a for i, a in enumerate(wp_e["orbit_affine"]) if i != idx]
+        )
+
+
+def _choose_asu_first_orbit(wp_entry, direct_space_asu):
+    idx = first_orbit_index_hitting_asu(wp_entry["orbit_xyz"], direct_space_asu)
+    if idx is None:
+        raise ValueError(
+            f"No orbit member for {wp_entry['first_orbit_ita']!r} intersects the canonical ASU"
+        )
+    if idx != 0:
+        wp_entry["orbit_xyz"] = (
+            [wp_entry["orbit_xyz"][idx]]
+            + wp_entry["orbit_xyz"][:idx]
+            + wp_entry["orbit_xyz"][idx + 1:]
+        )
+        wp_entry["orbit_affine"] = (
+            [wp_entry["orbit_affine"][idx]]
+            + wp_entry["orbit_affine"][:idx]
+            + wp_entry["orbit_affine"][idx + 1:]
+        )
+    wp_entry["first_orbit"] = wp_entry["orbit_xyz"][0]
 
 
 # ---------------------------------------------------------------------------

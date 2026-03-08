@@ -104,6 +104,9 @@ def wyckoff_for_space_group(number: int):
         if letter == "@":
             letter = "A"
 
+        # Legacy compatibility file: keep the old ITA/special_op representative
+        # definition of first_orbit rather than the ASU-canonicalized branch used
+        # in symmetry_basics.json.gz.
         first_orbit, affines, hasfreedom, _ = simplify_wyckoff(wp, sg)
         sitesym = oriented_sitesym(number, wp, sg)
 
