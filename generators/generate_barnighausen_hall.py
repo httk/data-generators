@@ -10,7 +10,9 @@ The script combines three data sources:
     - ``barnighausen_step_hall()`` for the actual subgroup transforms
 
 Only Hall pairs whose ITA numbers form a maximal subgroup relation are tried.
-Only non-empty results are written.
+Only non-empty results are written. Exact self-pairs ``from_hall == to_hall``
+are intentionally omitted from the output: same-Hall reparameterizations are
+handled separately by the commensurator and Euclidean-normalizer datasets.
 
 Performance strategy
 --------------------
@@ -55,6 +57,7 @@ the JSON round-trips losslessly.
 """
 
 import functools
+import argparse
 import json
 import multiprocessing as mp
 import os
@@ -78,6 +81,7 @@ sys.path.insert(0, str(_ROOT))
 import generators.barnighausen_hall as _bnh_mod
 from generators.barnighausen      import barnighausen_step as _orig_std_step
 from generators.barnighausen_hall import barnighausen_step_hall
+from json_io import load_json, resolve_output_path, write_json
 
 # ---------------------------------------------------------------------------
 # Performance: cache barnighausen_step and _cb_op_matrices.
@@ -182,6 +186,8 @@ def _process_from_ita(from_ita: int) -> tuple:
     for from_hall in _G_from_halls_by_ita[from_ita]:
         row: dict = {}
         for to_hall in to_halls:
+            if from_hall == to_hall:
+                continue
             results = barnighausen_step_hall(from_hall, to_hall)
             if results:
                 row[to_hall] = _convert(results)
@@ -210,13 +216,52 @@ def main():
     global _G_hall_keys, _G_ita_for, _G_valid_ita_pairs
     global _G_from_halls_by_ita, _G_to_halls_by_ita, _G_valid_to_itas_by_from_ita
 
-    sg_json_path  = Path("symmetry_basics.json")
-    sub_json_path = Path("maximal_subgroup_relations.json")
-    out_path      = Path("barnighausen_hall.json")
+    parser = argparse.ArgumentParser(
+        description=(
+            "Generate Bärnighausen transforms between Hall settings for "
+            "maximal subgroup ITA pairs."
+        )
+    )
+    parser.add_argument(
+        "--symmetry-basics",
+        type=Path,
+        default=Path("symmetry_basics.json.gz"),
+        help="Path to symmetry_basics.json.gz (falls back to .json if present)",
+    )
+    parser.add_argument(
+        "--relations",
+        type=Path,
+        default=Path("maximal_subgroup_relations.json.gz"),
+        help=(
+            "Path to maximal_subgroup_relations.json.gz "
+            "(falls back to .json if present)"
+        ),
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="Output path (default: barnighausen_hall.json.gz, or .json with --pretty)",
+    )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=os.cpu_count() or 1,
+        help="Worker processes to use (default: all available CPUs)",
+    )
+    parser.add_argument(
+        "--pretty",
+        action="store_true",
+        help="Write indented, uncompressed JSON.",
+    )
+    args = parser.parse_args()
+
+    sg_json_path = args.symmetry_basics
+    sub_json_path = args.relations
+    out_path = resolve_output_path(args.output, "barnighausen_hall", args.pretty)
 
     print(f"Loading {sg_json_path} ...", flush=True)
-    with open(sg_json_path, encoding="utf-8") as f:
-        sg_data = json.load(f)
+    sg_data = load_json(sg_json_path)
 
     # Inject the already-loaded data so barnighausen_hall doesn't try to
     # resolve it from a path relative to the generators/ source directory.
@@ -234,14 +279,13 @@ def main():
     from_ita_keys = sorted(from_halls_by_ita)
     n_ita = len(from_ita_keys)
 
-    ncpus = os.cpu_count() or 1
+    ncpus = max(1, int(args.workers))
 
     # ------------------------------------------------------------------
     # Load maximal subgroup relations and build valid ITA pairs.
     # ------------------------------------------------------------------
     print(f"Loading {sub_json_path} ...", flush=True)
-    with open(sub_json_path, encoding="utf-8") as f:
-        subgroup_relations = json.load(f)
+    subgroup_relations = load_json(sub_json_path)
 
     valid_ita_pairs = frozenset(
         (int(g), h)
@@ -301,8 +345,7 @@ def main():
             )
 
     print(f"\nWriting {out_path} ...", flush=True)
-    with open(out_path, "w", encoding="utf-8") as f:
-        json.dump(output, f, ensure_ascii=False, indent=2)
+    write_json(out_path, output, pretty=args.pretty, ensure_ascii=False)
 
     elapsed = time.monotonic() - t0
     print(

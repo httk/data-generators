@@ -1,8 +1,12 @@
-import os, json, re
+import argparse
+import json
+import os
+import re
 from fractions import Fraction
 
 from cctbx import sgtbx, uctbx
 import numpy as np
+from json_io import resolve_output_path, write_json
 
 from generate_basics_hall import (
     VARS,
@@ -130,8 +134,30 @@ def all_space_groups():
     return {str(n): wyckoff_for_space_group(n) for n in range(1, 231)}
 
 
-if __name__ == "__main__":
-    cctbx_data = all_space_groups()
+def _parse_args():
+    parser = argparse.ArgumentParser(
+        description="Generate cctbx Wyckoff orbit affine data."
+    )
+    parser.add_argument(
+        "--output",
+        default=None,
+        help=(
+            "Output path (default: spgpinfo_sitesym_orbits_affine.json.gz, "
+            "or .json with --pretty)"
+        ),
+    )
+    parser.add_argument(
+        "--pretty",
+        action="store_true",
+        help="Write indented, uncompressed JSON.",
+    )
+    return parser.parse_args()
 
-    with open('spgpinfo_sitesym_orbits_affine.json', 'w', encoding='utf-8') as f:
-        json.dump(cctbx_data, f, ensure_ascii=False, indent=4)
+
+if __name__ == "__main__":
+    args = _parse_args()
+    cctbx_data = all_space_groups()
+    out_path = resolve_output_path(
+        args.output, "spgpinfo_sitesym_orbits_affine", args.pretty
+    )
+    write_json(out_path, cctbx_data, pretty=args.pretty, ensure_ascii=False)

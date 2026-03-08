@@ -16,8 +16,9 @@ Output:
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
+
+from json_io import load_json, resolve_output_path, write_json
 
 
 def _parse_args():
@@ -27,14 +28,14 @@ def _parse_args():
     parser.add_argument(
         "--symmetry-basics",
         type=Path,
-        default=Path("symmetry_basics.json"),
-        help="Path to symmetry_basics.json (default: %(default)s)",
+        default=Path("symmetry_basics.json.gz"),
+        help="Path to symmetry_basics.json.gz (falls back to .json if present)",
     )
     parser.add_argument(
         "--output",
         type=Path,
-        default=Path("ita_to_hall_entry.json"),
-        help="Output JSON path (default: %(default)s)",
+        default=None,
+        help="Output path (default: ita_to_hall_entry.json.gz, or .json with --pretty)",
     )
     parser.add_argument(
         "--pretty",
@@ -47,8 +48,7 @@ def _parse_args():
 def main():
     args = _parse_args()
 
-    with args.symmetry_basics.open(encoding="utf-8") as f:
-        data = json.load(f)
+    data = load_json(args.symmetry_basics)
 
     mapping = {}
     for hall_key, payload in data.items():
@@ -72,17 +72,11 @@ def main():
 
     ordered = {str(i): mapping[str(i)] for i in range(1, 231)}
 
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    with args.output.open("w", encoding="utf-8") as f:
-        if args.pretty:
-            json.dump(ordered, f, ensure_ascii=False, indent=2)
-        else:
-            json.dump(ordered, f, ensure_ascii=False, separators=(",", ":"))
-        f.write("\n")
+    out_path = resolve_output_path(args.output, "ita_to_hall_entry", args.pretty)
+    write_json(out_path, ordered, pretty=args.pretty, ensure_ascii=False)
 
-    print(f"Wrote {args.output} ({len(ordered)} ITA->Hall mappings)")
+    print(f"Wrote {out_path} ({len(ordered)} ITA->Hall mappings)")
 
 
 if __name__ == "__main__":
     main()
-

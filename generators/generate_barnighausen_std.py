@@ -9,6 +9,10 @@ Unlike ``generate_barnighausen_std_all.py``, this writes only the normal output
 (one chosen representative per successful searched index), not the full exact
 candidate corpus.
 
+Unlike the Hall-keyed generator, this ITA-keyed output is not filtered by a
+finer setting identifier. If the maximal-subgroup relation is from an ITA
+number to itself, the result is still stored here.
+
 Output format
 -------------
 {
@@ -50,6 +54,7 @@ _DATA_DIR = _ROOT / "data"
 sys.path.insert(0, str(_ROOT))
 
 from generators.barnighausen import barnighausen_step
+from json_io import load_json, resolve_output_path, write_json
 
 
 def _parse_args():
@@ -62,19 +67,19 @@ def _parse_args():
     parser.add_argument(
         "--relations",
         type=Path,
-        default=_DATA_DIR / "maximal_subgroup_relations.json",
+        default=_DATA_DIR / "maximal_subgroup_relations.json.gz",
         help=(
-            "Path to maximal_subgroup_relations.json "
-            f"(default: {_DATA_DIR / 'maximal_subgroup_relations.json'})"
+            "Path to maximal_subgroup_relations.json.gz "
+            "(falls back to .json if present)"
         ),
     )
     parser.add_argument(
         "--output",
         type=Path,
-        default=_DATA_DIR / "barnighausen_std.json",
+        default=None,
         help=(
             "Output path for chosen standard-setting results "
-            f"(default: {_DATA_DIR / 'barnighausen_std.json'})"
+            f"(default: {_DATA_DIR / 'barnighausen_std.json.gz'}, or .json with --pretty)"
         ),
     )
     parser.add_argument(
@@ -137,8 +142,7 @@ def main():
     args = _parse_args()
 
     print(f"Loading {args.relations} ...", flush=True)
-    with args.relations.open(encoding="utf-8") as f:
-        relations = json.load(f)
+    relations = load_json(args.relations)
 
     from_filter = set(args.from_ita)
     work = _ordered_pair_work(relations, from_filter)
@@ -180,13 +184,11 @@ def main():
 
     payload = {k: output[k] for k in sorted(output, key=int)}
 
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    print(f"Writing {args.output} ...", flush=True)
-    opener = open if args.output.suffix != ".gz" else __import__("gzip").open
-    with opener(args.output, "wt", encoding="utf-8") as f:
-        dump_kwargs = {"indent": 2} if args.pretty else {"separators": (",", ":")}
-        json.dump(payload, f, ensure_ascii=False, **dump_kwargs)
-        f.write("\n")
+    out_path = resolve_output_path(
+        args.output, str(_DATA_DIR / "barnighausen_std"), args.pretty
+    )
+    print(f"Writing {out_path} ...", flush=True)
+    write_json(out_path, payload, pretty=args.pretty, ensure_ascii=False)
 
     elapsed = time.time() - started
     print(f"Done in {elapsed:.1f}s", flush=True)

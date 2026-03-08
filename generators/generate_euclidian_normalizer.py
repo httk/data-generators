@@ -39,7 +39,6 @@ All matrix/vector entries are exact strings (integers or fractions such as
 from __future__ import annotations
 
 import argparse
-import json
 import multiprocessing as mp
 import os
 import sys
@@ -55,6 +54,8 @@ _ROOT = _GEN_DIR.parent
 _DATA_DIR = _ROOT / "data"
 
 sys.path.insert(0, str(_ROOT))
+
+from json_io import load_json, resolve_output_path, write_json
 
 
 _ROT_TYPE_LABELS = {
@@ -136,19 +137,19 @@ def _parse_args():
     parser.add_argument(
         "--spacegroup-data",
         type=Path,
-        default=_DATA_DIR / "symmetry_basics.json",
+        default=_DATA_DIR / "symmetry_basics.json.gz",
         help=(
-            "Path to symmetry_basics.json "
-            f"(default: {_DATA_DIR / 'symmetry_basics.json'})"
+            "Path to symmetry_basics.json.gz "
+            "(falls back to .json if present)"
         ),
     )
     parser.add_argument(
         "--output",
         type=Path,
-        default=_DATA_DIR / "euclidian_normalizer.json",
+        default=None,
         help=(
             "Output path for generated normalizer data "
-            f"(default: {_DATA_DIR / 'euclidian_normalizer.json'})"
+            f"(default: {_DATA_DIR / 'euclidian_normalizer.json.gz'}, or .json with --pretty)"
         ),
     )
     parser.add_argument(
@@ -178,8 +179,7 @@ def main():
     args = _parse_args()
 
     print(f"Loading {args.spacegroup_data} ...", flush=True)
-    with args.spacegroup_data.open(encoding="utf-8") as f:
-        sg_data = json.load(f)
+    sg_data = load_json(args.spacegroup_data)
 
     if args.hall_key:
         missing = [hk for hk in args.hall_key if hk not in sg_data]
@@ -226,14 +226,11 @@ def main():
 
     ordered = {hk: output[hk] for hk in hall_keys}
 
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    print(f"Writing {args.output} ...", flush=True)
-    with args.output.open("w", encoding="utf-8") as f:
-        if args.pretty:
-            json.dump(ordered, f, ensure_ascii=False, indent=2)
-        else:
-            json.dump(ordered, f, ensure_ascii=False, separators=(",", ":"))
-        f.write("\n")
+    out_path = resolve_output_path(
+        args.output, str(_DATA_DIR / "euclidian_normalizer"), args.pretty
+    )
+    print(f"Writing {out_path} ...", flush=True)
+    write_json(out_path, ordered, pretty=args.pretty, ensure_ascii=False)
 
     elapsed = time.time() - started
     print(f"Done in {elapsed:.1f}s", flush=True)

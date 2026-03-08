@@ -21,6 +21,11 @@ same shape as ``barnighausen_step()``, but all coordinates and Wyckoff labels
 are expressed in the requested Hall settings rather than the ITA reference
 setting.
 
+The API itself still allows identical Hall keys as input. The generated
+``barnighausen_hall.json`` dataset does not store those exact self-pairs,
+because same-Hall equivalences are meant to be covered by the commensurator
+and Euclidean-normalizer data instead of by Bärnighausen edges.
+
 Exact arithmetic is preserved throughout with ``Fraction`` values.  Even when
 the transformed matrices are integral in practice (which they are for the Hall
 variants in this dataset), the code keeps the exact rational form so the
@@ -34,6 +39,7 @@ from pathlib import Path
 from cctbx import sgtbx, uctbx
 
 # Import from the core barnighausen module (no numpy needed here)
+from .json_io import load_json
 from .barnighausen import (
     barnighausen_step,
     affine_to_xyz_str,          # re-exported for convenience
@@ -60,9 +66,20 @@ def _get_sg_data():
     """
     global _SG_DATA
     if _SG_DATA is None:
-        data_path = Path(__file__).parent / "symmetry_basics.json"
-        with open(data_path) as f:
-            _SG_DATA = json.load(f)
+        candidates = [
+            Path(__file__).parent / "symmetry_basics.json.gz",
+            Path(__file__).parent / "symmetry_basics.json",
+            Path(__file__).resolve().parent.parent / "data" / "symmetry_basics.json.gz",
+            Path(__file__).resolve().parent.parent / "data" / "symmetry_basics.json",
+        ]
+        for data_path in candidates:
+            if data_path.exists():
+                _SG_DATA = load_json(data_path)
+                break
+        if _SG_DATA is None:
+            raise FileNotFoundError(
+                "Could not locate symmetry_basics.json in generators/ or data/."
+            )
     return _SG_DATA
 
 
@@ -348,7 +365,9 @@ def barnighausen_step_hall(from_hall_key, to_hall_key):
     exact coordinate transport described in the module docstring.
 
     Returns an empty list if the standard-setting computation finds no subgroup
-    relation.
+    relation. The higher-level Hall generator intentionally omits the exact
+    self-pairs ``from_hall_key == to_hall_key`` from its JSON output, but this
+    function keeps the full mathematical API available for direct callers.
     """
     sg_data = _get_sg_data()
 

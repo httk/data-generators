@@ -21,12 +21,13 @@ Output format:
 
 import argparse
 import itertools
-import json
 import sys
 import time
 from pathlib import Path
 
 from cctbx import sgtbx
+
+from json_io import load_json, resolve_output_path, write_json
 
 
 # ---------------------------------------------------------------------------
@@ -111,8 +112,7 @@ def _inv_unimod(m):
 
 
 def _validate_reference_settings(spacegroup_data_path: Path):
-    with open(spacegroup_data_path, encoding="utf-8") as f:
-        data = json.load(f)
+    data = load_json(spacegroup_data_path)
 
     refs = {}
     for payload in data.values():
@@ -596,15 +596,15 @@ def main():
     )
     parser.add_argument(
         "--spacegroup-data",
-        default="symmetry_basics.json",
+        default="symmetry_basics.json.gz",
         type=Path,
-        help="Path to symmetry_basics.json (default: %(default)s)",
+        help="Path to symmetry_basics.json.gz (falls back to .json if present)",
     )
     parser.add_argument(
         "--output",
-        default="maximal_subgroup_relations.json",
+        default=None,
         type=Path,
-        help="Output JSON file (default: %(default)s)",
+        help="Output path (default: maximal_subgroup_relations.json.gz, or .json with --pretty)",
     )
     parser.add_argument(
         "--max-spacegroup",
@@ -617,6 +617,11 @@ def main():
         type=int,
         default=5,
         help="Print progress every N groups (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--pretty",
+        action="store_true",
+        help="Write indented, uncompressed JSON.",
     )
     args = parser.parse_args()
 
@@ -681,9 +686,13 @@ def main():
                 flush=True,
             )
 
-    print(f"Writing {args.output} ...", flush=True)
-    with open(args.output, "w", encoding="utf-8") as f:
-        json.dump({str(k): result[k] for k in numbers}, f, indent=2)
+    out_path = resolve_output_path(args.output, "maximal_subgroup_relations", args.pretty)
+    print(f"Writing {out_path} ...", flush=True)
+    write_json(
+        out_path,
+        {str(k): result[k] for k in numbers},
+        pretty=args.pretty,
+    )
 
     total_edges = sum(len(v) for v in result.values())
     print(f"Done. Stored {total_edges} relations.", flush=True)

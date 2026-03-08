@@ -22,12 +22,14 @@ Keys in symmetry_basics.json are the Hall symbols in computer notation
 import json
 import re
 import argparse
-import bz2
+from pathlib import Path
 from fractions import Fraction
 
 from cctbx import sgtbx, uctbx
 from cctbx.sgtbx import harker
 import numpy as np
+
+from json_io import resolve_output_path, write_json
 
 
 # -------
@@ -1818,9 +1820,18 @@ def extract_sg_properties(sgi):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "--human-readable",
+        "--output",
+        type=Path,
+        default=None,
+        help=(
+            "Output path (default: symmetry_basics.json.gz, "
+            "or symmetry_basics.json with --pretty)"
+        ),
+    )
+    parser.add_argument(
+        "--pretty",
         action="store_true",
-        help="Write indented, uncompressed JSON (symmetry_basics.json).",
+        help="Write indented, uncompressed JSON.",
     )
     args = parser.parse_args()
 
@@ -1945,14 +1956,8 @@ def main():
 
         output[hall_key] = entry
 
-    if args.human_readable:
-        out_path = "symmetry_basics.json"
-        with open(out_path, "w", encoding="utf-8") as f:
-            json.dump(output, f, ensure_ascii=False, indent=2)
-    else:
-        out_path = "symmetry_basics.json.bz2"
-        with bz2.open(out_path, "wt", encoding="utf-8") as f:
-            json.dump(output, f, ensure_ascii=False, separators=(",", ":"))
+    out_path = resolve_output_path(args.output, "symmetry_basics", args.pretty)
+    write_json(out_path, output, pretty=args.pretty, ensure_ascii=False)
 
     alias_count = sum(1 for v in output.values() if "hm_short_aliases" in v)
     print(f"\nWrote {out_path}  ({len(output)} Hall symbol entries, "

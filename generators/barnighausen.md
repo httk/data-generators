@@ -24,6 +24,11 @@ results = barnighausen_step(from_sg, to_sg)   # list of dicts, or []
 Returns a `list[dict]`.  Returns `[]` if H is not a subgroup of G.  Returns a
 single dict with the identity transform when `from_sg == to_sg`.
 
+This is the low-level mathematical API. The generated Hall-keyed dataset
+`barnighausen_hall.json` intentionally omits exact self-pairs
+(`from_hall == to_hall`); those same-Hall equivalences are meant to be covered
+by the commensurator and Euclidean-normalizer datasets instead.
+
 Each dict has four keys:
 
 ```
@@ -94,7 +99,7 @@ Example (I4/mmm → P4/mmm, G-WP 'o' mult=32, H-WP 'u' mult=16, index=2):
 #### `H-first-orbit-xyz`
 
 The `first_orbit` string for the matched H Wyckoff position in H's conventional
-setting (sourced from `spacegroup_data.json` via `simplify_wyckoff`).
+setting (sourced from `symmetry_basics.json` via `simplify_wyckoff`).
 Examples: `"0,0,0"`, `"x,0,z"`, `"x,y,z"`.
 
 #### `affine_3x4`

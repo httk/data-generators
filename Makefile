@@ -2,37 +2,40 @@ PYTHON ?= python3
 
 .PHONY: data clean format format-check typecheck_pyright typecheck lint
 
-data: data/spgpinfo_sitesym_orbits_affine.json data/symmetry_basics.json
+data: data/symmetry_basics.json.gz data/maximal_subgroup_relations.json.gz data/barnighausen_std.json.gz data/cell_commensurator_std.json.gz data/euclidian_normalizer.json.gz data/continuous_euclidian_normalizer_hall.json.gz data/ita_to_hall_entry.json.gz
 
 clean:
 	find . -name "*.pyc" -print0 | xargs -0 rm -f
 	find . -name "*~" -print0 | xargs -0 rm -f
 	find . -name "__pycache__" -print0 | xargs -0 rm -rf
 
-data/spgpinfo_sitesym_orbits_affine.json:
+data/spgpinfo_sitesym_orbits_affine.json.gz:
 	cd data && $(PYTHON) ../generators/cctbx_to_orbits_affine.py
 
 #echo '7ebc884a5f76eacdc511ff41573cfec15fa4f0d3a640ab16a78dca55963f19ef data/spgpinfo_sitesym_orbits_affine.json' | sha256sum -c -
 
-data/symmetry_basics.json:
-	cd data && $(PYTHON) ../generators/generate_basics_hall.py --human-readable
+data/symmetry_basics.json.gz:
+	cd data && $(PYTHON) ../generators/generate_basics_hall.py
 
-data/maximal_subgroup_relations.json:
+data/maximal_subgroup_relations.json.gz:
 	cd data && $(PYTHON) ../generators/generate_maximal_subgroup_relations.py
 
-data/barnighausen_std.json:
+data/barnighausen_std.json.gz:
 	cd data && $(PYTHON) ../generators/generate_barnighausen_std.py
 
-data/commensurator_std.json:
-	cd data && $(PYTHON) ../generators/generate_commensurator_std.py
+data/cell_commensurator_std.json.gz:
+	cd data && $(PYTHON) ../generators/generate_cell_commensurator_std.py
 
-data/euclidian_normalizer.json:
+data/cell_commensurator_hall.json.gz:
+	cd data && $(PYTHON) ../generators/generate_cell_commensurator_hall.py
+
+data/euclidian_normalizer.json.gz:
 	cd data && $(PYTHON) ../generators/generate_euclidian_normalizer.py
 
-data/continuous_euclidian_normalizer_hall.json:
+data/continuous_euclidian_normalizer_hall.json.gz:
 	cd data && $(PYTHON) ../generators/generate_continuous_euclidian_normalizer_hall.py
 
-data/ita_to_hall_entry.json:
+data/ita_to_hall_entry.json.gz:
 	cd data && $(PYTHON) ../generators/generate_ita_to_hall_entry.py
 
 format:

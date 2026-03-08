@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate commensurator transforms for ITA standard settings.
+"""Generate cell commensurator transforms for ITA standard settings.
 
 For each ITA space-group number, this script searches transformation matrices
 ``P`` with ``det(P) = 1..max_index`` (default 9) such that there exists at
@@ -31,7 +31,6 @@ All values are serialized as exact strings so Fractions round-trip losslessly.
 from __future__ import annotations
 
 import argparse
-import json
 import multiprocessing as mp
 import os
 import sys
@@ -50,6 +49,7 @@ _DATA_DIR = _ROOT / "data"
 sys.path.insert(0, str(_ROOT))
 
 from generators import barnighausen as _bh
+from json_io import resolve_output_path, write_json
 
 
 _G_MAX_INDEX = 9
@@ -58,17 +58,17 @@ _G_MAX_INDEX = 9
 def _parse_args():
     parser = argparse.ArgumentParser(
         description=(
-            "Generate commensurator transforms for ITA standard settings up to "
-            "a maximum index, deduplicated under normalizer equivalence."
+            "Generate cell commensurator transforms for ITA standard settings "
+            "up to a maximum index, deduplicated under normalizer equivalence."
         )
     )
     parser.add_argument(
         "--output",
         type=Path,
-        default=_DATA_DIR / "commensurator_std.json",
+        default=None,
         help=(
-            "Output path for generated commensurator data "
-            f"(default: {_DATA_DIR / 'commensurator_std.json'})"
+            "Output path for generated cell commensurator data "
+            f"(default: {_DATA_DIR / 'cell_commensurator_std.json.gz'}, or .json with --pretty)"
         ),
     )
     parser.add_argument(
@@ -300,13 +300,11 @@ def main():
 
     output = {str(ita): result_map[str(ita)] for ita in ita_numbers}
 
-    print(f"Writing {args.output} ...", flush=True)
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    with args.output.open("w", encoding="utf-8") as f:
-        if args.pretty:
-            json.dump(output, f, ensure_ascii=False, indent=2)
-        else:
-            json.dump(output, f, ensure_ascii=False, separators=(",", ":"))
+    out_path = resolve_output_path(
+        args.output, str(_DATA_DIR / "cell_commensurator_std"), args.pretty
+    )
+    print(f"Writing {out_path} ...", flush=True)
+    write_json(out_path, output, pretty=args.pretty, ensure_ascii=False)
 
     elapsed = time.time() - started
     print(f"Done in {elapsed:.1f}s", flush=True)

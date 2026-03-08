@@ -28,7 +28,6 @@ Output shape
 from __future__ import annotations
 
 import argparse
-import json
 import multiprocessing as mp
 import os
 import sys
@@ -47,6 +46,7 @@ _DATA_DIR = _ROOT / "data"
 sys.path.insert(0, str(_ROOT))
 
 from generators.generate_basics_hall import VARS, parse_linear
+from json_io import load_json, resolve_output_path, write_json
 
 
 def _parse_args():
@@ -59,19 +59,19 @@ def _parse_args():
     parser.add_argument(
         "--symmetry-basics",
         type=Path,
-        default=_DATA_DIR / "symmetry_basics.json",
+        default=_DATA_DIR / "symmetry_basics.json.gz",
         help=(
-            "Path to symmetry_basics.json "
-            f"(default: {_DATA_DIR / 'symmetry_basics.json'})"
+            "Path to symmetry_basics.json.gz "
+            "(falls back to .json if present)"
         ),
     )
     parser.add_argument(
         "--output",
         type=Path,
-        default=_DATA_DIR / "continuous_euclidian_normalizer_hall.json",
+        default=None,
         help=(
             "Output JSON path "
-            f"(default: {_DATA_DIR / 'continuous_euclidian_normalizer_hall.json'})"
+            f"(default: {_DATA_DIR / 'continuous_euclidian_normalizer_hall.json.gz'}, or .json with --pretty)"
         ),
     )
     parser.add_argument(
@@ -297,8 +297,7 @@ def main():
     args = _parse_args()
 
     print(f"Loading {args.symmetry_basics} ...", flush=True)
-    with args.symmetry_basics.open(encoding="utf-8") as f:
-        data = json.load(f)
+    data = load_json(args.symmetry_basics)
 
     if args.hall_key:
         missing = [hk for hk in args.hall_key if hk not in data]
@@ -345,14 +344,13 @@ def main():
 
     ordered = {hk: output[hk] for hk in hall_keys}
 
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    print(f"Writing {args.output} ...", flush=True)
-    with args.output.open("w", encoding="utf-8") as f:
-        if args.pretty:
-            json.dump(ordered, f, ensure_ascii=False, indent=2)
-        else:
-            json.dump(ordered, f, ensure_ascii=False, separators=(",", ":"))
-        f.write("\n")
+    out_path = resolve_output_path(
+        args.output,
+        str(_DATA_DIR / "continuous_euclidian_normalizer_hall"),
+        args.pretty,
+    )
+    print(f"Writing {out_path} ...", flush=True)
+    write_json(out_path, ordered, pretty=args.pretty, ensure_ascii=False)
 
     elapsed = time.time() - started
     print(f"Done in {elapsed:.1f}s", flush=True)

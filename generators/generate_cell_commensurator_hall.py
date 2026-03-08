@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate commensurator transforms for each Hall setting.
+"""Generate cell commensurator transforms for each Hall setting.
 
 For every Hall symbol in ``symmetry_basics.json``, this script searches
 transformation matrices ``P`` with ``det(P) = 1..max_index`` (default 9) such
@@ -31,7 +31,6 @@ lossless round-tripping, with the shape:
 from __future__ import annotations
 
 import argparse
-import json
 import multiprocessing as mp
 import os
 import sys
@@ -50,6 +49,7 @@ _DATA_DIR = _ROOT / "data"
 sys.path.insert(0, str(_ROOT))
 
 from generators import barnighausen as _bh
+from json_io import load_json, resolve_output_path, write_json
 
 
 # Worker globals
@@ -59,26 +59,26 @@ _G_MAX_INDEX = 9
 def _parse_args():
     parser = argparse.ArgumentParser(
         description=(
-            "Generate commensurator transforms per Hall symbol up to a maximum "
-            "index, deduplicated under normalizer equivalence."
+            "Generate cell commensurator transforms per Hall symbol up to a "
+            "maximum index, deduplicated under normalizer equivalence."
         )
     )
     parser.add_argument(
         "--spacegroup-data",
         type=Path,
-        default=_DATA_DIR / "symmetry_basics.json",
+        default=_DATA_DIR / "symmetry_basics.json.gz",
         help=(
-            "Path to symmetry_basics.json "
-            f"(default: {_DATA_DIR / 'symmetry_basics.json'})"
+            "Path to symmetry_basics.json.gz "
+            "(falls back to .json if present)"
         ),
     )
     parser.add_argument(
         "--output",
         type=Path,
-        default=_DATA_DIR / "commensurator_hall.json",
+        default=None,
         help=(
-            "Output path for generated commensurator data "
-            f"(default: {_DATA_DIR / 'commensurator_hall.json'})"
+            "Output path for generated cell commensurator data "
+            f"(default: {_DATA_DIR / 'cell_commensurator_hall.json.gz'}, or .json with --pretty)"
         ),
     )
     parser.add_argument(
@@ -270,8 +270,7 @@ def main():
     _G_MAX_INDEX = int(args.max_index)
 
     print(f"Loading {args.spacegroup_data} ...", flush=True)
-    with args.spacegroup_data.open(encoding="utf-8") as f:
-        sg_data = json.load(f)
+    sg_data = load_json(args.spacegroup_data)
 
     if args.hall_key:
         missing = [hk for hk in args.hall_key if hk not in sg_data]
@@ -322,13 +321,11 @@ def main():
 
     output = {hk: result_map[hk] for hk in hall_keys}
 
-    print(f"Writing {args.output} ...", flush=True)
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    with args.output.open("w", encoding="utf-8") as f:
-        if args.pretty:
-            json.dump(output, f, ensure_ascii=False, indent=2)
-        else:
-            json.dump(output, f, ensure_ascii=False, separators=(",", ":"))
+    out_path = resolve_output_path(
+        args.output, str(_DATA_DIR / "cell_commensurator_hall"), args.pretty
+    )
+    print(f"Writing {out_path} ...", flush=True)
+    write_json(out_path, output, pretty=args.pretty, ensure_ascii=False)
 
     elapsed = time.time() - started
     print(f"Done in {elapsed:.1f}s", flush=True)
