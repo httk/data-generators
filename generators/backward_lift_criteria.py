@@ -62,6 +62,19 @@ class RoleImage:
         return len(self.image_local_matrix)
 
 
+def role_id_for_piece(split_pieces: list[list], piece_index: int) -> int:
+    """Return the local role id of one split piece within its subgroup label."""
+    target_label = split_pieces[piece_index][0]
+    role_id = 0
+    for idx, piece in enumerate(split_pieces):
+        if piece[0] != target_label:
+            continue
+        if idx == piece_index:
+            return role_id
+        role_id += 1
+    raise IndexError(f"Invalid piece_index {piece_index} for split pieces")
+
+
 def _parse_linear_expr(expr: str) -> tuple[dict[str, Fraction], Fraction]:
     """Parse one linear expression over x,y,z with optional rational constants.
 
@@ -408,6 +421,56 @@ def build_role_images_for_parent(parent_first_orbit: str,
         subgroup_wyckoff,
         parent_orbit_affine_indices=parent_orbit_affine_indices,
         parent_orbit_affines=parent_orbit_affines,
+    )
+
+
+def build_piece_role_image(parent_first_orbit: str,
+                           split_pieces: list[list],
+                           piece_index: int,
+                           subgroup_wyckoff: dict[str, dict],
+                           *,
+                           parent_orbit_index: int = 0,
+                           parent_orbit_affines: list[list[list[str]]] | None = None) -> RoleImage:
+    """Build one split-piece image for a chosen parent orbit-member index."""
+    parent_rep = build_parametric_orbit(parent_first_orbit)
+    subgroup_label, _subgroup_orbit_expr, affine_json = split_pieces[piece_index]
+    role_id = role_id_for_piece(split_pieces, piece_index)
+    subgroup_orbit = build_parametric_orbit(
+        subgroup_wyckoff[subgroup_label]["first_orbit"]
+    )
+    affine = [[Fraction(value) for value in row] for row in affine_json]
+    if parent_orbit_affines is not None:
+        orbit_affine = [
+            [Fraction(value) for value in row]
+            for row in parent_orbit_affines[parent_orbit_index]
+        ]
+        parent_image = apply_parent_orbit_affine_to_parent_rep(orbit_affine, parent_rep)
+        image_3d = apply_affine_to_parent_rep(
+            affine,
+            ParametricOrbit(
+                matrix=parent_image.matrix,
+                offset=parent_image.offset,
+                decode_matrix=parent_rep.decode_matrix,
+                decode_offset=parent_rep.decode_offset,
+            ),
+        )
+    else:
+        image_3d = apply_affine_to_parent_rep(affine, parent_rep)
+    local_matrix = _matmul(subgroup_orbit.decode_matrix, image_3d.matrix)
+    local_offset = [
+        _normalize_mod1(lhs + rhs)
+        for lhs, rhs in zip(
+            _matvec(subgroup_orbit.decode_matrix, image_3d.offset),
+            subgroup_orbit.decode_offset,
+        )
+    ]
+    return RoleImage(
+        role_ref=(subgroup_label, role_id),
+        subgroup_label=subgroup_label,
+        subgroup_orbit=subgroup_orbit,
+        image_3d=image_3d,
+        image_local_matrix=local_matrix,
+        image_local_offset=local_offset,
     )
 
 
