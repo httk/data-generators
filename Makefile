@@ -2,7 +2,7 @@ PYTHON ?= python3
 
 .PHONY: data clean format format-check typecheck_pyright typecheck lint
 
-data: data/symmetry_basics.json.gz data/maximal_subgroup_relations.json.gz data/barnighausen_std.json.gz data/cell_commensurator_std.json.gz data/euclidian_normalizer.json.gz data/continuous_euclidian_normalizer_hall.json.gz data/ita_to_hall_entry.json.gz
+data: data/symmetry_basics.json.gz data/maximal_subgroup_relations.json.gz data/barnighausen_std.json.gz data/backward_lift_criteria_std.json.gz data/cell_commensurator_std.json.gz data/euclidian_normalizer.json.gz data/continuous_euclidian_normalizer_hall.json.gz data/ita_to_hall_entry.json.gz
 
 clean:
 	find . -name "*.pyc" -print0 | xargs -0 rm -f
@@ -22,6 +22,9 @@ data/maximal_subgroup_relations.json.gz:
 
 data/barnighausen_std.json.gz:
 	cd data && $(PYTHON) ../generators/generate_barnighausen_std.py
+
+data/backward_lift_criteria_std.json.gz:
+	cd data && $(PYTHON) ../generators/generate_backward_lift_criteria_std.py
 
 data/cell_commensurator_std.json.gz:
 	cd data && $(PYTHON) ../generators/generate_cell_commensurator_std.py
