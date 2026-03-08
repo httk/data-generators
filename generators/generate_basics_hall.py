@@ -162,22 +162,23 @@ def _canonicalize_affine(aff):
     """Canonicalize translation components to [0, 1)."""
     a = [row[:] for row in aff]
     for i in range(3):
-        t = a[i][3] % 1.0
-        if abs(t - 1.0) < 1e-10:
-            t = 0.0
-        a[i][3] = t
+        a[i][3] = a[i][3] % 1
     return a
 
 
 def _affine_sort_key(aff):
-    """Sort key with rounding to avoid float precision issues."""
-    return tuple(round(x, 10) for row in aff for x in row)
+    """Sort key for exact Fraction-valued affine matrices."""
+    return tuple((x.numerator, x.denominator) for row in aff for x in row)
 
 
 def _canonicalize_and_sort_affines(affines):
     """Canonicalize translations to [0,1) and sort deterministically."""
     canon = [_canonicalize_affine(a) for a in affines]
     return sorted(canon, key=_affine_sort_key)
+
+
+def _serialize_affine(aff):
+    return [[_frac_string(value) for value in row] for row in aff]
 
 
 # ---------------------------------------------------------------------------
@@ -1297,7 +1298,7 @@ def simplify_wyckoff(wp, sg):
     first_orbit : str
         Algebraic expression for the representative site (matches old_data
         first_orbit convention).
-    orbit_affine : list of 4×4 float lists
+    orbit_affine : list of 4×4 Fraction lists
         Affine matrices for each orbit position, canonicalized and sorted.
         orbit_affine[0] corresponds to first_orbit.
     hasfreedom : list of bool, length 3
@@ -1363,8 +1364,8 @@ def simplify_wyckoff(wp, sg):
     # --- Build (affine, orbit_xyz_string) pairs for each op ---
     pairs = []
     for op in ops:
-        affine = [[0.0] * 4 for _ in range(4)]
-        affine[3][3] = 1.0
+        affine = [[Fraction(0)] * 4 for _ in range(4)]
+        affine[3][3] = Fraction(1)
         orbit_parts = []
 
         for row_idx, expr in enumerate(op.as_xyz().split(",")):
@@ -1387,9 +1388,9 @@ def simplify_wyckoff(wp, sg):
             for j in range(n_forms):
                 coeff = sol[j]
                 col = param_names_list.index(forms[j][2])
-                affine[row_idx][col] = float(coeff)
+                affine[row_idx][col] = coeff
                 const_correction += coeff * forms[j][1]
-            affine[row_idx][3] = float(k - const_correction)
+            affine[row_idx][3] = k - const_correction
 
         pairs.append((affine, ",".join(orbit_parts)))
 
@@ -1457,7 +1458,7 @@ def wyckoff_for_hall(hall_key, sgi):
             "sitesym": sitesym,
             "hasfreedom": hasfreedom,
             "first_orbit": first_orbit,
-            "orbit_affine": orbit_affine,
+            "orbit_affine": [_serialize_affine(aff) for aff in orbit_affine],
             "orbit_xyz": orbit_xyz,
         }
 
@@ -1495,9 +1496,15 @@ def _flip_sg98_wp_e(wp_e):
     # Flip x-column (column 0) in all affine matrices, then re-sort
     for aff in wp_e["orbit_affine"]:
         for row in range(3):
-            aff[row][0] = -aff[row][0]
+            aff[row][0] = _frac_string(-Fraction(str(aff[row][0])))
     wp_e["orbit_affine"] = [
-        a for a in _canonicalize_and_sort_affines(wp_e["orbit_affine"])
+        _serialize_affine(a)
+        for a in _canonicalize_and_sort_affines(
+            [
+                [[Fraction(str(value)) for value in row] for row in aff]
+                for aff in wp_e["orbit_affine"]
+            ]
+        )
     ]
 
     # Flip x ↔ -x in all orbit_xyz strings

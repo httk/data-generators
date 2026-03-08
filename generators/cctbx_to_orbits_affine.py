@@ -16,9 +16,11 @@ from generate_basics_hall import (
     _canon_const,
     fmt_fraction,
     fmt_param_expr,
+    _frac_string,
     _canonicalize_affine,
     _affine_sort_key,
     _canonicalize_and_sort_affines,
+    _serialize_affine,
     oriented_sitesym,
     E_GLIDE_RENAMES,
     simplify_wyckoff,
@@ -124,8 +126,16 @@ def wyckoff_for_space_group(number: int):
         wp_e["first_orbit"] = "-x,x,0"
         for aff in wp_e["affine"]:
             for row in range(3):
-                aff[row][0] = -aff[row][0]
-        wp_e["affine"] = _canonicalize_and_sort_affines(wp_e["affine"])
+                aff[row][0] = _frac_string(-Fraction(str(aff[row][0])))
+        wp_e["affine"] = [
+            _serialize_affine(a)
+            for a in _canonicalize_and_sort_affines(
+                [
+                    [[Fraction(str(value)) for value in row] for row in aff]
+                    for aff in wp_e["affine"]
+                ]
+            )
+        ]
 
     return out
 
