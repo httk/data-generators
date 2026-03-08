@@ -1748,6 +1748,54 @@ def _extract_harker_planes(sg):
     ]
 
 
+def _frac_string(value):
+    frac = value if isinstance(value, Fraction) else Fraction(str(value))
+    if frac.denominator == 1:
+        return str(frac.numerator)
+    return f"{frac.numerator}/{frac.denominator}"
+
+
+def _serialize_asu_expr(expr):
+    if expr is None:
+        return None
+
+    if hasattr(expr, "lhs") and hasattr(expr, "rhs") and hasattr(expr, "op"):
+        return {
+            "kind": "expr",
+            "ascii": str(expr),
+            "xyz": expr.as_xyz(),
+            "op": str(expr.op),
+            "lhs": _serialize_asu_expr(expr.lhs),
+            "rhs": _serialize_asu_expr(expr.rhs),
+        }
+
+    return _serialize_asu_cut(expr)
+
+
+def _serialize_asu_cut(cut):
+    return {
+        "kind": "cut",
+        "ascii": str(cut),
+        "xyz": cut.as_xyz(),
+        "inclusive": bool(cut.inclusive),
+        "base_symbol": cut.base_symbol(),
+        "normal": [_frac_string(value) for value in cut.n],
+        "const": _frac_string(cut.c),
+        "condition": _serialize_asu_expr(cut.cut_expr),
+    }
+
+
+def _extract_direct_space_asu(sgi):
+    asu = sgi.direct_space_asu()
+    shape_only = asu.shape_only()
+    return {
+        "ascii": " & ".join(cut.as_xyz() for cut in asu.cuts),
+        "cuts": [_serialize_asu_cut(cut) for cut in asu.cuts],
+        "shape_only_ascii": " & ".join(cut.as_xyz() for cut in shape_only.cuts),
+        "shape_only_cuts": [_serialize_asu_cut(cut) for cut in shape_only.cuts],
+    }
+
+
 def extract_sg_properties(sgi):
     """All space-group-level properties for one setting.
 
@@ -1793,6 +1841,7 @@ def extract_sg_properties(sgi):
         "is_reference_setting": bool(sgi.is_reference_setting()),
         # Asymmetric unit (brick)
         "asym_unit":         str(sgtbx.brick(sg_type)),
+        "direct_space_asu":  _extract_direct_space_asu(sgi),
         # Full symmetry operations
         "symops":            _extract_symops(sg),
         # Representative symmetry operations (one per coset of centering translations)
