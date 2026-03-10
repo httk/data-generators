@@ -20,7 +20,14 @@ lossless round-tripping, with the shape:
     {
       "<hall_key>": {
         "affine_commensurator": [
-          {"index": <int>, "P": [[...], [...], [...]], "p": [...]},
+          {
+            "index": <int>,
+            "transformation_matrix": [[...], [...], [...]],
+            "origin_shift": [...],
+            "wyckoff_splitting": {...},
+            "P": [[...], [...], [...]],      # legacy alias
+            "p": [...],                      # legacy alias
+          },
           ...
         ]
       },
@@ -173,6 +180,31 @@ def _serialize_shift(p):
     return [_as_exact_str(v) for v in p]
 
 
+def _convert(obj):
+    if isinstance(obj, Fraction):
+        return str(obj)
+    if isinstance(obj, dict):
+        return {k: _convert(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_convert(v) for v in obj]
+    return obj
+
+
+def _serialize_transform_entry(sgi, sg, index, P, p):
+    matrix = _serialize_matrix(P)
+    shift = _serialize_shift(p)
+    splitting = _convert(_bh._wyckoff_splitting(sgi, sg, sgi, sg, P, p))
+    return {
+        "index": index,
+        "transformation_matrix": matrix,
+        "origin_shift": shift,
+        "wyckoff_splitting": splitting,
+        # Keep legacy keys for transition compatibility.
+        "P": matrix,
+        "p": shift,
+    }
+
+
 def _valid_transforms_for_hall(hall_key):
     hall_symbol = hall_key.replace("_", " ")
     sgi = sgtbx.space_group_info(symbol=f"Hall: {hall_symbol}")
@@ -246,13 +278,7 @@ def _valid_transforms_for_hall(hall_key):
 
         classes = sorted(by_norm_class.values(), key=lambda item: item[0])
         for _score, P, p in classes:
-            items.append(
-                {
-                    "index": index,
-                    "P": _serialize_matrix(P),
-                    "p": _serialize_shift(p),
-                }
-            )
+            items.append(_serialize_transform_entry(sgi, sg, index, P, p))
 
     return {"affine_commensurator": items}
 

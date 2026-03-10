@@ -197,6 +197,24 @@ def _serialize_op(op):
     }
 
 
+def _comm_transform_matrix(item: dict):
+    matrix = item.get("transformation_matrix")
+    if matrix is None:
+        matrix = item.get("P")
+    if matrix is None:
+        raise KeyError("Commensurator entry missing transformation matrix (expected transformation_matrix or P)")
+    return matrix
+
+
+def _comm_origin_shift(item: dict):
+    shift = item.get("origin_shift")
+    if shift is None:
+        shift = item.get("p")
+    if shift is None:
+        raise KeyError("Commensurator entry missing origin shift (expected origin_shift or p)")
+    return shift
+
+
 def _build_affine_images_for_ita(ita: int, hall_entry: str, euclidian_data: dict, comm_data: dict):
     base_ops = [(_identity(), _zero())]
     base_ops.extend(
@@ -204,7 +222,7 @@ def _build_affine_images_for_ita(ita: int, hall_entry: str, euclidian_data: dict
         for symop in euclidian_data[hall_entry]["euclidian_normalizer"]["symops"]
     )
     base_ops.extend(
-        _invert((_qmat(item["P"]), _qvec(item["p"])))
+        _invert((_qmat(_comm_transform_matrix(item)), _qvec(_comm_origin_shift(item))))
         for item in comm_data[str(int(ita))]["affine_commensurator"]
     )
 
