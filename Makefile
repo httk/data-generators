@@ -2,7 +2,7 @@ PYTHON ?= python3
 
 .PHONY: data clean format format-check typecheck_pyright typecheck lint
 
-data: data/symmetry_basics.json.gz data/maximal_subgroup_relations.json.gz data/barnighausen_std.json.gz data/backward_lift_criteria_std.json.gz data/barnighausen_std_canonical_orbit_origins.json.gz data/barnighausen_std_piece_mapping_images.json.gz data/cell_commensurator_std.json.gz data/euclidian_normalizer.json.gz data/continuous_euclidian_normalizer_hall.json.gz data/ita_to_hall_entry.json.gz data/hall_to_ita_standard_transform.json.gz data/same_group_affine_images_std.json.gz data/pointgroup_basics.json.gz
+data: data/symmetry_basics.json.gz data/maximal_subgroup_relations.json.gz data/barnighausen_std.json.gz data/backward_lift_criteria_std.json.gz data/barnighausen_std_canonical_orbit_origins.json.gz data/barnighausen_std_piece_mapping_images.json.gz data/cell_commensurator_std.json.gz data/euclidian_normalizer.json.gz data/continuous_euclidian_normalizer_hall.json.gz data/ita_to_hall_entry.json.gz data/hall_to_ita_standard_transform.json.gz data/same_group_affine_images_std.json.gz data/pointgroup_basics.json.gz data/affine_normalizer_cosets.json.gz
 
 clean:
 	find . -name "*.pyc" -print0 | xargs -0 rm -f
@@ -55,6 +55,9 @@ data/same_group_affine_images_std.json.gz:
 
 data/pointgroup_basics.json.gz:
 	cd data && $(PYTHON) ../generators/generate_pointgroup_basics.py
+
+data/affine_normalizer_cosets.json.gz:
+	cd data && $(PYTHON) ../generators/generate_affine_normalizer_cosets.py
 
 format:
 	$(PYTHON) -m ruff check generators --select F401 --fix
