@@ -952,7 +952,9 @@ _SUPERSCRIPT_MAP = {
     "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴",
     "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹",
     "+": "⁺", "-": "⁻", "=": "⁼", "(": "⁽", ")": "⁾",
-    "n": "ⁿ", "i": "ⁱ",
+    "a": "ᵃ", "b": "ᵇ", "c": "ᶜ",
+    "i": "ⁱ", "n": "ⁿ",
+    "x": "ˣ", "y": "ʸ", "z": "ᶻ",
 }
 
 
@@ -1028,10 +1030,11 @@ def _hall_generator_latex(token):
 
     Converts:
       - Leading '-' before digit N    →  \\overline{N}       (improper rotation)
-      - Digit N followed by digit k   →  Nk                  (screw: '31', '61', etc.)
+      - Digit N followed by digit k   →  N_{k}               (screw: '3_1', '6_1', etc.)
       - '"' in codes                  →  ^{\\prime\\prime}   (superscript double-prime)
       - '*' in codes                  →  ^{*}                (superscript star)
-      - Remaining letter codes        →  _{\\mathit{codes}}  (subscript in italic)
+      - x/y/z in codes                →  ^{\\mathit{xyz}}    (superscript axis in italic)
+      - Remaining letter codes        →  _{\\mathit{codes}}  (subscript translation in italic)
     """
     improper = token.startswith('-')
     s = token[1:] if improper else token
@@ -1043,26 +1046,34 @@ def _hall_generator_latex(token):
     rest = s[1:]
 
     # A digit immediately following the rotation order is the screw index
-    # (e.g. 31, 32, 61, 65); rendered as a two-character number, not a subscript.
+    # (e.g. 31, 32, 61, 65); render as a subscript.
     if rest and rest[0].isdigit():
-        rotation_str = n + rest[0]
+        screw_digit = rest[0]
         codes = rest[1:]
     else:
-        rotation_str = n
+        screw_digit = ''
         codes = rest
 
-    # Direction markers become superscripts; letter codes become a subscript.
+    # Direction markers and axis letters become superscripts;
+    # translation letters become a subscript.
     superscript = ''
+    superscript_axis = ''
     subscript_chars = ''
     for ch in codes:
         if ch == '"':
             superscript += '^{\\prime\\prime}'
         elif ch == '*':
             superscript += '^{*}'
+        elif ch in {'x', 'y', 'z'}:
+            superscript_axis += ch
         else:
             subscript_chars += ch
 
-    result = ('\\overline{' + rotation_str + '}') if improper else rotation_str
+    result = ('\\overline{' + n + '}') if improper else n
+    if screw_digit:
+        result += '_{' + screw_digit + '}'
+    if superscript_axis:
+        result += '^{\\mathit{' + superscript_axis + '}}'
     result += superscript
     if subscript_chars:
         result += '_{\\mathit{' + subscript_chars + '}}'
@@ -1077,8 +1088,9 @@ def hall_key_to_latex(hall_key):
     - Lattice letter        : \\mathit{L}              (italic)
     - Inverted lattice -L   : \\overline{\\mathit{L}}
     - Improper rotation -N  : \\overline{N}
-    - Screw axis Nk         : Nk  (e.g. '31', '61'; digit as two-char number)
-    - Translation/axis codes: _{\\mathit{codes}}       (subscript in italic)
+    - Screw axis Nk         : N_{k} (e.g. '3_1', '6_1')
+    - Axis codes x/y/z      : ^{\\mathit{xyz}}         (superscript in italic)
+    - Translation codes     : _{\\mathit{codes}}       (subscript in italic)
     - Direction marker '"'  : ^{\\prime\\prime}        (superscript double-prime)
     - Direction marker '*'  : ^{*}                     (superscript star)
     - Origin-shift vector   : (a\\ b\\ c)              (space-separated integers)
@@ -1089,7 +1101,7 @@ def hall_key_to_latex(hall_key):
     'p_1'              → '\\(\\mathit{P}\\ 1\\)'
     '-p_1'             → '\\(\\overline{\\mathit{P}}\\ 1\\)'
     'p_-2y'            → '\\(\\mathit{P}\\ \\overline{2}_{\\mathit{y}}\\)'
-    'p_31_2_(0_0_4)'   → '\\(\\mathit{P}\\ 31\\ 2\\ (0\\ 0\\ 4)\\)'
+    'p_31_2_(0_0_4)'   → '\\(\\mathit{P}\\ 3_{1}\\ 2\\ (0\\ 0\\ 4)\\)'
     'r_3_-2"'          → '\\(\\mathit{R}\\ 3\\ \\overline{2}^{\\prime\\prime}\\)'
     'c_2_2_-1ac'       → '\\(\\mathit{C}\\ 2\\ 2\\ \\overline{1}_{\\mathit{ac}}\\)'
     """
