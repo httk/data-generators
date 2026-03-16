@@ -804,6 +804,53 @@ def _hm_entry_to_ascii(hm_entry):
     return re.sub(r"\s+", "_", raw)
 
 
+def _hm_spaced_to_ascii_tokens(hm_spaced):
+    """Convert spaced HM tokens to underscore-separated ASCII for hm_to_latex.
+
+    Example:
+      "P 2_1/b 2_1/a 2/m" -> "P_21/b_21/a_2/m"
+    """
+    parts = hm_spaced.split()
+    if not parts:
+        return hm_spaced
+
+    def normalize_token(tok):
+        return re.sub(r"([2346])_([1-5])", r"\1\2", tok)
+
+    return "_".join([parts[0]] + [normalize_token(tok) for tok in parts[1:]])
+
+
+def _build_hm_symbols_for_setting(hall_key, sgi, hm_entry_ascii):
+    """Build short/full/extended HM symbols for one Hall setting.
+
+    Returns:
+      hm_short, hm_short_ascii, hm_full, hm_full_ascii, hm_extended, hm_extended_ascii
+    """
+    del hall_key, hm_entry_ascii
+
+    # cctbx setting symbol in spaced form for the active Hall setting.
+    hm_full = sgi.type().lookup_symbol()
+    hm_full_ascii = _apply_e_glide_rename_to_ascii(_hm_entry_to_ascii(hm_full))
+    hm_full = hm_full_ascii.replace("_", " ")
+
+    # cctbx-derived short symbol from the setting symbol.
+    hm_short_ascii = hm_extended_to_short_ascii(hm_full_ascii, ita=sgi.type().number())
+    hm_short = hm_short_ascii.replace("_", "")
+
+    # True IUCr extended HM requires explicit enumeration of coexisting symmetry
+    # operations per direction. As an accuracy-first default, use the full symbol.
+    hm_extended = hm_full
+    hm_extended_ascii = hm_full_ascii
+    return (
+        hm_short,
+        hm_short_ascii,
+        hm_full,
+        hm_full_ascii,
+        hm_extended,
+        hm_extended_ascii,
+    )
+
+
 def hm_extended_to_short_ascii(hm, ita=None):
     """Convert extended underscore HM entry to short underscore HM symbol.
 
@@ -1946,13 +1993,17 @@ def main():
         hall_sym = hall_key.replace("_", " ")
         sgi = sgtbx.space_group_info(symbol=f"Hall: {hall_sym}")
         ita = sgi.type().number()
-        hm_symbol = setting_hm_symbol(sgi)
         hm_entry_ascii = _hm_entry_to_ascii(hm_entry)
-        hm_symbol_ascii = hm_extended_to_short_ascii(hm_entry_ascii, ita=ita)
-        hm_symbol_ascii = _apply_e_glide_rename_to_ascii(hm_symbol_ascii)
-        hm_extended = hm_entry_ascii.replace("_", " ")
+        (
+            hm_short,
+            hm_short_ascii,
+            hm_full,
+            hm_full_ascii,
+            hm_extended,
+            hm_extended_ascii,
+        ) = _build_hm_symbols_for_setting(hall_key, sgi, hm_entry_ascii)
 
-        print(f"[{idx:3d}/{total}] {hall_key:<32s} ITA {ita:3d}  {hm_symbol}",
+        print(f"[{idx:3d}/{total}] {hall_key:<32s} ITA {ita:3d}  {hm_short}",
               flush=True)
 
         wyckoff = wyckoff_for_hall(hall_key, sgi)
@@ -1967,14 +2018,14 @@ def main():
 
         # Determine whether this entry carries an e-glide rename.
         # old_hm_symbol is the pre-5th-edition (legacy) short HM name, or None.
-        old_hm_symbol = E_GLIDE_RENAMES_INV.get(hm_symbol)
+        old_hm_symbol = E_GLIDE_RENAMES_INV.get(hm_short)
 
         # Apply the same rename to the universal HM when needed, recording
         # the old form for the aliases list.
         old_universal_hm = props["hm_universal"]
         if old_hm_symbol:
             new_universal_hm = _rename_universal_hm(
-                old_hm_symbol, hm_symbol, old_universal_hm
+                old_hm_symbol, hm_short, old_universal_hm
             )
             props["hm_universal"] = new_universal_hm
             props["hm_universal_latex"] = universal_hm_to_latex(new_universal_hm)
@@ -1982,14 +2033,13 @@ def main():
                 latex_to_unicode(props["hm_universal_latex"])
             )
 
-        hm_symbol_latex = hm_to_latex(hm_symbol_ascii)
-        hm_extended_latex = hm_to_latex(hm_entry_ascii)
+        hm_short_latex = hm_to_latex(hm_short_ascii)
+        hm_full_latex = hm_to_latex(hm_full_ascii)
+        hm_extended_latex = hm_to_latex(hm_extended_ascii)
         hall_latex = hall_key_to_latex(hall_key)
-        hm_full = hm_symbol_ascii.replace("_", " ")
-        hm_symbol_unicode = _compact_unicode(latex_to_unicode(hm_symbol_latex))
-        hm_extended_unicode = _compact_unicode(latex_to_unicode(hm_extended_latex))
-        hm_short_latex = hm_symbol_latex
         hm_short_unicode = _compact_unicode(latex_to_unicode(hm_short_latex))
+        hm_full_unicode = _compact_unicode(latex_to_unicode(hm_full_latex))
+        hm_extended_unicode = _compact_unicode(latex_to_unicode(hm_extended_latex))
 
         entry = {
             "n_c": n_c,
@@ -1999,9 +2049,9 @@ def main():
             "hm_extended_latex": hm_extended_latex,
             "hm_extended_unicode": hm_extended_unicode,
             "hm_full": hm_full,
-            "hm_full_latex": hm_symbol_latex,
-            "hm_full_unicode": hm_symbol_unicode,
-            "hm_short": hm_symbol,
+            "hm_full_latex": hm_full_latex,
+            "hm_full_unicode": hm_full_unicode,
+            "hm_short": hm_short,
             "hm_short_latex": hm_short_latex,
             "hm_short_unicode": hm_short_unicode,
             "hall_latex": hall_latex,
