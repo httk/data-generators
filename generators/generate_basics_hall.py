@@ -54,6 +54,23 @@ E_GLIDE_RENAMES = {
 # Used to look up the old name for any entry that was renamed.
 E_GLIDE_RENAMES_INV = {v: k for k, v in E_GLIDE_RENAMES.items()}
 
+# Enantiomorphic pairs: ITA number → ITA number of its mirror-image partner.
+# These 11 pairs are the only space groups whose enantiomorph is a distinct
+# space group (not related by a symmetry operation within the group itself).
+ENANTIOMORPHIC_PARTNER: dict[int, int] = {
+    76: 78, 78: 76,
+    91: 95, 95: 91,
+    92: 96, 96: 92,
+    144: 145, 145: 144,
+    151: 153, 153: 151,
+    152: 154, 154: 152,
+    169: 170, 170: 169,
+    171: 172, 172: 171,
+    178: 179, 179: 178,
+    180: 181, 181: 180,
+    212: 213, 213: 212,
+}
+
 
 def parse_linear(expr):
     expr = expr.replace(" ", "")
@@ -2044,6 +2061,7 @@ def main():
         entry = {
             "n_c": n_c,
             "ita_number": ita,
+            "ita_number_enantiomorphic": ENANTIOMORPHIC_PARTNER.get(ita),
             "hall_entry": hall_key,
             "hm_extended": hm_extended,
             "hm_extended_latex": hm_extended_latex,
