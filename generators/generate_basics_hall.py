@@ -1850,6 +1850,98 @@ def _extract_symops_representative(sg):
     return ops
 
 
+_GENERATOR_DEN = 12
+
+
+def _compute_generator_indices(sorted_ops) -> list[int]:
+    """Return indices of a minimal generating subset of *sorted_ops*.
+
+    *sorted_ops* is a list of cctbx rt_mx objects already sorted by xyz.
+    The identity is never included in the result.
+    Uses exact integer arithmetic (rotations are integers, translations have
+    denominator 12) to avoid floating-point closure issues.
+    """
+    n = len(sorted_ops)
+    if n <= 1:
+        return []
+
+    DEN = _GENERATOR_DEN
+
+    def _to_int(s):
+        r_int = tuple(s.r().num())                              # denominator 1
+        t_int = tuple(int(v) % DEN for v in s.t().num())       # denominator 12
+        return r_int, t_int
+
+    def _compose(a, b):
+        aW, aw = a
+        bW, bw = b
+        cW = tuple(
+            sum(aW[i * 3 + k] * bW[k * 3 + j] for k in range(3))
+            for i in range(3)
+            for j in range(3)
+        )
+        cw = tuple(
+            (sum(aW[i * 3 + k] * bw[k] for k in range(3)) + aw[i]) % DEN
+            for i in range(3)
+        )
+        return cW, cw
+
+    int_ops = [_to_int(s) for s in sorted_ops]
+    target_size = len(set(int_ops))
+
+    identity = ((1, 0, 0, 0, 1, 0, 0, 0, 1), (0, 0, 0))
+    generated: set = {identity}
+    gen_int_ops: list = []
+    generator_indices: list[int] = []
+
+    for i, iop in enumerate(int_ops):
+        if iop in generated:
+            continue
+        generator_indices.append(i)
+        gen_int_ops.append(iop)
+        generated.add(iop)
+        frontier = [iop]
+        while frontier:
+            new_frontier = []
+            for elem in frontier:
+                for g in gen_int_ops:
+                    for product in (_compose(elem, g), _compose(g, elem)):
+                        if product not in generated:
+                            generated.add(product)
+                            new_frontier.append(product)
+            frontier = new_frontier
+            if len(generated) >= target_size:
+                break
+        if len(generated) >= target_size:
+            break
+
+    return generator_indices
+
+
+def _extract_symops_generators(sg):
+    """Minimal generating subset of the full symmetry operations.
+
+    Returns a list of dicts with the same keys as *symops*, containing only
+    the operations that form a generating set for the full group (including
+    centering translations).  The identity is never included.
+    """
+    ops_data = []
+    for s in sg:
+        ri = sgtbx.rot_mx_info(s.r())
+        ti = sgtbx.translation_part_info(s)
+        ops_data.append((s, {
+            "xyz":          s.as_xyz(),
+            "rot_type":     _rot_type_str(ri.type()),
+            "sense":        ri.sense(),
+            "axis":         list(ri.ev()),
+            "screw_glide":  str(ti.intrinsic_part()),
+            "origin_shift": str(ti.origin_shift()),
+        }))
+    ops_data.sort(key=lambda item: item[1]["xyz"])
+    gen_indices = set(_compute_generator_indices([s for s, _ in ops_data]))
+    return [d for i, (_, d) in enumerate(ops_data) if i in gen_indices]
+
+
 def _extract_harker_planes(sg):
     """Harker planes in fractional Patterson coordinates.
 
@@ -1964,6 +2056,8 @@ def extract_sg_properties(sgi):
         "symops":            _extract_symops(sg),
         # Representative symmetry operations (one per coset of centering translations)
         "symops_representative": _extract_symops_representative(sg),
+        # Minimal generating subset of the full symmetry operations
+        "symops_generators":     _extract_symops_generators(sg),
         # Harker planes (Patterson map)
         "harker_planes":     _extract_harker_planes(sg),
         # Structure seminvariants
