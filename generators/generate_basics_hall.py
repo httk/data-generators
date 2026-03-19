@@ -28,6 +28,7 @@ from fractions import Fraction
 from cctbx import sgtbx, uctbx
 from cctbx.sgtbx import harker
 import numpy as np
+import spglib
 
 from json_io import resolve_output_path, write_json
 
@@ -755,6 +756,34 @@ def build_hall_entries():
          all_hm_map[hall_key])
         for n_c, hm, hall_key in result
     ]
+
+
+def _hall_key_from_spglib_symbol(hall_symbol: str) -> str:
+    return hall_symbol.strip().replace(" ", "_").lower()
+
+
+def build_spglib_hall_lookup():
+    """Map Hall key -> (spglib_hall_numbers, spglib_hall_symbol)."""
+    lookup: dict[str, tuple[list[int], str]] = {}
+    for hall_number in range(1, 531):
+        sg_type = spglib.get_spacegroup_type(hall_number)
+        hall_symbol = str(sg_type.hall_symbol).strip()
+        hall_key = _hall_key_from_spglib_symbol(hall_symbol)
+        existing = lookup.get(hall_key)
+        if existing is None:
+            lookup[hall_key] = ([int(hall_number)], hall_symbol)
+        else:
+            numbers, existing_symbol = existing
+            numbers.append(int(hall_number))
+            if hall_symbol != existing_symbol:
+                raise RuntimeError(
+                    f"Inconsistent spglib Hall symbol for key {hall_key!r}: "
+                    f"{existing_symbol!r} vs {hall_symbol!r}"
+                )
+            lookup[hall_key] = (numbers, existing_symbol)
+    for hall_key, (numbers, hall_symbol) in list(lookup.items()):
+        lookup[hall_key] = (sorted(set(numbers)), hall_symbol)
+    return lookup
 
 
 def _short_hm_from_universal(universal_hm, ita):
@@ -2097,6 +2126,7 @@ def main():
     args = parser.parse_args()
 
     entries = build_hall_entries()
+    spglib_hall_lookup = build_spglib_hall_lookup()
     total = len(entries)
     output = {}
 
@@ -2151,12 +2181,15 @@ def main():
         hm_short_unicode = _compact_unicode(latex_to_unicode(hm_short_latex))
         hm_full_unicode = _compact_unicode(latex_to_unicode(hm_full_latex))
         hm_extended_unicode = _compact_unicode(latex_to_unicode(hm_extended_latex))
+        spglib_hall_numbers, spglib_hall = spglib_hall_lookup[hall_key]
 
         entry = {
             "n_c": n_c,
             "ita_number": ita,
             "ita_number_enantiomorphic": ENANTIOMORPHIC_PARTNER.get(ita),
             "hall_entry": hall_key,
+            "spglib_hall_numbers": spglib_hall_numbers,
+            "spglib_hall": spglib_hall,
             "hm_extended": hm_extended,
             "hm_extended_latex": hm_extended_latex,
             "hm_extended_unicode": hm_extended_unicode,
