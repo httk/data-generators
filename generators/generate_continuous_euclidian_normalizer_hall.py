@@ -46,7 +46,7 @@ _DATA_DIR = _ROOT / "data"
 sys.path.insert(0, str(_ROOT))
 
 from generators.generate_basics_hall import VARS, parse_linear
-from json_io import load_json, resolve_output_path, write_json
+from json_io import load_symmetry_basics, resolve_output_path, write_jsonld_entries
 
 
 def _parse_args():
@@ -294,7 +294,7 @@ def main():
     args = _parse_args()
 
     print(f"Loading {args.symmetry_basics} ...", flush=True)
-    data = load_json(args.symmetry_basics)
+    data = load_symmetry_basics(args.symmetry_basics)
 
     if args.hall_key:
         missing = [hk for hk in args.hall_key if hk not in data]
@@ -347,7 +347,7 @@ def main():
         args.pretty,
     )
     print(f"Writing {out_path} ...", flush=True)
-    write_json(out_path, ordered, pretty=args.pretty, ensure_ascii=False)
+    write_jsonld_entries(out_path, ordered, pretty=args.pretty, ensure_ascii=False)
 
     elapsed = time.time() - started
     print(f"Done in {elapsed:.1f}s", flush=True)

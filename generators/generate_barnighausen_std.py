@@ -54,7 +54,7 @@ _DATA_DIR = _ROOT / "data"
 sys.path.insert(0, str(_ROOT))
 
 from generators.barnighausen import barnighausen_step
-from json_io import load_json, resolve_output_path, write_json
+from json_io import load_json, resolve_output_path, write_jsonld_entries
 
 
 def _parse_args():
@@ -188,7 +188,7 @@ def main():
         args.output, str(_DATA_DIR / "barnighausen_std"), args.pretty
     )
     print(f"Writing {out_path} ...", flush=True)
-    write_json(out_path, payload, pretty=args.pretty, ensure_ascii=False)
+    write_jsonld_entries(out_path, payload, pretty=args.pretty, ensure_ascii=False)
 
     elapsed = time.time() - started
     print(f"Done in {elapsed:.1f}s", flush=True)

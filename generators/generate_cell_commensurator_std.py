@@ -56,7 +56,7 @@ _DATA_DIR = _ROOT / "data"
 sys.path.insert(0, str(_ROOT))
 
 from generators import barnighausen as _bh
-from json_io import resolve_output_path, write_json
+from json_io import resolve_output_path, write_jsonld_entries
 
 
 _G_MAX_INDEX = 9
@@ -330,7 +330,7 @@ def main():
         args.output, str(_DATA_DIR / "cell_commensurator_std"), args.pretty
     )
     print(f"Writing {out_path} ...", flush=True)
-    write_json(out_path, output, pretty=args.pretty, ensure_ascii=False)
+    write_jsonld_entries(out_path, output, pretty=args.pretty, ensure_ascii=False)
 
     elapsed = time.time() - started
     print(f"Done in {elapsed:.1f}s", flush=True)

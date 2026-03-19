@@ -18,7 +18,12 @@ sys.path.insert(0, str(_ROOT))
 
 from generators.backward_lift_criteria import convert_for_json, resolve_reference_hall
 from generators.piece_mapping_images import generate_piece_mapping_images_for_transform
-from json_io import load_json, resolve_output_path, write_json
+from json_io import (
+    load_json,
+    load_symmetry_basics,
+    resolve_output_path,
+    write_jsonld_entries,
+)
 
 _BARNIGHAUSEN_STD = None
 _CANONICAL_ORBIT_ORIGINS = None
@@ -101,7 +106,7 @@ def main():
     print(f"Loading {args.ita_to_hall} ...", flush=True)
     ita_to_hall = load_json(args.ita_to_hall)
     print(f"Loading {args.symmetry_basics} ...", flush=True)
-    symmetry_basics = load_json(args.symmetry_basics)
+    symmetry_basics = load_symmetry_basics(args.symmetry_basics)
 
     from_filter = set(args.from_ita)
     work = _ordered_pair_work(barnighausen_std, from_filter)
@@ -131,7 +136,7 @@ def main():
     payload = {key: output[key] for key in sorted(output, key=int)}
     out_path = resolve_output_path(args.output, str(_DATA_DIR / "barnighausen_std_piece_mapping_images"), args.pretty)
     print(f"Writing {out_path} ...", flush=True)
-    write_json(out_path, payload, pretty=args.pretty, ensure_ascii=False)
+    write_jsonld_entries(out_path, payload, pretty=args.pretty, ensure_ascii=False)
     elapsed = time.time() - started
     print(f"Done in {elapsed:.1f}s", flush=True)
 

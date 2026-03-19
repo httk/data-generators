@@ -81,7 +81,7 @@ sys.path.insert(0, str(_ROOT))
 import generators.barnighausen_hall as _bnh_mod
 from generators.barnighausen      import barnighausen_step as _orig_std_step
 from generators.barnighausen_hall import barnighausen_step_hall
-from json_io import load_json, resolve_output_path, write_json
+from json_io import load_json, load_symmetry_basics, resolve_output_path, write_jsonld_entries
 
 # ---------------------------------------------------------------------------
 # Performance: cache barnighausen_step and _cb_op_matrices.
@@ -261,7 +261,7 @@ def main():
     out_path = resolve_output_path(args.output, "barnighausen_hall", args.pretty)
 
     print(f"Loading {sg_json_path} ...", flush=True)
-    sg_data = load_json(sg_json_path)
+    sg_data = load_symmetry_basics(sg_json_path)
 
     # Inject the already-loaded data so barnighausen_hall doesn't try to
     # resolve it from a path relative to the generators/ source directory.
@@ -345,7 +345,7 @@ def main():
             )
 
     print(f"\nWriting {out_path} ...", flush=True)
-    write_json(out_path, output, pretty=args.pretty, ensure_ascii=False)
+    write_jsonld_entries(out_path, output, pretty=args.pretty, ensure_ascii=False)
 
     elapsed = time.monotonic() - t0
     print(

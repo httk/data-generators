@@ -15,7 +15,7 @@ applies to SG 39, 41, 64, 67, and all settings of SG 68.  The pre-rename
 alongside any duplicate iterator names, so consumers can find entries by either
 the modern or the legacy notation.
 
-Keys in symmetry_basics.json are the Hall symbols in computer notation
+Entries in symmetry_basics.json are keyed by Hall symbols in computer notation
 (e.g. 'p_1', '-p_2y', 'c_-2yc'), with underscores representing spaces.
 """
 
@@ -71,6 +71,37 @@ ENANTIOMORPHIC_PARTNER: dict[int, int] = {
     180: 181, 181: 180,
     212: 213, 213: 212,
 }
+
+OPTIMADE_STRUCTURES_CONTEXT_URL = (
+    "https://schemas.optimade.org/json-ld/v1.3/nodetypes/optimade/structures.json"
+)
+
+SYMMETRY_BASICS_JSONLD_CONTEXT = [
+    OPTIMADE_STRUCTURES_CONTEXT_URL,
+    {
+        "entries": {"@id": "entries", "@container": "@id"},
+        "symops_xyz": (
+            "https://schemas.optimade.org/defs/v1.2/properties/optimade/structures/"
+            "space_group_symmetry_operations_xyz"
+        ),
+        "hall": (
+            "https://schemas.optimade.org/defs/v1.2/properties/optimade/structures/"
+            "space_group_symbol_hall"
+        ),
+        "hm_short": (
+            "https://schemas.optimade.org/defs/v1.2/properties/optimade/structures/"
+            "space_group_symbol_hermann_mauguin"
+        ),
+        "hm_extended": (
+            "https://schemas.optimade.org/defs/v1.2/properties/optimade/structures/"
+            "space_group_symbol_hermann_mauguin_extended"
+        ),
+        "it_number": (
+            "https://schemas.optimade.org/defs/v1.2/properties/optimade/structures/"
+            "space_group_it_number"
+        ),
+    },
+]
 
 
 def parse_linear(expr):
@@ -2283,7 +2314,11 @@ def main():
         output[hall_key] = entry
 
     out_path = resolve_output_path(args.output, "symmetry_basics", args.pretty)
-    write_json(out_path, output, pretty=args.pretty, ensure_ascii=False)
+    payload = {
+        "@context": SYMMETRY_BASICS_JSONLD_CONTEXT,
+        "entries": output,
+    }
+    write_json(out_path, payload, pretty=args.pretty, ensure_ascii=False)
 
     alias_count = sum(1 for v in output.values() if "hm_short_aliases" in v)
     print(f"\nWrote {out_path}  ({len(output)} Hall symbol entries, "

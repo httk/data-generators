@@ -18,7 +18,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from json_io import load_json, resolve_output_path, write_json
+from json_io import load_symmetry_basics, resolve_output_path, write_jsonld_entries
 
 
 def _parse_args():
@@ -48,7 +48,7 @@ def _parse_args():
 def main():
     args = _parse_args()
 
-    data = load_json(args.symmetry_basics)
+    data = load_symmetry_basics(args.symmetry_basics)
 
     mapping = {}
     for hall_key, payload in data.items():
@@ -73,7 +73,7 @@ def main():
     ordered = {str(i): mapping[str(i)] for i in range(1, 231)}
 
     out_path = resolve_output_path(args.output, "ita_to_hall_entry", args.pretty)
-    write_json(out_path, ordered, pretty=args.pretty, ensure_ascii=False)
+    write_jsonld_entries(out_path, ordered, pretty=args.pretty, ensure_ascii=False)
 
     print(f"Wrote {out_path} ({len(ordered)} ITA->Hall mappings)")
 

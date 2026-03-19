@@ -31,7 +31,43 @@ def load_json(path: Path | str):
     resolved = resolve_input_path(path)
     opener = gzip.open if resolved.suffix == ".gz" else open
     with opener(resolved, "rt", encoding="utf-8") as f:
-        return json.load(f)
+        payload = json.load(f)
+    if isinstance(payload, dict) and isinstance(payload.get("entries"), dict):
+        return payload["entries"]
+    return payload
+
+
+def symmetry_basics_entries(payload):
+    """Return Hall-keyed entries from symmetry_basics payload.
+
+    Supports both legacy shape:
+      { "<hall_entry>": {...}, ... }
+    and JSON-LD wrapped shape:
+      { "@context": ..., "entries": { "<hall_entry>": {...}, ... } }
+    """
+    if isinstance(payload, dict) and isinstance(payload.get("entries"), dict):
+        return payload["entries"]
+    return payload
+
+
+def load_symmetry_basics(path: Path | str):
+    """Load symmetry_basics and return Hall-keyed entries map."""
+    return symmetry_basics_entries(load_json(path))
+
+
+def write_jsonld_entries(
+    path: Path | str,
+    entries,
+    pretty: bool,
+    ensure_ascii: bool = False,
+    context: dict | list | None = None,
+):
+    """Write a JSON-LD wrapper with top-level ``@context`` and ``entries``."""
+    payload = {
+        "@context": {} if context is None else context,
+        "entries": entries,
+    }
+    write_json(path, payload, pretty=pretty, ensure_ascii=ensure_ascii)
 
 
 def resolve_output_path(

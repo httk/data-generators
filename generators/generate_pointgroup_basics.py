@@ -30,7 +30,7 @@ import numpy as np
 
 import spgrep
 
-from json_io import resolve_output_path, write_json
+from json_io import resolve_output_path, write_jsonld_entries
 
 
 # ---------------------------------------------------------------------------
@@ -1091,7 +1091,7 @@ def main():
         result[hm] = entry
 
     out_path = resolve_output_path(args.output, "pointgroup_basics", args.pretty)
-    write_json(out_path, result, pretty=args.pretty, ensure_ascii=False)
+    write_jsonld_entries(out_path, result, pretty=args.pretty, ensure_ascii=False)
     print(f"Wrote {out_path} ({len(result)} point groups)")
 
 

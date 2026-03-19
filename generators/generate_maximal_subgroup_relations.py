@@ -27,7 +27,7 @@ from pathlib import Path
 
 from cctbx import sgtbx
 
-from json_io import load_json, resolve_output_path, write_json
+from json_io import load_symmetry_basics, resolve_output_path, write_jsonld_entries
 
 
 # ---------------------------------------------------------------------------
@@ -112,7 +112,7 @@ def _inv_unimod(m):
 
 
 def _validate_reference_settings(spacegroup_data_path: Path):
-    data = load_json(spacegroup_data_path)
+    data = load_symmetry_basics(spacegroup_data_path)
 
     refs = {}
     for payload in data.values():
@@ -688,7 +688,7 @@ def main():
 
     out_path = resolve_output_path(args.output, "maximal_subgroup_relations", args.pretty)
     print(f"Writing {out_path} ...", flush=True)
-    write_json(
+    write_jsonld_entries(
         out_path,
         {str(k): result[k] for k in numbers},
         pretty=args.pretty,

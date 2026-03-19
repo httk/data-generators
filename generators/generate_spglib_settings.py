@@ -10,7 +10,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from json_io import resolve_output_path, write_json
+from json_io import resolve_output_path, write_jsonld_entries
 
 
 SPGLIB_SETTINGS = {
@@ -281,7 +281,7 @@ def main():
     ordered = {str(i): SPGLIB_SETTINGS[str(i)] for i in range(1, 231)}
 
     out_path = resolve_output_path(args.output, "spglib_settings", args.pretty)
-    write_json(out_path, ordered, pretty=args.pretty, ensure_ascii=False)
+    write_jsonld_entries(out_path, ordered, pretty=args.pretty, ensure_ascii=False)
     print(f"Wrote {out_path} ({len(ordered)} ITA->spglib Hall mappings)")
 
 

@@ -42,7 +42,12 @@ sys.path.insert(0, str(_ROOT))
 
 import generators.barnighausen_hall as _bnh_mod
 from generators.barnighausen_hall import _resolve_hall_key, _transform_P, _transform_p
-from json_io import load_json, resolve_output_path, write_json
+from json_io import (
+    load_json,
+    load_symmetry_basics,
+    resolve_output_path,
+    write_jsonld_entries,
+)
 
 
 # Reuse the same exact Hall change-of-basis extraction as the Hall
@@ -109,7 +114,7 @@ def _parse_args():
 def main():
     args = _parse_args()
 
-    symmetry_basics = load_json(args.symmetry_basics)
+    symmetry_basics = load_symmetry_basics(args.symmetry_basics)
     ita_to_hall = load_json(args.ita_to_hall)
 
     # Share the already-loaded symmetry_basics object with barnighausen_hall so
@@ -144,7 +149,7 @@ def main():
         "hall_to_ita_standard_transform",
         args.pretty,
     )
-    write_json(out_path, output, pretty=args.pretty, ensure_ascii=False)
+    write_jsonld_entries(out_path, output, pretty=args.pretty, ensure_ascii=False)
     print(f"Wrote {out_path} ({len(output)} Hall-entry transforms)")
 
 

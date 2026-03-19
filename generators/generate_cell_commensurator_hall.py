@@ -56,7 +56,7 @@ _DATA_DIR = _ROOT / "data"
 sys.path.insert(0, str(_ROOT))
 
 from generators import barnighausen as _bh
-from json_io import load_json, resolve_output_path, write_json
+from json_io import load_symmetry_basics, resolve_output_path, write_jsonld_entries
 
 
 # Worker globals
@@ -296,7 +296,7 @@ def main():
     _G_MAX_INDEX = int(args.max_index)
 
     print(f"Loading {args.spacegroup_data} ...", flush=True)
-    sg_data = load_json(args.spacegroup_data)
+    sg_data = load_symmetry_basics(args.spacegroup_data)
 
     if args.hall_key:
         missing = [hk for hk in args.hall_key if hk not in sg_data]
@@ -351,7 +351,7 @@ def main():
         args.output, str(_DATA_DIR / "cell_commensurator_hall"), args.pretty
     )
     print(f"Writing {out_path} ...", flush=True)
-    write_json(out_path, output, pretty=args.pretty, ensure_ascii=False)
+    write_jsonld_entries(out_path, output, pretty=args.pretty, ensure_ascii=False)
 
     elapsed = time.time() - started
     print(f"Done in {elapsed:.1f}s", flush=True)

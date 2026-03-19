@@ -39,7 +39,7 @@ from pathlib import Path
 from cctbx import sgtbx, uctbx
 
 # Import from the core barnighausen module (no numpy needed here)
-from .json_io import load_json
+from .json_io import load_symmetry_basics
 from .barnighausen import (
     barnighausen_step,
     affine_to_xyz_str,          # re-exported for convenience
@@ -74,7 +74,7 @@ def _get_sg_data():
         ]
         for data_path in candidates:
             if data_path.exists():
-                _SG_DATA = load_json(data_path)
+                _SG_DATA = load_symmetry_basics(data_path)
                 break
         if _SG_DATA is None:
             raise FileNotFoundError(

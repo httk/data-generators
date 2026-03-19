@@ -28,7 +28,12 @@ from generators.backward_lift_criteria import resolve_reference_hall
 from generators.canonical_orbit_origins import (
     generate_canonical_orbit_origins_for_transform,
 )
-from json_io import load_json, resolve_output_path, write_json
+from json_io import (
+    load_json,
+    load_symmetry_basics,
+    resolve_output_path,
+    write_jsonld_entries,
+)
 
 
 _BARNIGHAUSEN_STD = None
@@ -150,7 +155,7 @@ def main():
     ita_to_hall = load_json(args.ita_to_hall)
 
     print(f"Loading {args.symmetry_basics} ...", flush=True)
-    symmetry_basics = load_json(args.symmetry_basics)
+    symmetry_basics = load_symmetry_basics(args.symmetry_basics)
 
     from_filter = set(args.from_ita)
     work = _ordered_pair_work(barnighausen_std, from_filter)
@@ -202,7 +207,7 @@ def main():
         args.pretty,
     )
     print(f"Writing {out_path} ...", flush=True)
-    write_json(out_path, payload, pretty=args.pretty, ensure_ascii=False)
+    write_jsonld_entries(out_path, payload, pretty=args.pretty, ensure_ascii=False)
 
     elapsed = time.time() - started
     print(f"Done in {elapsed:.1f}s", flush=True)
