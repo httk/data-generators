@@ -881,7 +881,9 @@ def _build_hm_symbols_for_setting(hall_key, sgi, hm_entry_ascii):
 
     # cctbx-derived short symbol from the setting symbol.
     hm_short_ascii = hm_extended_to_short_ascii(hm_full_ascii, ita=sgi.type().number())
-    hm_short = hm_short_ascii.replace("_", "")
+    # Keep single spaces between generator tokens in hm_short (OPTIMADE style),
+    # while retaining compact/no-space variants for LaTeX/Unicode fields.
+    hm_short = hm_short_ascii.replace("_", " ")
 
     # True IUCr extended HM requires explicit enumeration of coexisting symmetry
     # operations per direction. As an accuracy-first default, use the full symbol.
@@ -1861,6 +1863,19 @@ def _extract_symops(sg):
     return ops
 
 
+def _split_symops_xyz(ops):
+    """Split xyz strings from symop payloads.
+
+    Returns ``(payload_without_xyz, xyz_strings)`` in the same order.
+    """
+    payload = []
+    xyz_list = []
+    for op in ops:
+        xyz_list.append(op["xyz"])
+        payload.append({k: v for k, v in op.items() if k != "xyz"})
+    return payload, xyz_list
+
+
 def _extract_symops_representative(sg):
     """Representative symmetry operations (n_smx ops via sg.smx())."""
     ops = []
@@ -2049,6 +2064,13 @@ def extract_sg_properties(sgi):
     # Structure seminvariants (shared object needed for grid factors)
     ss = sgtbx.structure_seminvariants(sg)
     eucl_sg = sg_type.expand_addl_generators_of_euclidean_normalizer(True, True)
+    symops, symops_xyz = _split_symops_xyz(_extract_symops(sg))
+    symops_representative, symops_representative_xyz = _split_symops_xyz(
+        _extract_symops_representative(sg)
+    )
+    symops_generators, symops_generators_xyz = _split_symops_xyz(
+        _extract_symops_generators(sg)
+    )
 
     universal_hm = sg_type.universal_hermann_mauguin_symbol()
 
@@ -2082,11 +2104,14 @@ def extract_sg_properties(sgi):
         "asym_unit":         str(sgtbx.brick(sg_type)),
         "direct_space_asu":  _extract_direct_space_asu(sgi),
         # Full symmetry operations
-        "symops":            _extract_symops(sg),
+        "symops":            symops,
+        "symops_xyz":        symops_xyz,
         # Representative symmetry operations (one per coset of centering translations)
-        "symops_representative": _extract_symops_representative(sg),
+        "symops_representative": symops_representative,
+        "symops_representative_xyz": symops_representative_xyz,
         # Minimal generating subset of the full symmetry operations
-        "symops_generators":     _extract_symops_generators(sg),
+        "symops_generators":     symops_generators,
+        "symops_generators_xyz": symops_generators_xyz,
         # Harker planes (Patterson map)
         "harker_planes":     _extract_harker_planes(sg),
         # Structure seminvariants
@@ -2159,14 +2184,15 @@ def main():
 
         # Determine whether this entry carries an e-glide rename.
         # old_hm_symbol is the pre-5th-edition (legacy) short HM name, or None.
-        old_hm_symbol = E_GLIDE_RENAMES_INV.get(hm_short)
+        hm_short_compact = hm_short_ascii.replace("_", "")
+        old_hm_symbol = E_GLIDE_RENAMES_INV.get(hm_short_compact)
 
         # Apply the same rename to the universal HM when needed, recording
         # the old form for the aliases list.
         old_universal_hm = props["hm_universal"]
         if old_hm_symbol:
             new_universal_hm = _rename_universal_hm(
-                old_hm_symbol, hm_short, old_universal_hm
+                old_hm_symbol, hm_short_compact, old_universal_hm
             )
             props["hm_universal"] = new_universal_hm
             props["hm_universal_latex"] = universal_hm_to_latex(new_universal_hm)
@@ -2185,8 +2211,8 @@ def main():
 
         entry = {
             "n_c": n_c,
-            "ita_number": ita,
-            "ita_number_enantiomorphic": ENANTIOMORPHIC_PARTNER.get(ita),
+            "it_number": ita,
+            "it_number_enantiomorphic": ENANTIOMORPHIC_PARTNER.get(ita),
             "hall_entry": hall_key,
             "spglib_hall_numbers": spglib_hall_numbers,
             "spglib_hall": spglib_hall,

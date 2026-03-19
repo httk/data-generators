@@ -96,7 +96,7 @@ def _resolve_hall_key(hall_key):
     formatting conversion.
     """
     entry = _get_sg_data()[hall_key]
-    ita_number = entry["ita_number"]
+    ita_number = entry["it_number"]
     hall_symbol = hall_key.replace('_', ' ')
     return ita_number, hall_symbol
 

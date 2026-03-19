@@ -121,7 +121,7 @@ def main():
     output = {}
 
     for from_hall_key, payload in symmetry_basics.items():
-        ita_number = int(payload["ita_number"])
+        ita_number = int(payload["it_number"])
         to_hall_key = ita_to_hall[str(ita_number)]
         _from_ita, from_hall_symbol = _resolve_hall_key(from_hall_key)
         _to_ita, to_hall_symbol = _resolve_hall_key(to_hall_key)

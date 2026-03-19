@@ -586,7 +586,7 @@ def resolve_reference_hall(ita: int | str,
     for hall_key, payload in symmetry_basics.items():
         if (
             payload.get("is_reference_setting")
-            and str(int(payload["ita_number"])) == ita_str
+            and str(int(payload["it_number"])) == ita_str
         ):
             return hall_key
 

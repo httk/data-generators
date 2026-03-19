@@ -123,13 +123,10 @@ def _extract_rotation_from_xyz(xyz: str) -> list[list[int]]:
     return rows
 
 
-def _unique_rotations(symops: list[dict]) -> list[list[list[int]]]:
+def _unique_rotations(symops_xyz: list[str]) -> list[list[list[int]]]:
     seen = set()
     rots = []
-    for op in symops:
-        xyz = op.get("xyz")
-        if not xyz:
-            continue
+    for xyz in symops_xyz:
         R = _extract_rotation_from_xyz(xyz)
         key = tuple(R[i][j] for i in range(3) for j in range(3))
         if key in seen:
@@ -250,8 +247,8 @@ def _primitive_integer_vector(v: list[Fraction]) -> list[int]:
 
 
 def _continuous_normalizer_payload(hall_key: str, entry: dict) -> dict:
-    symops = entry.get("symops", [])
-    rots_from_basics = _unique_rotations(symops)
+    symops_xyz = entry.get("symops_xyz", [])
+    rots_from_basics = _unique_rotations(symops_xyz)
     rots_from_cctbx = _unique_rotations_cctbx(hall_key)
 
     # Prefer symmetry_basics rotations when complete, otherwise fall back

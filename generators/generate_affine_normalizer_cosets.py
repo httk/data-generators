@@ -424,7 +424,7 @@ def _compute_cosets_for_hall(hall_key: str, entry: dict) -> dict:
     coset_reps.sort(key=lambda c: c["xyz"])
 
     return {
-        "ita_number": int(entry.get("ita_number", 0)),
+        "ita_number": int(entry.get("it_number", 0)),
         "crystal_system": crystal_system,
         "affine_normalizer_cosets": coset_reps,
         "n_cosets": len(coset_reps),

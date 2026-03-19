@@ -118,7 +118,7 @@ def _validate_reference_settings(spacegroup_data_path: Path):
     for payload in data.values():
         if not payload.get("is_reference_setting"):
             continue
-        n = int(payload["ita_number"])
+        n = int(payload["it_number"])
         refs[n] = refs.get(n, 0) + 1
 
     missing = [n for n in range(1, 231) if refs.get(n, 0) == 0]

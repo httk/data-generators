@@ -54,7 +54,7 @@ def main():
     for hall_key, payload in data.items():
         if not payload.get("is_reference_setting"):
             continue
-        ita = str(int(payload["ita_number"]))
+        ita = str(int(payload["it_number"]))
         prev = mapping.get(ita)
         if prev is not None and prev != hall_key:
             raise RuntimeError(

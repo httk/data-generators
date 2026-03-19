@@ -268,7 +268,7 @@ def main():
     _bnh_mod._SG_DATA = sg_data
 
     hall_keys = list(sg_data.keys())
-    ita_for   = {hk: sg_data[hk]["ita_number"] for hk in hall_keys}
+    ita_for   = {hk: sg_data[hk]["it_number"] for hk in hall_keys}
     n         = len(hall_keys)
     from_halls_by_ita: dict = {}
     to_halls_by_ita: dict = {}
