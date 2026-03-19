@@ -2207,6 +2207,7 @@ def main():
         hm_short_unicode = _compact_unicode(latex_to_unicode(hm_short_latex))
         hm_full_unicode = _compact_unicode(latex_to_unicode(hm_full_latex))
         hm_extended_unicode = _compact_unicode(latex_to_unicode(hm_extended_latex))
+        hall_ascii = sgi.type().hall_symbol().strip()
         spglib_hall_numbers, spglib_hall = spglib_hall_lookup[hall_key]
 
         entry = {
@@ -2214,6 +2215,7 @@ def main():
             "it_number": ita,
             "it_number_enantiomorphic": ENANTIOMORPHIC_PARTNER.get(ita),
             "hall_entry": hall_key,
+            "hall": hall_ascii,
             "spglib_hall_numbers": spglib_hall_numbers,
             "spglib_hall": spglib_hall,
             "hm_extended": hm_extended,
