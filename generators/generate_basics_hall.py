@@ -24,6 +24,7 @@ import re
 import argparse
 from pathlib import Path
 from fractions import Fraction
+from itertools import permutations, product
 
 from cctbx import sgtbx, uctbx
 from cctbx.sgtbx import harker
@@ -36,6 +37,18 @@ try:
     from generators.asu_branch_feasibility import first_orbit_index_hitting_asu
 except ModuleNotFoundError:
     from asu_branch_feasibility import first_orbit_index_hitting_asu
+
+
+_SIGNED_PERMUTATION_CB_OPS = tuple(
+    (
+        ",".join(f"{sign}{axis}" for sign, axis in zip(signs, perm)),
+        sgtbx.change_of_basis_op(
+            ",".join(f"{sign}{axis}" for sign, axis in zip(signs, perm))
+        ),
+    )
+    for perm in permutations(("a", "b", "c"))
+    for signs in product(("", "-"), repeat=3)
+)
 
 
 # -------
@@ -793,26 +806,32 @@ def _hall_key_from_spglib_symbol(hall_symbol: str) -> str:
 
 
 def build_spglib_hall_lookup():
-    """Map Hall key -> (spglib_hall_numbers, spglib_hall_symbol)."""
-    lookup: dict[str, tuple[list[int], str]] = {}
+    """Map Hall key -> representative spglib metadata."""
+    lookup: dict[str, tuple[list[int], str, str]] = {}
     for hall_number in range(1, 531):
         sg_type = spglib.get_spacegroup_type(hall_number)
         hall_symbol = str(sg_type.hall_symbol).strip()
+        international_full = str(sg_type.international_full).strip()
         hall_key = _hall_key_from_spglib_symbol(hall_symbol)
         existing = lookup.get(hall_key)
         if existing is None:
-            lookup[hall_key] = ([int(hall_number)], hall_symbol)
+            lookup[hall_key] = ([int(hall_number)], hall_symbol, international_full)
         else:
-            numbers, existing_symbol = existing
+            numbers, existing_symbol, existing_full = existing
             numbers.append(int(hall_number))
             if hall_symbol != existing_symbol:
                 raise RuntimeError(
                     f"Inconsistent spglib Hall symbol for key {hall_key!r}: "
                     f"{existing_symbol!r} vs {hall_symbol!r}"
                 )
-            lookup[hall_key] = (numbers, existing_symbol)
-    for hall_key, (numbers, hall_symbol) in list(lookup.items()):
-        lookup[hall_key] = (sorted(set(numbers)), hall_symbol)
+            if international_full != existing_full:
+                raise RuntimeError(
+                    f"Inconsistent spglib international_full for key {hall_key!r}: "
+                    f"{existing_full!r} vs {international_full!r}"
+                )
+            lookup[hall_key] = (numbers, existing_symbol, existing_full)
+    for hall_key, (numbers, hall_symbol, international_full) in list(lookup.items()):
+        lookup[hall_key] = (sorted(set(numbers)), hall_symbol, international_full)
     return lookup
 
 
@@ -862,6 +881,56 @@ def _rename_universal_hm(old_short, new_short, old_universal):
     return " ".join(tokens) + suffix
 
 
+def _hall_symbol_to_key(hall_symbol):
+    return hall_symbol.strip().replace(" ", "_").lower()
+
+
+def _unique_alias_triplets(triplets):
+    seen = set()
+    out = []
+    for text, latex, unicode_text in triplets:
+        key = re.sub(r"\s+", " ", str(text).strip())
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        out.append((key, latex, unicode_text))
+    return out
+
+
+def _alias_triplets_from_entry(entry, text_key, latex_key, unicode_key):
+    texts = list(entry.get(text_key) or [])
+    if not texts:
+        return []
+    latex_values = list(entry.get(latex_key) or [])
+    unicode_values = list(entry.get(unicode_key) or [])
+    out = []
+    for i, text in enumerate(texts):
+        latex = latex_values[i] if i < len(latex_values) else None
+        unicode_text = unicode_values[i] if i < len(unicode_values) else None
+        out.append((text, latex, unicode_text))
+    return out
+
+
+def _enumerate_conventional_setting_hall_keys(sgi, current_hall_key):
+    ita = int(sgi.type().number())
+    seen = set()
+    out = []
+    for _spec, cb_op in _SIGNED_PERMUTATION_CB_OPS:
+        try:
+            transformed = sgi.change_basis(cb_op)
+            matched = transformed.group().match_tabulated_settings()
+        except Exception:
+            continue
+        if int(matched.number()) != ita:
+            continue
+        hall_key = _hall_symbol_to_key(matched.hall())
+        if not hall_key or hall_key == current_hall_key or hall_key in seen:
+            continue
+        seen.add(hall_key)
+        out.append(hall_key)
+    return out
+
+
 # ---------------------------------------------------------------------------
 # HM entry/symbol normalization and LaTeX
 # ---------------------------------------------------------------------------
@@ -896,51 +965,73 @@ def _hm_spaced_to_ascii_tokens(hm_spaced):
     return "_".join([parts[0]] + [normalize_token(tok) for tok in parts[1:]])
 
 
-def _build_hm_symbols_for_setting(hall_key, sgi, hm_entry_ascii):
+def _normalize_hm_ascii(raw):
+    """Normalize an HM symbol string to underscore-separated ASCII."""
+    text = raw.strip()
+    text = re.sub(r"\s*:\s*\d+\s*$", "", text)
+    text = re.sub(r"\s*\([^)]+\)\s*$", "", text)
+    if " " in text:
+        ascii_text = _hm_spaced_to_ascii_tokens(text)
+    else:
+        ascii_text = text
+    return _apply_e_glide_rename_to_ascii(ascii_text)
+
+
+def _build_hm_symbols_for_setting(hall_key, sgi, hm_entry_ascii, spglib_full=None):
     """Build short/full/extended HM symbols for one Hall setting.
 
     Returns:
       hm_short_nonstd, hm_short_nonstd_ascii,
-      hm_full, hm_full_ascii, hm_extended, hm_extended_ascii
+      hm_full_nonstd, hm_full_nonstd_ascii, hm_extended, hm_extended_ascii
     """
     del hall_key, hm_entry_ascii
 
     # cctbx setting symbol in spaced form for the active Hall setting.
-    hm_full = sgi.type().lookup_symbol()
-    hm_full_ascii = _apply_e_glide_rename_to_ascii(_hm_entry_to_ascii(hm_full))
-    hm_full = hm_full_ascii.replace("_", " ")
+    cctbx_setting_ascii = _normalize_hm_ascii(sgi.type().lookup_symbol())
+
+    hm_full_nonstd = spglib_full if spglib_full is not None else sgi.type().lookup_symbol()
+    hm_full_nonstd_ascii = _normalize_hm_ascii(hm_full_nonstd)
+    hm_full_nonstd = hm_full_nonstd_ascii.replace("_", " ")
 
     # cctbx-derived short symbol from the setting symbol.
-    hm_short_ascii = hm_extended_to_short_ascii(hm_full_ascii, ita=sgi.type().number())
+    hm_short_ascii = hm_extended_to_short_ascii(cctbx_setting_ascii, ita=sgi.type().number())
+    special_full_ascii = _special_full_from_short_ascii(hm_short_ascii, sgi.type().number())
+    if special_full_ascii is not None:
+        hm_full_nonstd_ascii = special_full_ascii
+        hm_full_nonstd = hm_full_nonstd_ascii.replace("_", " ")
     # Keep single spaces between generator tokens in hm_short (OPTIMADE style),
     # while retaining compact/no-space variants for LaTeX/Unicode fields.
     hm_short = hm_short_ascii.replace("_", " ")
 
     # True IUCr extended HM requires explicit enumeration of coexisting symmetry
     # operations per direction. As an accuracy-first default, use the full symbol.
-    hm_extended = hm_full
-    hm_extended_ascii = hm_full_ascii
+    hm_extended_ascii = cctbx_setting_ascii
+    hm_extended = hm_extended_ascii.replace("_", " ")
     return (
         hm_short,
         hm_short_ascii,
-        hm_full,
-        hm_full_ascii,
+        hm_full_nonstd,
+        hm_full_nonstd_ascii,
         hm_extended,
         hm_extended_ascii,
     )
 
 
-def _build_hm_short_std_for_ita(ita):
-    """Build ITA-standard short HM symbol (independent of Hall setting)."""
+def _build_hm_std_for_ita(ita, spglib_full_std):
+    """Build ITA-standard full and short HM symbols (independent of Hall setting)."""
     std_sgi = sgtbx.space_group_info(number=int(ita))
-    hm_std_full_ascii = _apply_e_glide_rename_to_ascii(
-        _hm_entry_to_ascii(std_sgi.type().lookup_symbol())
-    )
-    hm_std_short_ascii = hm_extended_to_short_ascii(hm_std_full_ascii, ita=int(ita))
-    # For ITA-standard short HM, do not carry rhombohedral setting tags (:H/:R).
-    hm_std_short_ascii = re.sub(r"_:[HR]$", "", hm_std_short_ascii)
+    hm_std_full_ascii = _normalize_hm_ascii(spglib_full_std)
+    # For ITA-standard HM, do not carry rhombohedral setting tags (:H/:R).
+    hm_std_full_ascii = re.sub(r"_:[HR]$", "", hm_std_full_ascii)
+    hm_std_short_source_ascii = _normalize_hm_ascii(std_sgi.type().lookup_symbol())
+    hm_std_short_source_ascii = re.sub(r"_:[HR]$", "", hm_std_short_source_ascii)
+    hm_std_short_ascii = hm_extended_to_short_ascii(hm_std_short_source_ascii, ita=int(ita))
+    special_full_ascii = _special_full_from_short_ascii(hm_std_short_ascii, ita)
+    if special_full_ascii is not None:
+        hm_std_full_ascii = special_full_ascii
+    hm_std_full = hm_std_full_ascii.replace("_", " ")
     hm_std_short = hm_std_short_ascii.replace("_", " ")
-    return hm_std_short, hm_std_short_ascii
+    return hm_std_full, hm_std_full_ascii, hm_std_short, hm_std_short_ascii
 
 
 def hm_extended_to_short_ascii(hm, ita=None):
@@ -959,6 +1050,18 @@ def hm_extended_to_short_ascii(hm, ita=None):
     if ita is None or not (ita <= 2 or 143 <= ita <= 167):
         rest = [p for p in rest if p != "1"]
     return "_".join([head] + rest)
+
+
+def _special_full_from_short_ascii(short_ascii, ita):
+    """Return a full HM override for special ITA-standard cases, if needed."""
+    if int(ita) not in {73, 74}:
+        return None
+    parts = short_ascii.split("_")
+    if not parts or parts[0] != "I":
+        return None
+    if any(not token or "/" in token for token in parts[1:]):
+        return None
+    return "_".join([parts[0]] + [f"21/{token}" for token in parts[1:]])
 
 
 def _apply_e_glide_rename_to_ascii(hm_ascii):
@@ -2342,23 +2445,35 @@ def main():
     spglib_hall_lookup = build_spglib_hall_lookup()
     total = len(entries)
     output = {}
-    hm_short_std_cache: dict[int, tuple[str, str]] = {}
+    hm_std_cache: dict[int, tuple[str, str, str, str]] = {}
+    conventional_alias_hall_keys: dict[str, list[str]] = {}
 
     for idx, (n_c, hm_entry, hall_key, n_c_aliases, all_iter_hms) in enumerate(entries, 1):
         hall_sym = hall_key.replace("_", " ")
         sgi = sgtbx.space_group_info(symbol=f"Hall: {hall_sym}")
         ita = sgi.type().number()
+        spglib_hall_numbers, spglib_hall, spglib_international_full = spglib_hall_lookup[hall_key]
         hm_entry_ascii = _hm_entry_to_ascii(hm_entry)
         (
             hm_short_nonstd,
             hm_short_nonstd_ascii,
-            hm_full,
-            hm_full_ascii,
+            hm_full_nonstd,
+            hm_full_nonstd_ascii,
             hm_extended,
             hm_extended_ascii,
-        ) = _build_hm_symbols_for_setting(hall_key, sgi, hm_entry_ascii)
-        hm_short_std, hm_short_std_ascii = hm_short_std_cache.setdefault(
-            int(ita), _build_hm_short_std_for_ita(ita)
+        ) = _build_hm_symbols_for_setting(
+            hall_key,
+            sgi,
+            hm_entry_ascii,
+            spglib_full=spglib_international_full,
+        )
+        (
+            hm_full_std,
+            hm_full_std_ascii,
+            hm_short_std,
+            hm_short_std_ascii,
+        ) = hm_std_cache.setdefault(
+            int(ita), _build_hm_std_for_ita(ita, spglib_international_full)
         )
 
         print(f"[{idx:3d}/{total}] {hall_key:<32s} ITA {ita:3d}  {hm_short_nonstd}",
@@ -2373,6 +2488,9 @@ def main():
                 for grp in wsets
             ]
         props = extract_sg_properties(sgi)
+        conventional_alias_hall_keys[hall_key] = _enumerate_conventional_setting_hall_keys(
+            sgi, hall_key
+        )
 
         # Determine whether this entry carries an e-glide rename.
         # old_hm_symbol is the pre-5th-edition (legacy) short HM name, or None.
@@ -2390,15 +2508,16 @@ def main():
 
         hm_short_nonstd_latex = hm_to_latex(hm_short_nonstd_ascii)
         hm_short_std_latex = hm_to_latex(hm_short_std_ascii)
-        hm_full_latex = hm_to_latex(hm_full_ascii)
+        hm_full_nonstd_latex = hm_to_latex(hm_full_nonstd_ascii)
+        hm_full_std_latex = hm_to_latex(hm_full_std_ascii)
         hm_extended_latex = hm_to_latex(hm_extended_ascii)
         hall_latex = hall_key_to_latex(hall_key)
         hm_short_nonstd_unicode = _compact_unicode(latex_to_unicode(hm_short_nonstd_latex))
         hm_short_std_unicode = _compact_unicode(latex_to_unicode(hm_short_std_latex))
-        hm_full_unicode = _compact_unicode(latex_to_unicode(hm_full_latex))
+        hm_full_nonstd_unicode = _compact_unicode(latex_to_unicode(hm_full_nonstd_latex))
+        hm_full_std_unicode = _compact_unicode(latex_to_unicode(hm_full_std_latex))
         hm_extended_unicode = _compact_unicode(latex_to_unicode(hm_extended_latex))
         hall_ascii = hall_key_to_ascii(hall_key)
-        spglib_hall_numbers, spglib_hall = spglib_hall_lookup[hall_key]
 
         entry = {
             "n_c": n_c,
@@ -2412,9 +2531,16 @@ def main():
             "hm_extended": hm_extended,
             "hm_extended_latex": hm_extended_latex,
             "hm_extended_unicode": hm_extended_unicode,
-            "hm_full": hm_full,
-            "hm_full_latex": hm_full_latex,
-            "hm_full_unicode": hm_full_unicode,
+            "hm_full_nonstd": hm_full_nonstd,
+            "hm_full_nonstd_latex": hm_full_nonstd_latex,
+            "hm_full_nonstd_unicode": hm_full_nonstd_unicode,
+            "hm_full_std": hm_full_std,
+            "hm_full_std_latex": hm_full_std_latex,
+            "hm_full_std_unicode": hm_full_std_unicode,
+            # Backward-compatible aliases for existing consumers.
+            "hm_full": hm_full_nonstd,
+            "hm_full_latex": hm_full_nonstd_latex,
+            "hm_full_unicode": hm_full_nonstd_unicode,
             "hm_short_nonstd": hm_short_nonstd,
             "hm_short_nonstd_latex": hm_short_nonstd_latex,
             "hm_short_nonstd_unicode": hm_short_nonstd_unicode,
@@ -2502,6 +2628,95 @@ def main():
             ]
 
         output[hall_key] = entry
+
+    for hall_key, entry in output.items():
+        transformed_alias_keys = [
+            key for key in conventional_alias_hall_keys.get(hall_key, []) if key in output
+        ]
+
+        short_alias_triplets = _alias_triplets_from_entry(
+            entry,
+            "hm_short_nonstd_aliases",
+            "hm_short_nonstd_aliases_latex",
+            "hm_short_nonstd_aliases_unicode",
+        )
+        full_alias_triplets = _alias_triplets_from_entry(
+            entry,
+            "hm_full_nonstd_aliases",
+            "hm_full_nonstd_aliases_latex",
+            "hm_full_nonstd_aliases_unicode",
+        )
+        universal_alias_triplets = _alias_triplets_from_entry(
+            entry,
+            "hm_extended_aliases",
+            "hm_extended_aliases_latex",
+            "hm_extended_aliases_unicode",
+        )
+
+        for alias_key in transformed_alias_keys:
+            alias_entry = output[alias_key]
+            short_alias_triplets.append(
+                (
+                    alias_entry["hm_short_nonstd"],
+                    alias_entry["hm_short_nonstd_latex"],
+                    alias_entry["hm_short_nonstd_unicode"],
+                )
+            )
+            full_alias_triplets.append(
+                (
+                    alias_entry["hm_full_nonstd"],
+                    alias_entry["hm_full_nonstd_latex"],
+                    alias_entry["hm_full_nonstd_unicode"],
+                )
+            )
+            universal_alias_triplets.append(
+                (
+                    alias_entry["hm_extended"],
+                    alias_entry["hm_extended_latex"],
+                    alias_entry["hm_extended_unicode"],
+                )
+            )
+
+        primary_short = re.sub(r"\s+", " ", entry["hm_short_nonstd"].strip())
+        primary_full = re.sub(r"\s+", " ", entry["hm_full_nonstd"].strip())
+        primary_universal = re.sub(r"\s+", " ", entry["hm_extended"].strip())
+
+        short_alias_triplets = [
+            triplet
+            for triplet in _unique_alias_triplets(short_alias_triplets)
+            if triplet[0] != primary_short
+        ]
+        full_alias_triplets = [
+            triplet
+            for triplet in _unique_alias_triplets(full_alias_triplets)
+            if triplet[0] != primary_full
+        ]
+        universal_alias_triplets = [
+            triplet
+            for triplet in _unique_alias_triplets(universal_alias_triplets)
+            if triplet[0] != primary_universal
+        ]
+
+        if short_alias_triplets:
+            entry["hm_short_nonstd_aliases"] = [t for t, _, _ in short_alias_triplets]
+            entry["hm_short_nonstd_aliases_latex"] = [t for _, t, _ in short_alias_triplets]
+            entry["hm_short_nonstd_aliases_unicode"] = [t for _, _, t in short_alias_triplets]
+            entry["hm_short_aliases"] = entry["hm_short_nonstd_aliases"]
+            entry["hm_short_aliases_latex"] = entry["hm_short_nonstd_aliases_latex"]
+            entry["hm_short_aliases_unicode"] = entry["hm_short_nonstd_aliases_unicode"]
+
+        if full_alias_triplets:
+            entry["hm_full_nonstd_aliases"] = [t for t, _, _ in full_alias_triplets]
+            entry["hm_full_nonstd_aliases_latex"] = [t for _, t, _ in full_alias_triplets]
+            entry["hm_full_nonstd_aliases_unicode"] = [t for _, _, t in full_alias_triplets]
+            entry["hm_full_aliases"] = entry["hm_full_nonstd_aliases"]
+            entry["hm_full_aliases_latex"] = entry["hm_full_nonstd_aliases_latex"]
+            entry["hm_full_aliases_unicode"] = entry["hm_full_nonstd_aliases_unicode"]
+
+        if universal_alias_triplets:
+            entry["hm_extended_aliases"] = [t for t, _, _ in universal_alias_triplets]
+            entry["hm_extended_aliases_latex"] = [t for _, t, _ in universal_alias_triplets]
+            entry["hm_extended_aliases_unicode"] = [t for _, _, t in universal_alias_triplets]
 
     out_path = resolve_output_path(args.output, "symmetry_basics", args.pretty)
     write_jsonld_collections(
