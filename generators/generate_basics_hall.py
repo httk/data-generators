@@ -1582,7 +1582,7 @@ def wyckoff_for_hall(hall_key, sgi):
     sg = sgi.type().group()
     ita = sgi.type().number()
     wt = sgi.wyckoff_table()
-    direct_space_asu = _extract_direct_space_asu(sgi)
+    direct_space_asu = _extract_asu(sgi)
 
     wyckoff = {}
     for i in range(wt.size()):
@@ -2101,7 +2101,7 @@ def _asu_ascii_to_unicode(text):
     return out
 
 
-def _extract_direct_space_asu(sgi):
+def _extract_asu(sgi):
     asu = sgi.direct_space_asu()
     shape_only = asu.shape_only()
     return {
@@ -2135,8 +2135,8 @@ def extract_sg_properties(sgi):
     universal_hm = sg_type.universal_hermann_mauguin_symbol()
     asu = sgi.direct_space_asu()
     asu_shape_only = asu.shape_only()
-    direct_space_asu_ascii = _asu_cuts_ascii(asu.cuts)
-    direct_space_asu_shape_only_ascii = _asu_cuts_ascii(asu_shape_only.cuts)
+    asu_ascii = _asu_cuts_ascii(asu.cuts)
+    asu_shape_only_ascii = _asu_cuts_ascii(asu_shape_only.cuts)
 
     schoenflies = match.schoenflies()
     schoenflies_latex = schoenflies_to_latex(schoenflies)
@@ -2166,16 +2166,16 @@ def extract_sg_properties(sgi):
         "is_reference_setting": bool(sgi.is_reference_setting()),
         # Asymmetric unit (brick)
         "asym_unit":         str(sgtbx.brick(sg_type)),
-        "direct_space_asu":  _extract_direct_space_asu(sgi),
-        "direct_space_asu_ascii": direct_space_asu_ascii,
-        "direct_space_asu_latex": _asu_ascii_to_latex(direct_space_asu_ascii),
-        "direct_space_asu_unicode": _asu_ascii_to_unicode(direct_space_asu_ascii),
-        "direct_space_asu_shape_only_ascii": direct_space_asu_shape_only_ascii,
-        "direct_space_asu_shape_only_latex": _asu_ascii_to_latex(
-            direct_space_asu_shape_only_ascii
+        "asu":  _extract_asu(sgi),
+        "asu_ascii": asu_ascii,
+        "asu_latex": _asu_ascii_to_latex(asu_ascii),
+        "asu_unicode": _asu_ascii_to_unicode(asu_ascii),
+        "asu_shape_only_ascii": asu_shape_only_ascii,
+        "asu_shape_only_latex": _asu_ascii_to_latex(
+            asu_shape_only_ascii
         ),
-        "direct_space_asu_shape_only_unicode": _asu_ascii_to_unicode(
-            direct_space_asu_shape_only_ascii
+        "asu_shape_only_unicode": _asu_ascii_to_unicode(
+            asu_shape_only_ascii
         ),
         # Full symmetry operations
         "symops":            symops,
