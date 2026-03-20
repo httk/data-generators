@@ -2069,13 +2069,43 @@ def _serialize_asu_cut(cut):
     }
 
 
+def _asu_cuts_ascii(cuts):
+    return " & ".join(cut.as_xyz() for cut in cuts)
+
+
+def _asu_ascii_to_latex(text):
+    # Convert numeric fractions before operator replacement.
+    out = re.sub(
+        r"(?<![A-Za-z0-9_])(-?\d+)/(\d+)",
+        lambda m: rf"\frac{{{m.group(1)}}}{{{m.group(2)}}}",
+        text,
+    )
+    out = out.replace(">=", r" \ge ")
+    out = out.replace("<=", r" \le ")
+    out = out.replace("==", r" = ")
+    out = out.replace(">", " > ")
+    out = out.replace("<", " < ")
+    out = re.sub(r"\s*&\s*", r" \\land ", out)
+    out = re.sub(r"\s+", " ", out).strip()
+    return out
+
+
+def _asu_ascii_to_unicode(text):
+    out = text.replace(">=", " ≥ ")
+    out = out.replace("<=", " ≤ ")
+    out = out.replace("==", " = ")
+    out = out.replace(">", " > ")
+    out = out.replace("<", " < ")
+    out = re.sub(r"\s*&\s*", " ∧ ", out)
+    out = re.sub(r"\s+", " ", out).strip()
+    return out
+
+
 def _extract_direct_space_asu(sgi):
     asu = sgi.direct_space_asu()
     shape_only = asu.shape_only()
     return {
-        "ascii": " & ".join(cut.as_xyz() for cut in asu.cuts),
         "cuts": [_serialize_asu_cut(cut) for cut in asu.cuts],
-        "shape_only_ascii": " & ".join(cut.as_xyz() for cut in shape_only.cuts),
         "shape_only_cuts": [_serialize_asu_cut(cut) for cut in shape_only.cuts],
     }
 
@@ -2103,6 +2133,10 @@ def extract_sg_properties(sgi):
     )
 
     universal_hm = sg_type.universal_hermann_mauguin_symbol()
+    asu = sgi.direct_space_asu()
+    asu_shape_only = asu.shape_only()
+    direct_space_asu_ascii = _asu_cuts_ascii(asu.cuts)
+    direct_space_asu_shape_only_ascii = _asu_cuts_ascii(asu_shape_only.cuts)
 
     schoenflies = match.schoenflies()
     schoenflies_latex = schoenflies_to_latex(schoenflies)
@@ -2133,6 +2167,16 @@ def extract_sg_properties(sgi):
         # Asymmetric unit (brick)
         "asym_unit":         str(sgtbx.brick(sg_type)),
         "direct_space_asu":  _extract_direct_space_asu(sgi),
+        "direct_space_asu_ascii": direct_space_asu_ascii,
+        "direct_space_asu_latex": _asu_ascii_to_latex(direct_space_asu_ascii),
+        "direct_space_asu_unicode": _asu_ascii_to_unicode(direct_space_asu_ascii),
+        "direct_space_asu_shape_only_ascii": direct_space_asu_shape_only_ascii,
+        "direct_space_asu_shape_only_latex": _asu_ascii_to_latex(
+            direct_space_asu_shape_only_ascii
+        ),
+        "direct_space_asu_shape_only_unicode": _asu_ascii_to_unicode(
+            direct_space_asu_shape_only_ascii
+        ),
         # Full symmetry operations
         "symops":            symops,
         "symops_xyz":        symops_xyz,
@@ -2165,6 +2209,12 @@ def extract_sg_properties(sgi):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
+        "--hall-aliases",
+        type=Path,
+        default=Path("hall_aliases.json"),
+        help="Path to hall_aliases.json(.gz).",
+    )
+    parser.add_argument(
         "--pointgroup-basics",
         type=Path,
         default=Path("pointgroup_basics.json.gz"),
@@ -2188,6 +2238,14 @@ def main():
 
     entries = build_hall_entries()
     pointgroups = load_json(args.pointgroup_basics)
+    hall_alias_map = load_json(args.hall_aliases)
+    if not isinstance(hall_alias_map, dict):
+        raise TypeError("hall_aliases payload must be a JSON object mapping hall keys")
+
+    reverse_hall_aliases: dict[str, list[str]] = {}
+    for src, dst in hall_alias_map.items():
+        reverse_hall_aliases.setdefault(str(dst), []).append(str(src))
+
     spglib_hall_lookup = build_spglib_hall_lookup()
     total = len(entries)
     output = {}
@@ -2308,14 +2366,23 @@ def main():
                 latex_to_unicode(s) for s in entry["hm_short_aliases_latex"]
             ]
         if universal_aliases:
-            entry["hm_universal_aliases"] = universal_aliases
-            entry["hm_universal_aliases_latex"] = [
+            entry["hm_extended_aliases"] = universal_aliases
+            entry["hm_extended_aliases_latex"] = [
                 universal_hm_to_latex(h) for h in universal_aliases
             ]
-            entry["hm_universal_aliases_unicode"] = [
+            entry["hm_extended_aliases_unicode"] = [
                 _compact_unicode(latex_to_unicode(h))
-                for h in entry["hm_universal_aliases_latex"]
+                for h in entry["hm_extended_aliases_latex"]
             ]
+        hall_aliases = set()
+        mapped = hall_alias_map.get(hall_key)
+        if mapped and mapped != hall_key:
+            hall_aliases.add(str(mapped))
+        for alias in reverse_hall_aliases.get(hall_key, []):
+            if alias != hall_key:
+                hall_aliases.add(alias)
+        if hall_aliases:
+            entry["hall_aliases"] = sorted(hall_aliases)
 
         output[hall_key] = entry
 
