@@ -900,7 +900,8 @@ def _build_hm_symbols_for_setting(hall_key, sgi, hm_entry_ascii):
     """Build short/full/extended HM symbols for one Hall setting.
 
     Returns:
-      hm_short, hm_short_ascii, hm_full, hm_full_ascii, hm_extended, hm_extended_ascii
+      hm_short_nonstd, hm_short_nonstd_ascii,
+      hm_full, hm_full_ascii, hm_extended, hm_extended_ascii
     """
     del hall_key, hm_entry_ascii
 
@@ -927,6 +928,17 @@ def _build_hm_symbols_for_setting(hall_key, sgi, hm_entry_ascii):
         hm_extended,
         hm_extended_ascii,
     )
+
+
+def _build_hm_short_std_for_ita(ita):
+    """Build ITA-standard short HM symbol (independent of Hall setting)."""
+    std_sgi = sgtbx.space_group_info(number=int(ita))
+    hm_std_full_ascii = _apply_e_glide_rename_to_ascii(
+        _hm_entry_to_ascii(std_sgi.type().lookup_symbol())
+    )
+    hm_std_short_ascii = hm_extended_to_short_ascii(hm_std_full_ascii, ita=int(ita))
+    hm_std_short = hm_std_short_ascii.replace("_", " ")
+    return hm_std_short, hm_std_short_ascii
 
 
 def hm_extended_to_short_ascii(hm, ita=None):
@@ -2328,6 +2340,7 @@ def main():
     spglib_hall_lookup = build_spglib_hall_lookup()
     total = len(entries)
     output = {}
+    hm_short_std_cache: dict[int, tuple[str, str]] = {}
 
     for idx, (n_c, hm_entry, hall_key, n_c_aliases, all_iter_hms) in enumerate(entries, 1):
         hall_sym = hall_key.replace("_", " ")
@@ -2335,15 +2348,18 @@ def main():
         ita = sgi.type().number()
         hm_entry_ascii = _hm_entry_to_ascii(hm_entry)
         (
-            hm_short,
-            hm_short_ascii,
+            hm_short_nonstd,
+            hm_short_nonstd_ascii,
             hm_full,
             hm_full_ascii,
             hm_extended,
             hm_extended_ascii,
         ) = _build_hm_symbols_for_setting(hall_key, sgi, hm_entry_ascii)
+        hm_short_std, hm_short_std_ascii = hm_short_std_cache.setdefault(
+            int(ita), _build_hm_short_std_for_ita(ita)
+        )
 
-        print(f"[{idx:3d}/{total}] {hall_key:<32s} ITA {ita:3d}  {hm_short}",
+        print(f"[{idx:3d}/{total}] {hall_key:<32s} ITA {ita:3d}  {hm_short_nonstd}",
               flush=True)
 
         wyckoff = wyckoff_for_hall(hall_key, sgi)
@@ -2358,7 +2374,7 @@ def main():
 
         # Determine whether this entry carries an e-glide rename.
         # old_hm_symbol is the pre-5th-edition (legacy) short HM name, or None.
-        hm_short_compact = hm_short_ascii.replace("_", "")
+        hm_short_compact = hm_short_nonstd_ascii.replace("_", "")
         old_hm_symbol = E_GLIDE_RENAMES_INV.get(hm_short_compact)
 
         # Apply the same rename to the universal HM when needed, recording
@@ -2370,11 +2386,13 @@ def main():
             )
             props["hm_cctbx_universal"] = new_universal_hm
 
-        hm_short_latex = hm_to_latex(hm_short_ascii)
+        hm_short_nonstd_latex = hm_to_latex(hm_short_nonstd_ascii)
+        hm_short_std_latex = hm_to_latex(hm_short_std_ascii)
         hm_full_latex = hm_to_latex(hm_full_ascii)
         hm_extended_latex = hm_to_latex(hm_extended_ascii)
         hall_latex = hall_key_to_latex(hall_key)
-        hm_short_unicode = _compact_unicode(latex_to_unicode(hm_short_latex))
+        hm_short_nonstd_unicode = _compact_unicode(latex_to_unicode(hm_short_nonstd_latex))
+        hm_short_std_unicode = _compact_unicode(latex_to_unicode(hm_short_std_latex))
         hm_full_unicode = _compact_unicode(latex_to_unicode(hm_full_latex))
         hm_extended_unicode = _compact_unicode(latex_to_unicode(hm_extended_latex))
         hall_ascii = hall_key_to_ascii(hall_key)
@@ -2395,9 +2413,16 @@ def main():
             "hm_full": hm_full,
             "hm_full_latex": hm_full_latex,
             "hm_full_unicode": hm_full_unicode,
-            "hm_short": hm_short,
-            "hm_short_latex": hm_short_latex,
-            "hm_short_unicode": hm_short_unicode,
+            "hm_short_nonstd": hm_short_nonstd,
+            "hm_short_nonstd_latex": hm_short_nonstd_latex,
+            "hm_short_nonstd_unicode": hm_short_nonstd_unicode,
+            "hm_short_std": hm_short_std,
+            "hm_short_std_latex": hm_short_std_latex,
+            "hm_short_std_unicode": hm_short_std_unicode,
+            # Backward-compatible aliases for existing consumers.
+            "hm_short": hm_short_nonstd,
+            "hm_short_latex": hm_short_nonstd_latex,
+            "hm_short_unicode": hm_short_nonstd_unicode,
             "hall_latex": hall_latex,
             "hall_unicode": latex_to_unicode(hall_latex),
             **props,
@@ -2434,13 +2459,17 @@ def main():
             universal_aliases = []
 
         if short_aliases:
-            entry["hm_short_aliases"] = short_aliases
-            entry["hm_short_aliases_latex"] = [
+            entry["hm_short_nonstd_aliases"] = short_aliases
+            entry["hm_short_nonstd_aliases_latex"] = [
                 spacegroup_symbol_to_latex(s) for s in short_aliases
             ]
-            entry["hm_short_aliases_unicode"] = [
-                latex_to_unicode(s) for s in entry["hm_short_aliases_latex"]
+            entry["hm_short_nonstd_aliases_unicode"] = [
+                latex_to_unicode(s) for s in entry["hm_short_nonstd_aliases_latex"]
             ]
+            # Backward-compatible aliases for existing consumers.
+            entry["hm_short_aliases"] = entry["hm_short_nonstd_aliases"]
+            entry["hm_short_aliases_latex"] = entry["hm_short_nonstd_aliases_latex"]
+            entry["hm_short_aliases_unicode"] = entry["hm_short_nonstd_aliases_unicode"]
         if universal_aliases:
             entry["hm_extended_aliases"] = universal_aliases
             entry["hm_extended_aliases_latex"] = [
