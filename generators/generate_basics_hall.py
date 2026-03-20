@@ -58,15 +58,37 @@ _SIGNED_PERMUTATION_CB_OPS = tuple(
 VARS = ("x", "y", "z")
 
 E_GLIDE_RENAMES = {
-    "Abm2": "Aem2", "Aba2": "Aea2",
-    "Cmca": "Cmce", "Cmma": "Cmme", "Ccca": "Ccce",
-    # SG 68 non-reference settings (A- and B-centred faces; e-glide ITA 2002):
-    "Abaa": "Aeaa", "Bbcb": "Bbeb",
+    # SG 39
+    "Abm2": "Aem2", "Ac2m": "Ae2m", "Bma2": "Bme2",
+    "Cm2a": "Cm2e", "B2cm": "B2em", "C2mb": "C2me",
+    # SG 41
+    "Aba2": "Aea2", "Ac2a": "Ae2a", "Bba2": "Bbe2",
+    "Cc2a": "Cc2e", "B2cb": "B2eb", "C2cb": "C2ce",
+    # SG 64
+    "Cmca": "Cmce", "Ccmb": "Ccme", "Bbcm": "Bbem",
+    "Bmab": "Bmeb", "Abma": "Aema", "Acam": "Aeam",
+    # SG 67
+    "Cmma": "Cmme", "Cmmb": "Cmme", "Bmam": "Bmem",
+    "Bmcm": "Bmem", "Abmm": "Aemm", "Acmm": "Aemm",
+    # SG 68
+    "Ccca": "Ccce", "Cccb": "Ccce", "Bbab": "Bbeb",
+    "Bbcb": "Bbeb", "Abaa": "Aeaa", "Acaa": "Aeaa",
 }
 
-# Reverse map: modern e-glide name → legacy pre-5th-edition name.
-# Used to look up the old name for any entry that was renamed.
-E_GLIDE_RENAMES_INV = {v: k for k, v in E_GLIDE_RENAMES.items()}
+MANUAL_HM_ALIASES_BY_NC = {
+    # Glide relabling
+    "226": {"full": ["F 4/m -3 2/n"]},
+    "219": {"short": ["F -4 3 n"], "full": ["F -4 3 n"], "extended": ["F -4 3 n"]},
+    "228:1": {"full": ["F 41/d -3 2/n"]},
+    "140": {"full": ["I 4/m 2/c 2/c"]},
+    "108": {"short": ["I 4 c c"], "full": ["I 4 c c"], "extended": ["I 4 c c"]},
+
+    # axis decomposition
+    "127": {"full": ["P 4/m 21/b 2/m"]},
+    "128": {"full": ["P 4/m 21/n 2/c"]},
+    "129:1": {"full": ["P 4/n 21/m 2/m"]},
+    "130:1": {"full": ["P 4/n 21/c 2/c"]},
+}
 
 # Enantiomorphic pairs: ITA number → ITA number of its mirror-image partner.
 # These 11 pairs are the only space groups whose enantiomorph is a distinct
@@ -965,7 +987,7 @@ def _hm_spaced_to_ascii_tokens(hm_spaced):
     return "_".join([parts[0]] + [normalize_token(tok) for tok in parts[1:]])
 
 
-def _normalize_hm_ascii(raw):
+def _normalize_hm_ascii(raw, apply_e_glide_rename=True):
     """Normalize an HM symbol string to underscore-separated ASCII."""
     text = raw.strip()
     text = re.sub(r"\s*:\s*\d+\s*$", "", text)
@@ -974,7 +996,9 @@ def _normalize_hm_ascii(raw):
         ascii_text = _hm_spaced_to_ascii_tokens(text)
     else:
         ascii_text = text
-    return _apply_e_glide_rename_to_ascii(ascii_text)
+    if apply_e_glide_rename:
+        ascii_text = _apply_e_glide_rename_to_ascii(ascii_text)
+    return ascii_text
 
 
 def _build_hm_symbols_for_setting(hall_key, sgi, hm_entry_ascii, spglib_full=None):
@@ -2492,17 +2516,24 @@ def main():
             sgi, hall_key
         )
 
-        # Determine whether this entry carries an e-glide rename.
-        # old_hm_symbol is the pre-5th-edition (legacy) short HM name, or None.
-        hm_short_compact = hm_short_nonstd_ascii.replace("_", "")
-        old_hm_symbol = E_GLIDE_RENAMES_INV.get(hm_short_compact)
+        raw_setting_ascii = _normalize_hm_ascii(
+            sgi.type().lookup_symbol(), apply_e_glide_rename=False
+        )
+        raw_short_ascii = hm_extended_to_short_ascii(raw_setting_ascii, ita=ita)
+        raw_full_ascii = _normalize_hm_ascii(
+            spglib_international_full, apply_e_glide_rename=False
+        )
+        legacy_short_changed = raw_short_ascii != hm_short_nonstd_ascii
+        legacy_full_changed = raw_full_ascii != hm_full_nonstd_ascii
 
         # Apply the same rename to the universal HM when needed, recording
         # the old form for the aliases list.
         old_universal_hm = props["hm_cctbx_universal"]
-        if old_hm_symbol:
+        if legacy_short_changed:
             new_universal_hm = _rename_universal_hm(
-                old_hm_symbol, hm_short_compact, old_universal_hm
+                raw_short_ascii.replace("_", ""),
+                hm_short_nonstd_ascii.replace("_", ""),
+                old_universal_hm,
             )
             props["hm_cctbx_universal"] = new_universal_hm
 
@@ -2563,7 +2594,8 @@ def main():
         # Two sources of legacy names, not mutually exclusive:
         #
         # 1. e-glide rename (ITA 5th ed. 2002): applies to SG 39, 41, 64, 67,
-        #    68 (all settings).  old_hm_symbol holds the pre-rename short name.
+        #    68 (all settings).  We derive the per-entry legacy form from the
+        #    raw cctbx/spglib strings before the rename is applied.
         #
         # 2. Duplicate Hall symbol (SG 68 origin-choice-1 only): the iterator
         #    produces two HM names for the same Hall symbol (e.g. Ccca/Cccb).
@@ -2578,13 +2610,18 @@ def main():
             entry["n_c_aliases"] = n_c_aliases
             short_aliases = [_short_hm_from_universal(h, ita) for h in all_iter_hms]
             universal_aliases = list(all_iter_hms)
-        elif old_hm_symbol:
-            # Pure e-glide rename (SG 39, 41, 64, 67; SG 68 A/B settings).
-            short_aliases = [old_hm_symbol]
-            universal_aliases = [old_universal_hm]
         else:
             short_aliases = []
             universal_aliases = []
+        full_aliases = []
+
+        if legacy_short_changed:
+            short_aliases.append(raw_short_ascii.replace("_", " "))
+            universal_aliases.append(old_universal_hm)
+        if legacy_full_changed:
+            full_aliases.append(raw_full_ascii.replace("_", " "))
+        elif legacy_short_changed and hm_full_nonstd_ascii == hm_short_nonstd_ascii:
+            full_aliases.append(raw_short_ascii.replace("_", " "))
 
         if short_aliases:
             entry["hm_short_nonstd_aliases"] = short_aliases
@@ -2598,6 +2635,19 @@ def main():
             entry["hm_short_aliases"] = entry["hm_short_nonstd_aliases"]
             entry["hm_short_aliases_latex"] = entry["hm_short_nonstd_aliases_latex"]
             entry["hm_short_aliases_unicode"] = entry["hm_short_nonstd_aliases_unicode"]
+        if full_aliases:
+            entry["hm_full_nonstd_aliases"] = full_aliases
+            entry["hm_full_nonstd_aliases_latex"] = [
+                hm_to_latex(_normalize_hm_ascii(s, apply_e_glide_rename=False))
+                for s in full_aliases
+            ]
+            entry["hm_full_nonstd_aliases_unicode"] = [
+                _compact_unicode(latex_to_unicode(s))
+                for s in entry["hm_full_nonstd_aliases_latex"]
+            ]
+            entry["hm_full_aliases"] = entry["hm_full_nonstd_aliases"]
+            entry["hm_full_aliases_latex"] = entry["hm_full_nonstd_aliases_latex"]
+            entry["hm_full_aliases_unicode"] = entry["hm_full_nonstd_aliases_unicode"]
         if universal_aliases:
             entry["hm_extended_aliases"] = universal_aliases
             entry["hm_extended_aliases_latex"] = [
@@ -2634,6 +2684,12 @@ def main():
             key for key in conventional_alias_hall_keys.get(hall_key, []) if key in output
         ]
 
+        def manual_alias_triplet(symbol_text):
+            ascii_text = _normalize_hm_ascii(symbol_text)
+            latex_text = hm_to_latex(ascii_text)
+            unicode_text = _compact_unicode(latex_to_unicode(latex_text))
+            return ascii_text.replace("_", " "), latex_text, unicode_text
+
         short_alias_triplets = _alias_triplets_from_entry(
             entry,
             "hm_short_nonstd_aliases",
@@ -2652,6 +2708,14 @@ def main():
             "hm_extended_aliases_latex",
             "hm_extended_aliases_unicode",
         )
+        manual_aliases = MANUAL_HM_ALIASES_BY_NC.get(str(entry.get("n_c")))
+        if manual_aliases:
+            for symbol_text in manual_aliases.get("short", []):
+                short_alias_triplets.append(manual_alias_triplet(symbol_text))
+            for symbol_text in manual_aliases.get("full", []):
+                full_alias_triplets.append(manual_alias_triplet(symbol_text))
+            for symbol_text in manual_aliases.get("extended", []):
+                universal_alias_triplets.append(manual_alias_triplet(symbol_text))
 
         for alias_key in transformed_alias_keys:
             alias_entry = output[alias_key]
