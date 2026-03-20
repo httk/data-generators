@@ -1205,6 +1205,44 @@ def _hall_generator_latex(token):
     return result
 
 
+def hall_key_to_ascii(hall_key):
+    """Convert a hall_key to a readable ASCII Hall symbol.
+
+    Uppercases the lattice letter and replaces underscores with spaces.
+
+    Examples
+    --------
+    'p_1'              → 'P 1'
+    '-p_1'             → '-P 1'
+    'p_31_2_(0_0_4)'   → 'P 31 2 (0 0 4)'
+    'r_3_-2"'          → 'R 3 -2"'
+    """
+    tokens = hall_key.replace('_', ' ').split()
+    if not tokens:
+        return hall_key
+    first = tokens[0]
+    if first.startswith('-'):
+        tokens[0] = '-' + first[1:].upper()
+    else:
+        tokens[0] = first.upper()
+    # Reassemble, collapsing origin-shift parenthetical tokens
+    parts = []
+    i = 0
+    while i < len(tokens):
+        token = tokens[i]
+        if token.startswith('('):
+            inner = [token.lstrip('(')]
+            while not inner[-1].endswith(')'):
+                i += 1
+                inner.append(tokens[i])
+            inner[-1] = inner[-1].rstrip(')')
+            parts.append('(' + ' '.join(inner) + ')')
+        else:
+            parts.append(token)
+        i += 1
+    return ' '.join(parts)
+
+
 def hall_key_to_latex(hall_key):
     """Return LaTeX math content for the Hall symbol (no delimiters).
 
@@ -1872,7 +1910,7 @@ def _rot_type_str(r_type):
 
 
 def _extract_symops(sg):
-    """Full symmetry operations (order_z ops via full group iteration).
+    """Full symmetry operations (symop_count ops via full group iteration).
 
     Returns list of dicts with keys: xyz, rot_type, sense, axis,
     screw_glide, origin_shift.
@@ -1907,7 +1945,7 @@ def _split_symops_xyz(ops):
 
 
 def _extract_symops_representative(sg):
-    """Representative symmetry operations (n_smx ops via sg.smx())."""
+    """Representative symmetry operations (pointgroup_symop_count ops via sg.smx())."""
     ops = []
     for s in sg.smx():
         ri = sgtbx.rot_mx_info(s.r())
@@ -2070,7 +2108,52 @@ def _serialize_asu_cut(cut):
 
 
 def _asu_cuts_ascii(cuts):
-    return " & ".join(cut.as_xyz() for cut in cuts)
+    return "; ".join(cut.as_xyz() for cut in cuts)
+
+
+_ORTHO_PERMS = {"bca", "cab", "-cba", "a-cb", "ba-c"}
+
+
+def _n_c_to_setting_plaintext(n_c: str, crystal_system: str) -> str:
+    """Derive a human-readable ITA-style setting description from the n_c suffix."""
+    suffix = n_c.split(":", 1)[1] if ":" in n_c else ""
+    if not suffix:
+        return ""
+
+    # Pure origin choice (no axis/permutation component)
+    if suffix in ("1", "2"):
+        return f"origin choice {suffix}"
+
+    # Trigonal hexagonal/rhombohedral axes
+    if suffix == "H":
+        return "hexagonal axes"
+    if suffix == "R":
+        return "rhombohedral axes"
+
+    # Orthorhombic axis permutations, optionally prefixed with an origin choice digit
+    origin_prefix = ""
+    perm_part = suffix
+    if suffix[0].isdigit():
+        origin_prefix = f"origin choice {suffix[0]}, "
+        perm_part = suffix[1:]
+    if perm_part in _ORTHO_PERMS:
+        return f"{origin_prefix}{perm_part}"
+
+    # Monoclinic: [-]<axis><cell_choice_digit>
+    if crystal_system == "monoclinic":
+        reverse = suffix.startswith("-")
+        s = suffix.lstrip("-")
+        axis_letter = s[0] if s else ""
+        cell_digit = s[1:] if len(s) > 1 else ""
+        if axis_letter in ("a", "b", "c"):
+            parts = [f"unique axis {axis_letter}"]
+            if cell_digit:
+                parts.append(f"cell choice {cell_digit}")
+            if reverse:
+                parts.append("reverse orientation")
+            return ", ".join(parts)
+
+    return suffix  # fallback: return raw suffix if unrecognised
 
 
 def _asu_ascii_to_latex(text):
@@ -2085,7 +2168,7 @@ def _asu_ascii_to_latex(text):
     out = out.replace("==", r" = ")
     out = out.replace(">", " > ")
     out = out.replace("<", " < ")
-    out = re.sub(r"\s*&\s*", r" \\land ", out)
+    out = re.sub(r"\s*&\s*", "; ", out)
     out = re.sub(r"\s+", " ", out).strip()
     return out
 
@@ -2096,7 +2179,7 @@ def _asu_ascii_to_unicode(text):
     out = out.replace("==", " = ")
     out = out.replace(">", " > ")
     out = out.replace("<", " < ")
-    out = re.sub(r"\s*&\s*", " ∧ ", out)
+    out = re.sub(r"\s*&\s*", "; ", out)
     out = re.sub(r"\s+", " ", out).strip()
     return out
 
@@ -2133,6 +2216,7 @@ def extract_sg_properties(sgi):
     )
 
     universal_hm = sg_type.universal_hermann_mauguin_symbol()
+    setting = universal_hm.split(":", 1)[1].strip() if ":" in universal_hm else ""
     asu = sgi.direct_space_asu()
     asu_shape_only = asu.shape_only()
     asu_ascii = _asu_cuts_ascii(asu.cuts)
@@ -2146,26 +2230,21 @@ def extract_sg_properties(sgi):
         "schoenflies":       schoenflies,
         "schoenflies_latex": schoenflies_latex,
         "schoenflies_unicode": latex_to_unicode(schoenflies_latex),
-        "qualifier":         match.qualifier(),
-        "hm_universal":      universal_hm,
-        "hm_universal_latex": universal_hm_to_latex(universal_hm),
-        "hm_universal_unicode": _compact_unicode(
-            latex_to_unicode(universal_hm_to_latex(universal_hm))
-        ),
+        "setting":           setting,
+        "hm_cctbx_universal": universal_hm,
         "point_group":       sg.point_group_type(),
         "laue_class":        laue_class,
         "crystal_system":    LAUE_CLASS_TO_CRYSTAL_SYSTEM.get(laue_class, "unknown"),
         # Counts
-        "n_ltr":             sg.n_ltr(),
-        "n_smx":             sg.n_smx(),
-        "order_z":           sg.order_z(),
+        "centering_translation_vector_count": sg.n_ltr(),
+        "pointgroup_symop_count":            sg.n_smx(),
+        "symop_count":               sg.order_z(),
         # Flags
         "is_centric":        bool(sg.is_centric()),
         "is_chiral":         bool(sg.is_chiral()),
         "is_enantiomorphic": bool(sg_type.is_enantiomorphic()),
         "is_reference_setting": bool(sgi.is_reference_setting()),
-        # Asymmetric unit (brick)
-        "asym_unit":         str(sgtbx.brick(sg_type)),
+        # Asymmetric unit
         "asu":  _extract_asu(sgi),
         "asu_ascii": asu_ascii,
         "asu_latex": _asu_ascii_to_latex(asu_ascii),
@@ -2194,7 +2273,7 @@ def extract_sg_properties(sgi):
             for vm in ss.vectors_and_moduli()
         ],
         # Grid factors for the space group, ss-vectors, and Euclidean normalizer
-        "grid_factors": {
+        "cctbx_fft_grid_factors": {
             "space_group": list(sg.gridding()),
             "seminvariant": list(ss.gridding()),
             "euclidean":   list(eucl_sg.refine_gridding(ss.gridding())),
@@ -2284,16 +2363,12 @@ def main():
 
         # Apply the same rename to the universal HM when needed, recording
         # the old form for the aliases list.
-        old_universal_hm = props["hm_universal"]
+        old_universal_hm = props["hm_cctbx_universal"]
         if old_hm_symbol:
             new_universal_hm = _rename_universal_hm(
                 old_hm_symbol, hm_short_compact, old_universal_hm
             )
-            props["hm_universal"] = new_universal_hm
-            props["hm_universal_latex"] = universal_hm_to_latex(new_universal_hm)
-            props["hm_universal_unicode"] = _compact_unicode(
-                latex_to_unicode(props["hm_universal_latex"])
-            )
+            props["hm_cctbx_universal"] = new_universal_hm
 
         hm_short_latex = hm_to_latex(hm_short_ascii)
         hm_full_latex = hm_to_latex(hm_full_ascii)
@@ -2302,11 +2377,12 @@ def main():
         hm_short_unicode = _compact_unicode(latex_to_unicode(hm_short_latex))
         hm_full_unicode = _compact_unicode(latex_to_unicode(hm_full_latex))
         hm_extended_unicode = _compact_unicode(latex_to_unicode(hm_extended_latex))
-        hall_ascii = sgi.type().hall_symbol().strip()
+        hall_ascii = hall_key_to_ascii(hall_key)
         spglib_hall_numbers, spglib_hall = spglib_hall_lookup[hall_key]
 
         entry = {
             "n_c": n_c,
+            "setting_plaintext": _n_c_to_setting_plaintext(n_c, props["crystal_system"]),
             "it_number": ita,
             "it_number_enantiomorphic": ENANTIOMORPHIC_PARTNER.get(ita),
             "hall_entry": hall_key,
@@ -2382,7 +2458,17 @@ def main():
             if alias != hall_key:
                 hall_aliases.add(alias)
         if hall_aliases:
-            entry["hall_aliases"] = sorted(hall_aliases)
+            sorted_aliases = sorted(hall_aliases)
+            entry["hall_aliases"] = [
+                hall_key_to_ascii(a) for a in sorted_aliases
+            ]
+            entry["hall_aliases_latex"] = [
+                hall_key_to_latex(a) for a in sorted_aliases
+            ]
+            entry["hall_aliases_unicode"] = [
+                latex_to_unicode(hall_key_to_latex(a))
+                for a in sorted_aliases
+            ]
 
         output[hall_key] = entry
 

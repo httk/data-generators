@@ -11,9 +11,9 @@ Output shape
 {
   "<hall_entry>": {
     "euclidian_normalizer": {
-      "n_ltr": <int>,
-      "n_smx": <int>,
-      "order_z": <int>,
+      "centering_translation_vector_count": <int>,
+      "pointgroup_symop_count": <int>,
+      "symop_count": <int>,
       "symops": [
         {
           "xyz": "...",
@@ -108,15 +108,15 @@ def _extract_euclidian_normalizer_for_hall(hall_key: str):
     sgi = sgtbx.space_group_info(symbol=f"Hall: {hall_symbol}")
     eucl_sg = sgi.type().expand_addl_generators_of_euclidean_normalizer(True, True)
 
-    # Use full group iteration (order_z operations), not smx() representatives.
+    # Use full group iteration (symop_count operations), not smx() representatives.
     symops = [_extract_symop_payload(s) for s in eucl_sg]
     symops.sort(key=lambda op: op["xyz"])
 
     return {
         "euclidian_normalizer": {
-            "n_ltr": int(eucl_sg.n_ltr()),
-            "n_smx": int(eucl_sg.n_smx()),
-            "order_z": int(eucl_sg.order_z()),
+            "centering_translation_vector_count": int(eucl_sg.n_ltr()),
+            "pointgroup_symop_count":             int(eucl_sg.n_smx()),
+            "symop_count":                        int(eucl_sg.order_z()),
             "n_ops": len(symops),
             "symops": symops,
         }
