@@ -30,7 +30,7 @@ from cctbx.sgtbx import harker
 import numpy as np
 import spglib
 
-from json_io import resolve_output_path, write_json
+from json_io import resolve_output_path, write_jsonld_entries
 
 try:
     from generators.asu_branch_feasibility import first_orbit_index_hitting_asu
@@ -2314,11 +2314,13 @@ def main():
         output[hall_key] = entry
 
     out_path = resolve_output_path(args.output, "symmetry_basics", args.pretty)
-    payload = {
-        "@context": SYMMETRY_BASICS_JSONLD_CONTEXT,
-        "entries": output,
-    }
-    write_json(out_path, payload, pretty=args.pretty, ensure_ascii=False)
+    write_jsonld_entries(
+        out_path,
+        output,
+        pretty=args.pretty,
+        ensure_ascii=False,
+        context=SYMMETRY_BASICS_JSONLD_CONTEXT,
+    )
 
     alias_count = sum(1 for v in output.values() if "hm_short_aliases" in v)
     print(f"\nWrote {out_path}  ({len(output)} Hall symbol entries, "

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 
 
@@ -55,16 +56,154 @@ def load_symmetry_basics(path: Path | str):
     return symmetry_basics_entries(load_json(path))
 
 
+_DATASET_METADATA = {
+    "symmetry_basics": (
+        "Symmetry Basics by Hall Setting",
+        "Hall-keyed space-group setting data including symbols, symmetry operations, "
+        "Wyckoff positions, and setting metadata.",
+        ("cctbx", "spglib"),
+    ),
+    "maximal_subgroup_relations": (
+        "Maximal Subgroup Relations",
+        "ITA-number keyed maximal subgroup adjacency list used to bound subgroup searches.",
+        ("cctbx",),
+    ),
+    "barnighausen_std": (
+        "Bärnighausen Standard Transforms",
+        "Chosen standard-setting subgroup transforms and Wyckoff splittings keyed by ITA number pairs.",
+        ("cctbx",),
+    ),
+    "backward_lift_criteria_std": (
+        "Backward Lift Criteria (Standard)",
+        "Constraint systems derived from standard Bärnighausen transforms for fast backward-lift solving.",
+        (),
+    ),
+    "barnighausen_std_canonical_orbit_origins": (
+        "Canonical Orbit Origins (Standard)",
+        "Parent orbit-member origin indices that map to canonical subgroup orbit member 0 for each standard transform.",
+        (),
+    ),
+    "barnighausen_std_piece_mapping_images": (
+        "Piece Mapping Images (Standard)",
+        "Piece-local parent-to-subgroup mapping image tables aligned with standard transforms.",
+        (),
+    ),
+    "cell_commensurator_std": (
+        "Cell Commensurator (Standard)",
+        "Standard-setting affine commensurator transforms grouped by ITA number.",
+        ("cctbx",),
+    ),
+    "cell_commensurator_hall": (
+        "Cell Commensurator (Hall)",
+        "Hall-keyed affine commensurator transforms for same-setting commensurate embeddings.",
+        ("cctbx",),
+    ),
+    "euclidian_normalizer": (
+        "Euclidean Normalizer (Hall)",
+        "Full Euclidean normalizer operations per Hall setting.",
+        ("cctbx",),
+    ),
+    "continuous_euclidian_normalizer_hall": (
+        "Continuous Euclidean Normalizer (Hall)",
+        "Continuous allowed origin-shift subspace basis vectors per Hall setting.",
+        ("cctbx",),
+    ),
+    "ita_to_hall_entry": (
+        "ITA to Reference Hall Mapping",
+        "Mapping from ITA space-group number to chosen reference Hall entry.",
+        (),
+    ),
+    "spglib_settings": (
+        "spglib Default Hall Settings",
+        "Mapping from ITA space-group number to the default Hall entry selected by spglib.",
+        ("spglib",),
+    ),
+    "hall_to_ita_standard_transform": (
+        "Hall to ITA Standard Transform",
+        "Exact Hall-setting change-of-basis transform to the ITA reference Hall setting.",
+        ("cctbx",),
+    ),
+    "pointgroup_basics": (
+        "Point Group Basics",
+        "Point-group symbol, operation, and classification metadata derived from cctbx.",
+        ("cctbx", "spgrep"),
+    ),
+    "affine_normalizer_cosets": (
+        "Affine Normalizer Cosets",
+        "Affine normalizer coset representatives modulo the space group for each Hall setting.",
+        ("cctbx",),
+    ),
+    "barnighausen_hall": (
+        "Bärnighausen Hall Transforms",
+        "Hall-keyed subgroup transforms and Wyckoff splittings for maximal subgroup ITA relations.",
+        ("cctbx",),
+    ),
+}
+
+
+def _dataset_stem(path: Path | str) -> str:
+    path = Path(path)
+    name = path.name
+    if name.endswith(".json.gz"):
+        return name[:-8]
+    if name.endswith(".json"):
+        return name[:-5]
+    return path.stem
+
+
+def _context_with_metadata_prefixes(context: dict | list | None):
+    meta_ctx = {
+        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+        "dcterms": "http://purl.org/dc/terms/",
+        "dcat": "http://www.w3.org/ns/dcat#",
+    }
+    if context is None:
+        return meta_ctx
+    if isinstance(context, list):
+        return [*context, meta_ctx]
+    if isinstance(context, dict):
+        return {**context, **meta_ctx}
+    return context
+
+
 def write_jsonld_entries(
     path: Path | str,
     entries,
     pretty: bool,
     ensure_ascii: bool = False,
     context: dict | list | None = None,
+    title: str | None = None,
+    description: str | None = None,
+    dataset_id: str | None = None,
 ):
     """Write a JSON-LD wrapper with top-level ``@context`` and ``entries``."""
+    stem = _dataset_stem(path)
+    default_title, default_description, default_libraries = _DATASET_METADATA.get(
+        stem, (None, None, ())
+    )
+    libraries = tuple(default_libraries)
+    library_links = {
+        "cctbx": "[cctbx](https://cctbx.github.io/)",
+        "spgrep": "[spgrep](https://spglib.github.io/spgrep/)",
+        "spglib": "[spglib](https://spglib.readthedocs.io/en/latest/)",
+    }
+    if libraries:
+        libs_text = ", ".join(library_links.get(name, name) for name in libraries)
+        library_sentence = f" The data in this file was generated using {libs_text}."
+    else:
+        library_sentence = ""
+    created = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     payload = {
-        "@context": {} if context is None else context,
+        "@context": _context_with_metadata_prefixes(context),
+        "@id": dataset_id or f"urn:data-generators:{stem}",
+        "@type": "dcat:Dataset",
+        "dcterms:created": created,
+        "dcterms:license": "https://creativecommons.org/licenses/by/4.0/",
+        "dcterms:title": title or default_title or stem,
+        "rdfs:comment": (
+            (description or default_description or f"{stem} generated dataset.")
+            + library_sentence
+        ),
         "entries": entries,
     }
     write_json(path, payload, pretty=pretty, ensure_ascii=ensure_ascii)
