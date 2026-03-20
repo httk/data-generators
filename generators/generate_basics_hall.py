@@ -937,6 +937,8 @@ def _build_hm_short_std_for_ita(ita):
         _hm_entry_to_ascii(std_sgi.type().lookup_symbol())
     )
     hm_std_short_ascii = hm_extended_to_short_ascii(hm_std_full_ascii, ita=int(ita))
+    # For ITA-standard short HM, do not carry rhombohedral setting tags (:H/:R).
+    hm_std_short_ascii = re.sub(r"_:[HR]$", "", hm_std_short_ascii)
     hm_std_short = hm_std_short_ascii.replace("_", " ")
     return hm_std_short, hm_std_short_ascii
 
