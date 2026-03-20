@@ -30,7 +30,7 @@ from cctbx.sgtbx import harker
 import numpy as np
 import spglib
 
-from json_io import resolve_output_path, write_jsonld_entries
+from json_io import load_json, resolve_output_path, write_jsonld_collections
 
 try:
     from generators.asu_branch_feasibility import first_orbit_index_hitting_asu
@@ -79,7 +79,6 @@ OPTIMADE_STRUCTURES_CONTEXT_URL = (
 SYMMETRY_BASICS_JSONLD_CONTEXT = [
     OPTIMADE_STRUCTURES_CONTEXT_URL,
     {
-        "entries": {"@id": "entries", "@container": "@id"},
         "symops_xyz": (
             "https://schemas.optimade.org/defs/v1.2/properties/optimade/structures/"
             "space_group_symmetry_operations_xyz"
@@ -2166,6 +2165,12 @@ def extract_sg_properties(sgi):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
+        "--pointgroup-basics",
+        type=Path,
+        default=Path("pointgroup_basics.json.gz"),
+        help="Path to pointgroup_basics.json.gz (falls back to .json if present)",
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         default=None,
@@ -2182,6 +2187,7 @@ def main():
     args = parser.parse_args()
 
     entries = build_hall_entries()
+    pointgroups = load_json(args.pointgroup_basics)
     spglib_hall_lookup = build_spglib_hall_lookup()
     total = len(entries)
     output = {}
@@ -2314,9 +2320,9 @@ def main():
         output[hall_key] = entry
 
     out_path = resolve_output_path(args.output, "symmetry_basics", args.pretty)
-    write_jsonld_entries(
+    write_jsonld_collections(
         out_path,
-        output,
+        {"spacegroups": output, "pointgroups": pointgroups},
         pretty=args.pretty,
         ensure_ascii=False,
         context=SYMMETRY_BASICS_JSONLD_CONTEXT,

@@ -17,7 +17,7 @@ data/spgpinfo_sitesym_orbits_affine.json.gz:
 
 #echo '7ebc884a5f76eacdc511ff41573cfec15fa4f0d3a640ab16a78dca55963f19ef data/spgpinfo_sitesym_orbits_affine.json' | sha256sum -c -
 
-data/symmetry_basics.json.gz:
+data/symmetry_basics.json.gz: data/pointgroup_basics.json.gz
 	cd data && $(PYTHON) ../generators/generate_basics_hall.py
 
 data/maximal_subgroup_relations.json.gz: data/symmetry_basics.json.gz

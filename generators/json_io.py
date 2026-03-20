@@ -44,8 +44,11 @@ def symmetry_basics_entries(payload):
     Supports both legacy shape:
       { "<hall_entry>": {...}, ... }
     and JSON-LD wrapped shape:
+      { "@context": ..., "spacegroups": { "<hall_entry>": {...}, ... } }
       { "@context": ..., "entries": { "<hall_entry>": {...}, ... } }
     """
+    if isinstance(payload, dict) and isinstance(payload.get("spacegroups"), dict):
+        return payload["spacegroups"]
     if isinstance(payload, dict) and isinstance(payload.get("entries"), dict):
         return payload["entries"]
     return payload
@@ -60,7 +63,7 @@ _DATASET_METADATA = {
     "symmetry_basics": (
         "Symmetry Basics by Hall Setting",
         "Hall-keyed space-group setting data including symbols, symmetry operations, "
-        "Wyckoff positions, and setting metadata.",
+        "Wyckoff positions, setting metadata, and crystallographic point-group basics.",
         ("cctbx", "spglib"),
     ),
     "maximal_subgroup_relations": (
@@ -166,17 +169,23 @@ def _context_with_metadata_prefixes(context: dict | list | None):
     return context
 
 
-def write_jsonld_entries(
+def _inject_id_map_terms(context: dict | list, collection_keys: tuple[str, ...]):
+    id_map_terms = {k: {"@id": k, "@container": "@id"} for k in collection_keys}
+    if isinstance(context, list):
+        return [*context, id_map_terms]
+    if isinstance(context, dict):
+        return {**context, **id_map_terms}
+    return context
+
+
+def _build_jsonld_header(
     path: Path | str,
-    entries,
-    pretty: bool,
-    ensure_ascii: bool = False,
-    context: dict | list | None = None,
-    title: str | None = None,
-    description: str | None = None,
-    dataset_id: str | None = None,
+    *,
+    context: dict | list | None,
+    title: str | None,
+    description: str | None,
+    dataset_id: str | None,
 ):
-    """Write a JSON-LD wrapper with top-level ``@context`` and ``entries``."""
     stem = _dataset_stem(path)
     default_title, default_description, default_libraries = _DATASET_METADATA.get(
         stem, (None, None, ())
@@ -193,7 +202,7 @@ def write_jsonld_entries(
     else:
         library_sentence = ""
     created = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-    payload = {
+    return {
         "@context": _context_with_metadata_prefixes(context),
         "@id": dataset_id or f"urn:data-generators:{stem}",
         "@type": "dcat:Dataset",
@@ -204,8 +213,55 @@ def write_jsonld_entries(
             (description or default_description or f"{stem} generated dataset.")
             + library_sentence
         ),
-        "entries": entries,
     }
+
+
+def write_jsonld_entries(
+    path: Path | str,
+    entries,
+    pretty: bool,
+    ensure_ascii: bool = False,
+    context: dict | list | None = None,
+    title: str | None = None,
+    description: str | None = None,
+    dataset_id: str | None = None,
+):
+    """Write a JSON-LD wrapper with top-level ``@context`` and ``entries``."""
+    payload = _build_jsonld_header(
+        path,
+        context=context,
+        title=title,
+        description=description,
+        dataset_id=dataset_id,
+    )
+    payload["@context"] = _inject_id_map_terms(payload["@context"], ("entries",))
+    payload["entries"] = entries
+    write_json(path, payload, pretty=pretty, ensure_ascii=ensure_ascii)
+
+
+def write_jsonld_collections(
+    path: Path | str,
+    collections: dict[str, dict],
+    pretty: bool,
+    ensure_ascii: bool = False,
+    context: dict | list | None = None,
+    title: str | None = None,
+    description: str | None = None,
+    dataset_id: str | None = None,
+):
+    """Write a JSON-LD wrapper with one or more top-level @id map collections."""
+    payload = _build_jsonld_header(
+        path,
+        context=context,
+        title=title,
+        description=description,
+        dataset_id=dataset_id,
+    )
+    payload["@context"] = _inject_id_map_terms(
+        payload["@context"],
+        tuple(collections.keys()),
+    )
+    payload.update(collections)
     write_json(path, payload, pretty=pretty, ensure_ascii=ensure_ascii)
 
 
