@@ -1459,6 +1459,24 @@ def latex_to_html(s):
     return "".join(converted).strip()
 
 
+def _italicize_symbol_html(s):
+    """Italicize alphabetic characters in HTML text nodes (digits unchanged)."""
+    parts = re.split(r"(<[^>]+>)", str(s))
+    out = []
+    for part in parts:
+        if not part:
+            continue
+        if part.startswith("<") and part.endswith(">"):
+            out.append(part)
+            continue
+        out.append(re.sub(r"([A-Za-z])", r"<i>\1</i>", part))
+    return "".join(out)
+
+
+def _hm_latex_to_html(s):
+    return _italicize_symbol_html(latex_to_html(s))
+
+
 def _compact_unicode(s):
     """Remove spaces from unicode HM renderings."""
     return s.replace(" ", "") if s else s
@@ -1497,7 +1515,7 @@ def _hm_text_to_html(text):
             continue
         indent = re.match(r"\s*", raw_line).group(0)
         content = raw_line[len(indent):].strip()
-        html_lines.append(indent + latex_to_html(_hm_text_to_latex(content)))
+        html_lines.append(indent + _hm_latex_to_html(_hm_text_to_latex(content)))
     return "\n".join(html_lines).strip()
 
 
@@ -2933,7 +2951,7 @@ def main():
                 latex_to_unicode(s) for s in entry["hm_short_nonstd_aliases_latex"]
             ]
             entry["hm_short_nonstd_aliases_html"] = [
-                latex_to_html(s) for s in entry["hm_short_nonstd_aliases_latex"]
+                _hm_latex_to_html(s) for s in entry["hm_short_nonstd_aliases_latex"]
             ]
             # Backward-compatible aliases for existing consumers.
             entry["hm_short_aliases"] = entry["hm_short_nonstd_aliases"]
@@ -2951,7 +2969,7 @@ def main():
                 for s in entry["hm_full_nonstd_aliases_latex"]
             ]
             entry["hm_full_nonstd_aliases_html"] = [
-                latex_to_html(s) for s in entry["hm_full_nonstd_aliases_latex"]
+                _hm_latex_to_html(s) for s in entry["hm_full_nonstd_aliases_latex"]
             ]
             entry["hm_full_aliases"] = entry["hm_full_nonstd_aliases"]
             entry["hm_full_aliases_latex"] = entry["hm_full_nonstd_aliases_latex"]
@@ -2967,7 +2985,7 @@ def main():
                 for h in entry["hm_extended_aliases_latex"]
             ]
             entry["hm_extended_aliases_html"] = [
-                latex_to_html(h) for h in entry["hm_extended_aliases_latex"]
+                _hm_latex_to_html(h) for h in entry["hm_extended_aliases_latex"]
             ]
         hall_aliases = set()
         mapped = hall_alias_map.get(hall_key)
