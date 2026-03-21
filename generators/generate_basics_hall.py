@@ -124,9 +124,25 @@ SYMMETRY_BASICS_JSONLD_CONTEXT = [
             "https://schemas.optimade.org/defs/v1.2/properties/optimade/structures/"
             "space_group_it_number"
         ),
+        "it_coordinate_system_code": (
+            "https://www.iucr.org/__data/iucr/cifdic_html/2/cif_sym.dic/"
+            "Ispace_group.IT_coordinate_system_code.html"
+        ),
+        "crystal_system": (
+            "https://www.iucr.org/__data/iucr/cifdic_html/2/cif_sym.dic/"
+            "Ispace_group.crystal_system.html"
+        ),
+        "centring_type": (
+            "https://www.iucr.org/__data/iucr/cifdic_html/2/cif_sym.dic/"
+            "Ispace_group.centring_type.html"
+        ),
         "point_group": (
             "https://www.iucr.org/__data/iucr/cifdic_html/2/cif_sym.dic/"
             "Ispace_group.point_group_H-M.html"
+        ),
+        "laue_class": (
+            "https://www.iucr.org/__data/iucr/cifdic_html/2/cif_sym.dic/"
+            "Ispace_group.Laue_class.html"
         ),
         "bravais_type": (
             "https://www.iucr.org/__data/iucr/cifdic_html/2/cif_sym.dic/"
@@ -2688,6 +2704,24 @@ def _bravais_type(crystal_system: str, hall_key: str) -> str:
     return f"{sys_letter}{cent}"
 
 
+def _centring_type(hall_key: str) -> str:
+    first_token = str(hall_key or "").strip().split("_", 1)[0]
+    cent = first_token.lstrip("-").upper()
+    if cent.startswith("RREV"):
+        return "Rrev"
+    if not cent:
+        return ""
+    c = cent[0]
+    return c if c in {"P", "A", "B", "C", "F", "I", "R", "H"} else ""
+
+
+def _it_coordinate_system_code(n_c: str) -> str:
+    text = str(n_c or "").strip()
+    if ":" not in text:
+        return ""
+    return text.split(":", 1)[1].strip()
+
+
 def extract_sg_properties(sgi):
     """All space-group-level properties for one setting.
 
@@ -2927,10 +2961,12 @@ def main():
 
         entry = {
             "n_c": n_c,
+            "it_coordinate_system_code": _it_coordinate_system_code(n_c),
             "setting_plaintext": _n_c_to_setting_plaintext(n_c, props["crystal_system"]),
             "it_number": ita,
             "it_number_enantiomorphic": ENANTIOMORPHIC_PARTNER.get(ita),
             "bravais_type": _bravais_type(props["crystal_system"], hall_key),
+            "centring_type": _centring_type(hall_key),
             "hall_entry": hall_key,
             "hall": hall_ascii,
             "spglib_hall_numbers": spglib_hall_numbers,
