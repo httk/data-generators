@@ -1408,8 +1408,8 @@ def _hall_generator_latex(token):
       - Digit N followed by digit k   →  N_{k}               (screw: '3_1', '6_1', etc.)
       - '"' in codes                  →  ^{\\prime\\prime}   (superscript double-prime)
       - '*' in codes                  →  ^{*}                (superscript star)
-      - x/y/z in codes                →  ^{\\mathit{xyz}}    (superscript axis in italic)
-      - Remaining letter codes        →  _{\\mathit{codes}}  (subscript translation in italic)
+      - x/y/z in codes                →  ^{\\mathrm{xyz}}    (superscript axis in roman)
+      - Remaining letter codes        →  _{\\mathrm{codes}}  (subscript translation in roman)
     """
     improper = token.startswith('-')
     s = token[1:] if improper else token
@@ -1447,11 +1447,16 @@ def _hall_generator_latex(token):
     result = ('\\overline{' + n + '}') if improper else n
     if screw_digit:
         result += '_{' + screw_digit + '}'
-    if superscript_axis:
-        result += '^{\\mathit{' + superscript_axis + '}}'
+    if subscript_chars and len(subscript_chars) == 1:
+        result += '_{\\mathrm{' + subscript_chars + '}}'
+        if superscript_axis:
+            result += '^{\\mathrm{' + superscript_axis + '}}'
+    else:
+        if superscript_axis:
+            result += '^{\\mathrm{' + superscript_axis + '}}'
+        if subscript_chars:
+            result += '_{\\mathrm{' + subscript_chars + '}}'
     result += superscript
-    if subscript_chars:
-        result += '_{\\mathit{' + subscript_chars + '}}'
     return result
 
 
@@ -1498,25 +1503,25 @@ def hall_key_to_latex(hall_key):
 
     Conventions
     -----------
-    - Lattice letter        : \\mathit{L}              (italic)
-    - Inverted lattice -L   : \\overline{\\mathit{L}}
+    - Lattice letter        : L                         (plain roman)
+    - Inverted lattice -L   : \\overline{\\mathrm{L}}
     - Improper rotation -N  : \\overline{N}
     - Screw axis Nk         : N_{k} (e.g. '3_1', '6_1')
-    - Axis codes x/y/z      : ^{\\mathit{xyz}}         (superscript in italic)
-    - Translation codes     : _{\\mathit{codes}}       (subscript in italic)
+    - Axis codes x/y/z      : ^{\\mathrm{xyz}}         (superscript in roman)
+    - Translation codes     : _{\\mathrm{codes}}       (subscript in roman)
     - Direction marker '"'  : ^{\\prime\\prime}        (superscript double-prime)
     - Direction marker '*'  : ^{*}                     (superscript star)
-    - Origin-shift vector   : (a\\ b\\ c)              (space-separated integers)
-    - Token separator       : \\                        (escaped space in math mode)
+    - Origin-shift vector   : (a b c)                  (space-separated integers)
+    - Token separator       : plain spaces
 
     Examples
     --------
-    'p_1'              → '\\(\\mathit{P}\\ 1\\)'
-    '-p_1'             → '\\(\\overline{\\mathit{P}}\\ 1\\)'
-    'p_-2y'            → '\\(\\mathit{P}\\ \\overline{2}_{\\mathit{y}}\\)'
-    'p_31_2_(0_0_4)'   → '\\(\\mathit{P}\\ 3_{1}\\ 2\\ (0\\ 0\\ 4)\\)'
-    'r_3_-2"'          → '\\(\\mathit{R}\\ 3\\ \\overline{2}^{\\prime\\prime}\\)'
-    'c_2_2_-1ac'       → '\\(\\mathit{C}\\ 2\\ 2\\ \\overline{1}_{\\mathit{ac}}\\)'
+    'p_1'              → '\\(P 1\\)'
+    '-p_1'             → '\\(\\overline{\\mathrm{P}} 1\\)'
+    'p_-2y'            → '\\(P \\overline{2}_{\\mathrm{y}}\\)'
+    'p_31_2_(0_0_4)'   → '\\(P 3_{1} 2 (0 0 4)\\)'
+    'r_3_-2"'          → '\\(R 3 \\overline{2}^{\\prime\\prime}\\)'
+    'c_2_2_-1ac'       → '\\(C 2 2 \\overline{1}_{\\mathrm{ac}}\\)'
     """
     tokens = hall_key.replace('_', ' ').split()
     parts = []
@@ -1528,25 +1533,25 @@ def hall_key_to_latex(hall_key):
         if i == 0:
             # Lattice symbol: [-]L
             if token.startswith('-'):
-                parts.append('\\overline{\\mathit{' + token[1:].upper() + '}}')
+                parts.append('\\overline{\\mathrm{' + token[1:].upper() + '}}')
             else:
-                parts.append('\\mathit{' + token.upper() + '}')
+                parts.append(token.upper())
 
         elif token.startswith('('):
-            # Explicit origin-shift vector spanning 1–3 tokens: (0 0 4) → (0\ 0\ 4)
+            # Explicit origin-shift vector spanning 1–3 tokens.
             inner = [token.lstrip('(')]
             while not inner[-1].endswith(')'):
                 i += 1
                 inner.append(tokens[i])
             inner[-1] = inner[-1].rstrip(')')
-            parts.append('(' + '\\ '.join(inner) + ')')
+            parts.append('(' + ' '.join(inner) + ')')
 
         else:
             parts.append(_hall_generator_latex(token))
 
         i += 1
 
-    return '\\ '.join(parts)
+    return ' '.join(parts)
 
 
 def spacegroup_symbol_to_latex(s: str) -> str:
