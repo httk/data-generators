@@ -113,6 +113,22 @@ _SCHOENFLIES_UNICODE = {
 }
 
 
+def _schoenflies_latex_to_html(s: str) -> str:
+    text = str(s or "")
+    text = re.sub(r"\\mathit\{([^{}]*)\}", r"\1", text)
+    text = re.sub(
+        r"_\{([^{}]*)\}",
+        lambda m: "<sub>" + m.group(1) + "</sub>",
+        text,
+    )
+    text = re.sub(
+        r"\^\{([^{}]*)\}",
+        lambda m: "<sup>" + m.group(1) + "</sup>",
+        text,
+    )
+    return text
+
+
 # ---------------------------------------------------------------------------
 # cctbx data extraction (runs in subprocess to avoid segfault with spgrep)
 # ---------------------------------------------------------------------------
@@ -1044,6 +1060,7 @@ def _build_entry(
         "schoenflies": schoenflies,
         "schoenflies_latex": _SCHOENFLIES_LATEX[schoenflies],
         "schoenflies_unicode": _SCHOENFLIES_UNICODE[schoenflies],
+        "schoenflies_html": _schoenflies_latex_to_html(_SCHOENFLIES_LATEX[schoenflies]),
         "crystal_system": crystal_system,
         "laue_class": cctbx["laue_class"],
         "order": order,

@@ -906,26 +906,28 @@ def _hall_symbol_to_key(hall_symbol):
 def _unique_alias_triplets(triplets):
     seen = set()
     out = []
-    for text, latex, unicode_text in triplets:
+    for text, latex, unicode_text, html_text in triplets:
         key = _canonical_hm_text(text)
         if not key or key in seen:
             continue
         seen.add(key)
-        out.append((str(text).strip(), latex, unicode_text))
+        out.append((str(text).strip(), latex, unicode_text, html_text))
     return out
 
 
-def _alias_triplets_from_entry(entry, text_key, latex_key, unicode_key):
+def _alias_triplets_from_entry(entry, text_key, latex_key, unicode_key, html_key):
     texts = list(entry.get(text_key) or [])
     if not texts:
         return []
     latex_values = list(entry.get(latex_key) or [])
     unicode_values = list(entry.get(unicode_key) or [])
+    html_values = list(entry.get(html_key) or [])
     out = []
     for i, text in enumerate(texts):
         latex = latex_values[i] if i < len(latex_values) else None
         unicode_text = unicode_values[i] if i < len(unicode_values) else None
-        out.append((text, latex, unicode_text))
+        html_text = html_values[i] if i < len(html_values) else None
+        out.append((text, latex, unicode_text, html_text))
     return out
 
 
@@ -1315,6 +1317,148 @@ def latex_to_unicode(s):
     return out
 
 
+def _latex_strip_math_delims(s):
+    out = str(s).strip()
+    if out.startswith(r"\(") and out.endswith(r"\)"):
+        return out[2:-2]
+    if out.startswith("$") and out.endswith("$"):
+        out = out[1:-1]
+        if out.startswith("{") and out.endswith("}"):
+            out = out[1:-1]
+    return out
+
+
+def _latex_unwrap_fonts(s):
+    out = str(s)
+    prev = None
+    while out != prev:
+        prev = out
+        out = re.sub(r"\\(?:mathrm|mathit)\{([^{}]*)\}", r"\1", out)
+    out = re.sub(r"\\(?:rm|it|bf)\b", "", out)
+    return out
+
+
+def _latex_overline_to_html(s):
+    out = str(s)
+    prev = None
+    while out != prev:
+        prev = out
+        out = re.sub(
+            r"\\(?:overline|bar)\{([^{}]*)\}",
+            lambda m: (
+                '<span style="text-decoration: overline;">'
+                + m.group(1)
+                + "</span>"
+            ),
+            out,
+        )
+    return out
+
+
+def _latex_script_text(s):
+    text = _latex_unwrap_fonts(str(s))
+    text = text.replace(r"\prime\prime", "''")
+    text = text.replace(r"\prime", "'")
+    text = text.replace(r"^{\prime\prime}", "''")
+    text = text.replace(r"^{\prime}", "'")
+    text = text.replace(r"\,", " ").replace(r"\ ", " ")
+    text = text.replace("{", "").replace("}", "").replace("\\", "")
+    return text.strip()
+
+
+def _replace_tex_over_fractions(s):
+    """Convert TeX ``{a \\over b}`` fragments to ``a/b``."""
+    out = str(s)
+    pattern = re.compile(
+        r"(?:\\displaystyle\s*)*\{\s*([^{}]+?)\s*\\over\s*([^{}]+?)\s*\}"
+    )
+    prev = None
+    while out != prev:
+        prev = out
+        out = pattern.sub(lambda m: f"{m.group(1).strip()}/{m.group(2).strip()}", out)
+    return out
+
+
+def _latex_token_to_html(token):
+    tok = str(token).strip()
+    if not tok:
+        return tok
+    tok = _latex_unwrap_fonts(tok)
+    tok = _latex_overline_to_html(tok)
+
+    script_re = re.compile(r"(_\{[^{}]*\}|\^\{[^{}]*\})")
+    match = script_re.search(tok)
+    if not match:
+        return tok
+
+    base = tok[: match.start()]
+    rest = tok[match.start() :]
+    sub = None
+    sup = None
+    for m in script_re.finditer(rest):
+        grp = m.group(0)
+        content = grp[2:-1]
+        if grp.startswith("_"):
+            sub = _latex_script_text(content)
+        else:
+            sup = _latex_script_text(content)
+
+    base_html = base
+    if sub and sup:
+        return (
+            f'{base_html}<sub>{sub}</sub>'
+            f'<sup style="position: relative; left: -0.5em; top: -0.4em;">{sup}</sup>'
+        )
+    if sub:
+        return f"{base_html}<sub>{sub}</sub>"
+    if sup:
+        return f"{base_html}<sup>{sup}</sup>"
+    return base_html
+
+
+def latex_to_html(s):
+    """Best-effort conversion of generated LaTeX symbol strings to HTML."""
+    if not s:
+        return s
+    out = _latex_strip_math_delims(s)
+    out = _replace_tex_over_fractions(out)
+    out = re.sub(r"\\over\b", "/", out)
+    out = out.replace(r"\left", "").replace(r"\right", "")
+    out = out.replace(r"\displaystyle", "")
+    out = out.replace(r"\,", " ").replace(r"\ ", " ")
+    out = out.replace("&", " ")
+    out = out.replace(r"\!", "")
+    out = out.replace(r"\hfill", " ")
+    out = _latex_unwrap_fonts(out)
+    out = re.sub(
+        r"_\{\s*([^{}]*?)\s*\}",
+        lambda m: "_{"
+        + re.sub(r"\s+", "", re.sub(r"\\rm\s*", "", m.group(1)))
+        + "}",
+        out,
+    )
+    out = re.sub(
+        r"\^\{\s*([^{}]*?)\s*\}",
+        lambda m: "^{"
+        + re.sub(r"\s+", "", re.sub(r"\\rm\s*", "", m.group(1)))
+        + "}",
+        out,
+    )
+    out = re.sub(r"\\(?:overline|bar)\{\s*([^{}]*?)\s*\}", r"\\overline{\1}", out)
+    out = re.sub(r"\}(?=[A-Za-z0-9\\])", "} ", out)
+
+    parts = re.split(r"(\s+)", out)
+    converted = []
+    for part in parts:
+        if not part:
+            continue
+        if part.isspace():
+            converted.append(part)
+        else:
+            converted.append(_latex_token_to_html(part))
+    return "".join(converted).strip()
+
+
 def _compact_unicode(s):
     """Remove spaces from unicode HM renderings."""
     return s.replace(" ", "") if s else s
@@ -1345,19 +1489,34 @@ def _hm_text_to_unicode(text):
     return "\n".join(unicode_lines).strip()
 
 
+def _hm_text_to_html(text):
+    """Convert single- or multi-line spaced HM text to HTML."""
+    html_lines = []
+    for raw_line in str(text).splitlines():
+        if not raw_line.strip():
+            continue
+        indent = re.match(r"\s*", raw_line).group(0)
+        content = raw_line[len(indent):].strip()
+        html_lines.append(indent + latex_to_html(_hm_text_to_latex(content)))
+    return "\n".join(html_lines).strip()
+
+
 def _set_hm_text_triplet(entry, prefix, text):
     latex_text = _hm_text_to_latex(text)
     unicode_text = _hm_text_to_unicode(text)
+    html_text = _hm_text_to_html(text)
     entry[prefix] = text
     entry[f"{prefix}_latex"] = latex_text
     entry[f"{prefix}_unicode"] = unicode_text
+    entry[f"{prefix}_html"] = html_text
 
 
 def _hm_symbol_triplet(text):
     normalized = _normalize_hm_text(text)
     latex_text = _hm_text_to_latex(normalized)
     unicode_text = _hm_text_to_unicode(normalized)
-    return normalized, latex_text, unicode_text
+    html_text = _hm_text_to_html(normalized)
+    return normalized, latex_text, unicode_text, html_text
 
 
 def _load_hm_symbols(path):
@@ -2479,12 +2638,14 @@ def extract_sg_properties(sgi):
 
     schoenflies = match.schoenflies()
     schoenflies_latex = schoenflies_to_latex(schoenflies)
+    schoenflies_html = latex_to_html(schoenflies_latex)
 
     return {
         # Labels and classification
         "schoenflies":       schoenflies,
         "schoenflies_latex": schoenflies_latex,
         "schoenflies_unicode": latex_to_unicode(schoenflies_latex),
+        "schoenflies_html":  schoenflies_html,
         "setting":           setting,
         "hm_cctbx_universal": universal_hm,
         "point_group":       sg.point_group_type(),
@@ -2674,7 +2835,13 @@ def main():
         hm_full_nonstd_unicode = _hm_text_to_unicode(hm_full_nonstd)
         hm_full_std_unicode = _hm_text_to_unicode(hm_full_std)
         hm_extended_unicode = _hm_text_to_unicode(hm_extended)
+        hm_short_nonstd_html = _hm_text_to_html(hm_short_nonstd)
+        hm_short_std_html = _hm_text_to_html(hm_short_std)
+        hm_full_nonstd_html = _hm_text_to_html(hm_full_nonstd)
+        hm_full_std_html = _hm_text_to_html(hm_full_std)
+        hm_extended_html = _hm_text_to_html(hm_extended)
         hall_ascii = hall_key_to_ascii(hall_key)
+        hall_html = latex_to_html(hall_latex)
 
         entry = {
             "n_c": n_c,
@@ -2688,28 +2855,36 @@ def main():
             "hm_extended": hm_extended,
             "hm_extended_latex": hm_extended_latex,
             "hm_extended_unicode": hm_extended_unicode,
+            "hm_extended_html": hm_extended_html,
             "hm_full_nonstd": hm_full_nonstd,
             "hm_full_nonstd_latex": hm_full_nonstd_latex,
             "hm_full_nonstd_unicode": hm_full_nonstd_unicode,
+            "hm_full_nonstd_html": hm_full_nonstd_html,
             "hm_full_std": hm_full_std,
             "hm_full_std_latex": hm_full_std_latex,
             "hm_full_std_unicode": hm_full_std_unicode,
+            "hm_full_std_html": hm_full_std_html,
             # Backward-compatible aliases for existing consumers.
             "hm_full": hm_full_nonstd,
             "hm_full_latex": hm_full_nonstd_latex,
             "hm_full_unicode": hm_full_nonstd_unicode,
+            "hm_full_html": hm_full_nonstd_html,
             "hm_short_nonstd": hm_short_nonstd,
             "hm_short_nonstd_latex": hm_short_nonstd_latex,
             "hm_short_nonstd_unicode": hm_short_nonstd_unicode,
+            "hm_short_nonstd_html": hm_short_nonstd_html,
             "hm_short_std": hm_short_std,
             "hm_short_std_latex": hm_short_std_latex,
             "hm_short_std_unicode": hm_short_std_unicode,
+            "hm_short_std_html": hm_short_std_html,
             # Backward-compatible aliases for existing consumers.
             "hm_short": hm_short_nonstd,
             "hm_short_latex": hm_short_nonstd_latex,
             "hm_short_unicode": hm_short_nonstd_unicode,
+            "hm_short_html": hm_short_nonstd_html,
             "hall_latex": hall_latex,
             "hall_unicode": latex_to_unicode(hall_latex),
+            "hall_html": hall_html,
             **props,
             "wyckoff": wyckoff,
             "wyckoff_sets": wsets,
@@ -2757,10 +2932,14 @@ def main():
             entry["hm_short_nonstd_aliases_unicode"] = [
                 latex_to_unicode(s) for s in entry["hm_short_nonstd_aliases_latex"]
             ]
+            entry["hm_short_nonstd_aliases_html"] = [
+                latex_to_html(s) for s in entry["hm_short_nonstd_aliases_latex"]
+            ]
             # Backward-compatible aliases for existing consumers.
             entry["hm_short_aliases"] = entry["hm_short_nonstd_aliases"]
             entry["hm_short_aliases_latex"] = entry["hm_short_nonstd_aliases_latex"]
             entry["hm_short_aliases_unicode"] = entry["hm_short_nonstd_aliases_unicode"]
+            entry["hm_short_aliases_html"] = entry["hm_short_nonstd_aliases_html"]
         if full_aliases:
             entry["hm_full_nonstd_aliases"] = full_aliases
             entry["hm_full_nonstd_aliases_latex"] = [
@@ -2771,9 +2950,13 @@ def main():
                 _compact_unicode(latex_to_unicode(s))
                 for s in entry["hm_full_nonstd_aliases_latex"]
             ]
+            entry["hm_full_nonstd_aliases_html"] = [
+                latex_to_html(s) for s in entry["hm_full_nonstd_aliases_latex"]
+            ]
             entry["hm_full_aliases"] = entry["hm_full_nonstd_aliases"]
             entry["hm_full_aliases_latex"] = entry["hm_full_nonstd_aliases_latex"]
             entry["hm_full_aliases_unicode"] = entry["hm_full_nonstd_aliases_unicode"]
+            entry["hm_full_aliases_html"] = entry["hm_full_nonstd_aliases_html"]
         if universal_aliases:
             entry["hm_extended_aliases"] = universal_aliases
             entry["hm_extended_aliases_latex"] = [
@@ -2782,6 +2965,9 @@ def main():
             entry["hm_extended_aliases_unicode"] = [
                 _compact_unicode(latex_to_unicode(h))
                 for h in entry["hm_extended_aliases_latex"]
+            ]
+            entry["hm_extended_aliases_html"] = [
+                latex_to_html(h) for h in entry["hm_extended_aliases_latex"]
             ]
         hall_aliases = set()
         mapped = hall_alias_map.get(hall_key)
@@ -2800,6 +2986,10 @@ def main():
             ]
             entry["hall_aliases_unicode"] = [
                 latex_to_unicode(hall_key_to_latex(a))
+                for a in sorted_aliases
+            ]
+            entry["hall_aliases_html"] = [
+                latex_to_html(hall_key_to_latex(a))
                 for a in sorted_aliases
             ]
 
@@ -2841,18 +3031,21 @@ def main():
             "hm_short_nonstd_aliases",
             "hm_short_nonstd_aliases_latex",
             "hm_short_nonstd_aliases_unicode",
+            "hm_short_nonstd_aliases_html",
         )
         full_alias_triplets = _alias_triplets_from_entry(
             entry,
             "hm_full_nonstd_aliases",
             "hm_full_nonstd_aliases_latex",
             "hm_full_nonstd_aliases_unicode",
+            "hm_full_nonstd_aliases_html",
         )
         universal_alias_triplets = _alias_triplets_from_entry(
             entry,
             "hm_extended_aliases",
             "hm_extended_aliases_latex",
             "hm_extended_aliases_unicode",
+            "hm_extended_aliases_html",
         )
         for tabulated_row in hm_symbols_by_hall.get(hall_key, []):
             short_alias_triplets.append(_hm_symbol_triplet(tabulated_row["hm_short"]))
@@ -2871,6 +3064,7 @@ def main():
                     alias_entry["hm_short_nonstd"],
                     alias_entry["hm_short_nonstd_latex"],
                     alias_entry["hm_short_nonstd_unicode"],
+                    alias_entry["hm_short_nonstd_html"],
                 )
             )
             full_alias_triplets.append(
@@ -2878,6 +3072,7 @@ def main():
                     alias_entry["hm_full_nonstd"],
                     alias_entry["hm_full_nonstd_latex"],
                     alias_entry["hm_full_nonstd_unicode"],
+                    alias_entry["hm_full_nonstd_html"],
                 )
             )
             universal_alias_triplets.append(
@@ -2885,6 +3080,7 @@ def main():
                     alias_entry["hm_extended"],
                     alias_entry["hm_extended_latex"],
                     alias_entry["hm_extended_unicode"],
+                    alias_entry["hm_extended_html"],
                 )
             )
 
@@ -2909,25 +3105,30 @@ def main():
         ]
 
         if short_alias_triplets:
-            entry["hm_short_nonstd_aliases"] = [t for t, _, _ in short_alias_triplets]
-            entry["hm_short_nonstd_aliases_latex"] = [t for _, t, _ in short_alias_triplets]
-            entry["hm_short_nonstd_aliases_unicode"] = [t for _, _, t in short_alias_triplets]
+            entry["hm_short_nonstd_aliases"] = [t for t, _, _, _ in short_alias_triplets]
+            entry["hm_short_nonstd_aliases_latex"] = [t for _, t, _, _ in short_alias_triplets]
+            entry["hm_short_nonstd_aliases_unicode"] = [t for _, _, t, _ in short_alias_triplets]
+            entry["hm_short_nonstd_aliases_html"] = [t for _, _, _, t in short_alias_triplets]
             entry["hm_short_aliases"] = entry["hm_short_nonstd_aliases"]
             entry["hm_short_aliases_latex"] = entry["hm_short_nonstd_aliases_latex"]
             entry["hm_short_aliases_unicode"] = entry["hm_short_nonstd_aliases_unicode"]
+            entry["hm_short_aliases_html"] = entry["hm_short_nonstd_aliases_html"]
 
         if full_alias_triplets:
-            entry["hm_full_nonstd_aliases"] = [t for t, _, _ in full_alias_triplets]
-            entry["hm_full_nonstd_aliases_latex"] = [t for _, t, _ in full_alias_triplets]
-            entry["hm_full_nonstd_aliases_unicode"] = [t for _, _, t in full_alias_triplets]
+            entry["hm_full_nonstd_aliases"] = [t for t, _, _, _ in full_alias_triplets]
+            entry["hm_full_nonstd_aliases_latex"] = [t for _, t, _, _ in full_alias_triplets]
+            entry["hm_full_nonstd_aliases_unicode"] = [t for _, _, t, _ in full_alias_triplets]
+            entry["hm_full_nonstd_aliases_html"] = [t for _, _, _, t in full_alias_triplets]
             entry["hm_full_aliases"] = entry["hm_full_nonstd_aliases"]
             entry["hm_full_aliases_latex"] = entry["hm_full_nonstd_aliases_latex"]
             entry["hm_full_aliases_unicode"] = entry["hm_full_nonstd_aliases_unicode"]
+            entry["hm_full_aliases_html"] = entry["hm_full_nonstd_aliases_html"]
 
         if universal_alias_triplets:
-            entry["hm_extended_aliases"] = [t for t, _, _ in universal_alias_triplets]
-            entry["hm_extended_aliases_latex"] = [t for _, t, _ in universal_alias_triplets]
-            entry["hm_extended_aliases_unicode"] = [t for _, _, t in universal_alias_triplets]
+            entry["hm_extended_aliases"] = [t for t, _, _, _ in universal_alias_triplets]
+            entry["hm_extended_aliases_latex"] = [t for _, t, _, _ in universal_alias_triplets]
+            entry["hm_extended_aliases_unicode"] = [t for _, _, t, _ in universal_alias_triplets]
+            entry["hm_extended_aliases_html"] = [t for _, _, _, t in universal_alias_triplets]
 
     out_path = resolve_output_path(args.output, "symmetry_basics", args.pretty)
     write_jsonld_collections(
