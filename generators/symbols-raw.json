@@ -1,0 +1,4118 @@
+[
+  {
+    "n:c": "1",
+    "hm_symbol_short": "P 1",
+    "hm_symbol_full": "P 1",
+    "hm_symbol_extended": "P 1"
+  },
+  {
+    "n:c": "2",
+    "hm_symbol_short": "P -1",
+    "hm_symbol_full": "P -1",
+    "hm_symbol_extended": "P -1"
+  },
+  {
+    "n:c": "3:b",
+    "hm_symbol_short": "P 2",
+    "hm_symbol_full": "P 1 2 1",
+    "hm_symbol_extended": "P 1 2 1"
+  },
+  {
+    "n:c": "3:b",
+    "hm_symbol_short": "P 2",
+    "hm_symbol_full": "P 1 2 1",
+    "hm_symbol_extended": "P 1 2 1"
+  },
+  {
+    "n:c": "3:c",
+    "hm_symbol_short": "P 2",
+    "hm_symbol_full": "P 1 1 2",
+    "hm_symbol_extended": "P 1 1 2"
+  },
+  {
+    "n:c": "3:c",
+    "hm_symbol_short": "P 2",
+    "hm_symbol_full": "P 1 1 2",
+    "hm_symbol_extended": "P 1 1 2"
+  },
+  {
+    "n:c": "3:a",
+    "hm_symbol_short": "P 2",
+    "hm_symbol_full": "P 2 1 1",
+    "hm_symbol_extended": "P 2 1 1"
+  },
+  {
+    "n:c": "3:a",
+    "hm_symbol_short": "P 2",
+    "hm_symbol_full": "P 2 1 1",
+    "hm_symbol_extended": "P 2 1 1"
+  },
+  {
+    "n:c": "4:b",
+    "hm_symbol_short": "P 21",
+    "hm_symbol_full": "P 1 21 1",
+    "hm_symbol_extended": "P 1 21 1"
+  },
+  {
+    "n:c": "4:b",
+    "hm_symbol_short": "P 21",
+    "hm_symbol_full": "P 1 21 1",
+    "hm_symbol_extended": "P 1 21 1"
+  },
+  {
+    "n:c": "4:c",
+    "hm_symbol_short": "P 21",
+    "hm_symbol_full": "P 1 1 21",
+    "hm_symbol_extended": "P 1 1 21"
+  },
+  {
+    "n:c": "4:c",
+    "hm_symbol_short": "P 21",
+    "hm_symbol_full": "P 1 1 21",
+    "hm_symbol_extended": "P 1 1 21"
+  },
+  {
+    "n:c": "4:a",
+    "hm_symbol_short": "P 21",
+    "hm_symbol_full": "P 21 1 1",
+    "hm_symbol_extended": "P 21 1 1"
+  },
+  {
+    "n:c": "4:a",
+    "hm_symbol_short": "P 21",
+    "hm_symbol_full": "P 21 1 1",
+    "hm_symbol_extended": "P 21 1 1"
+  },
+  {
+    "n:c": "5:b1",
+    "hm_symbol_short": "C 2",
+    "hm_symbol_full": "C 1 2 1",
+    "hm_symbol_extended": "C 1 2 1\n  21"
+  },
+  {
+    "n:c": "5:b1",
+    "hm_symbol_short": "C 2",
+    "hm_symbol_full": "A 1 2 1",
+    "hm_symbol_extended": "A 1 2 1\n  21"
+  },
+  {
+    "n:c": "5:c1",
+    "hm_symbol_short": "C 2",
+    "hm_symbol_full": "A 1 1 2",
+    "hm_symbol_extended": "A 1 1 2\n   21"
+  },
+  {
+    "n:c": "5:c1",
+    "hm_symbol_short": "C 2",
+    "hm_symbol_full": "B 1 1 2",
+    "hm_symbol_extended": "B 1 1 2\n   21"
+  },
+  {
+    "n:c": "5:a1",
+    "hm_symbol_short": "C 2",
+    "hm_symbol_full": "B 2 1 1",
+    "hm_symbol_extended": "B 2 1 1\n 21"
+  },
+  {
+    "n:c": "5:a1",
+    "hm_symbol_short": "C 2",
+    "hm_symbol_full": "C 2 1 1",
+    "hm_symbol_extended": "C 2 1 1\n 21"
+  },
+  {
+    "n:c": "5:b2",
+    "hm_symbol_short": "C 2",
+    "hm_symbol_full": "A 1 2 1",
+    "hm_symbol_extended": "A 1 2 1\n  21"
+  },
+  {
+    "n:c": "5:b2",
+    "hm_symbol_short": "C 2",
+    "hm_symbol_full": "C 1 2 1",
+    "hm_symbol_extended": "C 1 2 1\n  21"
+  },
+  {
+    "n:c": "5:c2",
+    "hm_symbol_short": "C 2",
+    "hm_symbol_full": "B 1 1 2",
+    "hm_symbol_extended": "B 1 1 2\n   21"
+  },
+  {
+    "n:c": "5:c2",
+    "hm_symbol_short": "C 2",
+    "hm_symbol_full": "A 1 1 2",
+    "hm_symbol_extended": "A 1 1 2\n   21"
+  },
+  {
+    "n:c": "5:a2",
+    "hm_symbol_short": "C 2",
+    "hm_symbol_full": "C 2 1 1",
+    "hm_symbol_extended": "C 2 1 1\n 21"
+  },
+  {
+    "n:c": "5:a2",
+    "hm_symbol_short": "C 2",
+    "hm_symbol_full": "B 2 1 1",
+    "hm_symbol_extended": "B 2 1 1\n 21"
+  },
+  {
+    "n:c": "5:b3",
+    "hm_symbol_short": "C 2",
+    "hm_symbol_full": "I 1 2 1",
+    "hm_symbol_extended": "I 1 2 1\n  21"
+  },
+  {
+    "n:c": "5:b3",
+    "hm_symbol_short": "C 2",
+    "hm_symbol_full": "I 1 2 1",
+    "hm_symbol_extended": "I 1 2 1\n  21"
+  },
+  {
+    "n:c": "5:c3",
+    "hm_symbol_short": "C 2",
+    "hm_symbol_full": "I 1 1 2",
+    "hm_symbol_extended": "I 1 1 2\n   21"
+  },
+  {
+    "n:c": "5:c3",
+    "hm_symbol_short": "C 2",
+    "hm_symbol_full": "I 1 1 2",
+    "hm_symbol_extended": "I 1 1 2\n   21"
+  },
+  {
+    "n:c": "5:a3",
+    "hm_symbol_short": "C 2",
+    "hm_symbol_full": "I 2 1 1",
+    "hm_symbol_extended": "I 2 1 1\n 21"
+  },
+  {
+    "n:c": "5:a3",
+    "hm_symbol_short": "C 2",
+    "hm_symbol_full": "I 2 1 1",
+    "hm_symbol_extended": "I 2 1 1\n 21"
+  },
+  {
+    "n:c": "6:b",
+    "hm_symbol_short": "P m",
+    "hm_symbol_full": "P 1 m 1",
+    "hm_symbol_extended": "P 1 m 1"
+  },
+  {
+    "n:c": "6:b",
+    "hm_symbol_short": "P m",
+    "hm_symbol_full": "P 1 m 1",
+    "hm_symbol_extended": "P 1 m 1"
+  },
+  {
+    "n:c": "6:c",
+    "hm_symbol_short": "P m",
+    "hm_symbol_full": "P 1 1 m",
+    "hm_symbol_extended": "P 1 1 m"
+  },
+  {
+    "n:c": "6:c",
+    "hm_symbol_short": "P m",
+    "hm_symbol_full": "P 1 1 m",
+    "hm_symbol_extended": "P 1 1 m"
+  },
+  {
+    "n:c": "6:a",
+    "hm_symbol_short": "P m",
+    "hm_symbol_full": "P m 1 1",
+    "hm_symbol_extended": "P m 1 1"
+  },
+  {
+    "n:c": "6:a",
+    "hm_symbol_short": "P m",
+    "hm_symbol_full": "P m 1 1",
+    "hm_symbol_extended": "P m 1 1"
+  },
+  {
+    "n:c": "7:b1",
+    "hm_symbol_short": "P c",
+    "hm_symbol_full": "P 1 c 1",
+    "hm_symbol_extended": "P 1 c 1"
+  },
+  {
+    "n:c": "7:b1",
+    "hm_symbol_short": "P c",
+    "hm_symbol_full": "P 1 a 1",
+    "hm_symbol_extended": "P 1 a 1"
+  },
+  {
+    "n:c": "7:c1",
+    "hm_symbol_short": "P c",
+    "hm_symbol_full": "P 1 1 a",
+    "hm_symbol_extended": "P 1 1 a"
+  },
+  {
+    "n:c": "7:c1",
+    "hm_symbol_short": "P c",
+    "hm_symbol_full": "P 1 1 b",
+    "hm_symbol_extended": "P 1 1 b"
+  },
+  {
+    "n:c": "7:a1",
+    "hm_symbol_short": "P c",
+    "hm_symbol_full": "P b 1 1",
+    "hm_symbol_extended": "P b 1 1"
+  },
+  {
+    "n:c": "7:a1",
+    "hm_symbol_short": "P c",
+    "hm_symbol_full": "P c 1 1",
+    "hm_symbol_extended": "P c 1 1"
+  },
+  {
+    "n:c": "7:b2",
+    "hm_symbol_short": "P c",
+    "hm_symbol_full": "P 1 n 1",
+    "hm_symbol_extended": "P 1 n 1"
+  },
+  {
+    "n:c": "7:b2",
+    "hm_symbol_short": "P c",
+    "hm_symbol_full": "P 1 n 1",
+    "hm_symbol_extended": "P 1 n 1"
+  },
+  {
+    "n:c": "7:c2",
+    "hm_symbol_short": "P c",
+    "hm_symbol_full": "P 1 1 n",
+    "hm_symbol_extended": "P 1 1 n"
+  },
+  {
+    "n:c": "7:c2",
+    "hm_symbol_short": "P c",
+    "hm_symbol_full": "P 1 1 n",
+    "hm_symbol_extended": "P 1 1 n"
+  },
+  {
+    "n:c": "7:a2",
+    "hm_symbol_short": "P c",
+    "hm_symbol_full": "P n 1 1",
+    "hm_symbol_extended": "P n 1 1"
+  },
+  {
+    "n:c": "7:a2",
+    "hm_symbol_short": "P c",
+    "hm_symbol_full": "P n 1 1",
+    "hm_symbol_extended": "P n 1 1"
+  },
+  {
+    "n:c": "7:b3",
+    "hm_symbol_short": "P c",
+    "hm_symbol_full": "P 1 a 1",
+    "hm_symbol_extended": "P 1 a 1"
+  },
+  {
+    "n:c": "7:b3",
+    "hm_symbol_short": "P c",
+    "hm_symbol_full": "P 1 c 1",
+    "hm_symbol_extended": "P 1 c 1"
+  },
+  {
+    "n:c": "7:c3",
+    "hm_symbol_short": "P c",
+    "hm_symbol_full": "P 1 1 b",
+    "hm_symbol_extended": "P 1 1 b"
+  },
+  {
+    "n:c": "7:c3",
+    "hm_symbol_short": "P c",
+    "hm_symbol_full": "P 1 1 a",
+    "hm_symbol_extended": "P 1 1 a"
+  },
+  {
+    "n:c": "7:a3",
+    "hm_symbol_short": "P c",
+    "hm_symbol_full": "P c 1 1",
+    "hm_symbol_extended": "P c 1 1"
+  },
+  {
+    "n:c": "7:a3",
+    "hm_symbol_short": "P c",
+    "hm_symbol_full": "P b 1 1",
+    "hm_symbol_extended": "P b 1 1"
+  },
+  {
+    "n:c": "8:b1",
+    "hm_symbol_short": "C m",
+    "hm_symbol_full": "C 1 m 1",
+    "hm_symbol_extended": "C 1 m 1\n  a"
+  },
+  {
+    "n:c": "8:b1",
+    "hm_symbol_short": "C m",
+    "hm_symbol_full": "A 1 m 1",
+    "hm_symbol_extended": "A 1 m 1\n  c"
+  },
+  {
+    "n:c": "8:c1",
+    "hm_symbol_short": "C m",
+    "hm_symbol_full": "A 1 1 m",
+    "hm_symbol_extended": "A 1 1 m\n   b"
+  },
+  {
+    "n:c": "8:c1",
+    "hm_symbol_short": "C m",
+    "hm_symbol_full": "B 1 1 m",
+    "hm_symbol_extended": "B 1 1 m\n   a"
+  },
+  {
+    "n:c": "8:a1",
+    "hm_symbol_short": "C m",
+    "hm_symbol_full": "B m 1 1",
+    "hm_symbol_extended": "B m 1 1\n c"
+  },
+  {
+    "n:c": "8:a1",
+    "hm_symbol_short": "C m",
+    "hm_symbol_full": "C m 1 1",
+    "hm_symbol_extended": "C m 1 1\n b"
+  },
+  {
+    "n:c": "8:b2",
+    "hm_symbol_short": "C m",
+    "hm_symbol_full": "A 1 m 1",
+    "hm_symbol_extended": "A 1 m 1\n  c"
+  },
+  {
+    "n:c": "8:b2",
+    "hm_symbol_short": "C m",
+    "hm_symbol_full": "C 1 m 1",
+    "hm_symbol_extended": "C 1 m 1\n  a"
+  },
+  {
+    "n:c": "8:c2",
+    "hm_symbol_short": "C m",
+    "hm_symbol_full": "B 1 1 m",
+    "hm_symbol_extended": "B 1 1 m\n   a"
+  },
+  {
+    "n:c": "8:c2",
+    "hm_symbol_short": "C m",
+    "hm_symbol_full": "A 1 1 m",
+    "hm_symbol_extended": "A 1 1 m\n   b"
+  },
+  {
+    "n:c": "8:a2",
+    "hm_symbol_short": "C m",
+    "hm_symbol_full": "C m 1 1",
+    "hm_symbol_extended": "C m 1 1\n b"
+  },
+  {
+    "n:c": "8:a2",
+    "hm_symbol_short": "C m",
+    "hm_symbol_full": "B m 1 1",
+    "hm_symbol_extended": "B m 1 1\n c"
+  },
+  {
+    "n:c": "8:b3",
+    "hm_symbol_short": "C m",
+    "hm_symbol_full": "I 1 m 1",
+    "hm_symbol_extended": "I 1 m 1\n  n"
+  },
+  {
+    "n:c": "8:b3",
+    "hm_symbol_short": "C m",
+    "hm_symbol_full": "I 1 m 1",
+    "hm_symbol_extended": "I 1 m 1\n  n"
+  },
+  {
+    "n:c": "8:c3",
+    "hm_symbol_short": "C m",
+    "hm_symbol_full": "I 1 1 m",
+    "hm_symbol_extended": "I 1 1 m\n   n"
+  },
+  {
+    "n:c": "8:c3",
+    "hm_symbol_short": "C m",
+    "hm_symbol_full": "I 1 1 m",
+    "hm_symbol_extended": "I 1 1 m\n   n"
+  },
+  {
+    "n:c": "8:a3",
+    "hm_symbol_short": "C m",
+    "hm_symbol_full": "I m 1 1",
+    "hm_symbol_extended": "I m 1 1\n n"
+  },
+  {
+    "n:c": "8:a3",
+    "hm_symbol_short": "C m",
+    "hm_symbol_full": "I m 1 1",
+    "hm_symbol_extended": "I m 1 1\n n"
+  },
+  {
+    "n:c": "9:b1",
+    "hm_symbol_short": "C c",
+    "hm_symbol_full": "C 1 c 1",
+    "hm_symbol_extended": "C 1 c 1\n  n"
+  },
+  {
+    "n:c": "9:-b1",
+    "hm_symbol_short": "C c",
+    "hm_symbol_full": "A 1 a 1",
+    "hm_symbol_extended": "A 1 a 1\n  n"
+  },
+  {
+    "n:c": "9:c1",
+    "hm_symbol_short": "C c",
+    "hm_symbol_full": "A 1 1 a",
+    "hm_symbol_extended": "A 1 1 a\n   n"
+  },
+  {
+    "n:c": "9:-c1",
+    "hm_symbol_short": "C c",
+    "hm_symbol_full": "B 1 1 b",
+    "hm_symbol_extended": "B 1 1 b\n   n"
+  },
+  {
+    "n:c": "9:a1",
+    "hm_symbol_short": "C c",
+    "hm_symbol_full": "B b 1 1",
+    "hm_symbol_extended": "B b 1 1\n n"
+  },
+  {
+    "n:c": "9:-a1",
+    "hm_symbol_short": "C c",
+    "hm_symbol_full": "C c 1 1",
+    "hm_symbol_extended": "C c 1 1\n n"
+  },
+  {
+    "n:c": "9:b2",
+    "hm_symbol_short": "C c",
+    "hm_symbol_full": "A 1 n 1",
+    "hm_symbol_extended": "A 1 n 1\n  a"
+  },
+  {
+    "n:c": "9:-b2",
+    "hm_symbol_short": "C c",
+    "hm_symbol_full": "C 1 n 1",
+    "hm_symbol_extended": "C 1 n 1\n  c"
+  },
+  {
+    "n:c": "9:c2",
+    "hm_symbol_short": "C c",
+    "hm_symbol_full": "B 1 1 n",
+    "hm_symbol_extended": "B 1 1 n\n   b"
+  },
+  {
+    "n:c": "9:-c2",
+    "hm_symbol_short": "C c",
+    "hm_symbol_full": "A 1 1 n",
+    "hm_symbol_extended": "A 1 1 n\n   a"
+  },
+  {
+    "n:c": "9:a2",
+    "hm_symbol_short": "C c",
+    "hm_symbol_full": "C n 1 1",
+    "hm_symbol_extended": "C n 1 1\n c"
+  },
+  {
+    "n:c": "9:-a2",
+    "hm_symbol_short": "C c",
+    "hm_symbol_full": "B n 1 1",
+    "hm_symbol_extended": "B n 1 1\n b"
+  },
+  {
+    "n:c": "9:b3",
+    "hm_symbol_short": "C c",
+    "hm_symbol_full": "I 1 a 1",
+    "hm_symbol_extended": "I 1 a 1\n  c"
+  },
+  {
+    "n:c": "9:-b3",
+    "hm_symbol_short": "C c",
+    "hm_symbol_full": "I 1 c 1",
+    "hm_symbol_extended": "I 1 c 1\n  a"
+  },
+  {
+    "n:c": "9:c3",
+    "hm_symbol_short": "C c",
+    "hm_symbol_full": "I 1 1 b",
+    "hm_symbol_extended": "I 1 1 b\n   a"
+  },
+  {
+    "n:c": "9:-c3",
+    "hm_symbol_short": "C c",
+    "hm_symbol_full": "I 1 1 a",
+    "hm_symbol_extended": "I 1 1 a\n   b"
+  },
+  {
+    "n:c": "9:a3",
+    "hm_symbol_short": "C c",
+    "hm_symbol_full": "I c 1 1",
+    "hm_symbol_extended": "I c 1 1\n b"
+  },
+  {
+    "n:c": "9:-a3",
+    "hm_symbol_short": "C c",
+    "hm_symbol_full": "I b 1 1",
+    "hm_symbol_extended": "I b 1 1\n c"
+  },
+  {
+    "n:c": "10:b",
+    "hm_symbol_short": "P 2 / m",
+    "hm_symbol_full": "P 1 2/m1",
+    "hm_symbol_extended": "P 1 2/m1"
+  },
+  {
+    "n:c": "10:b",
+    "hm_symbol_short": "P 2 / m",
+    "hm_symbol_full": "P 1 2/m1",
+    "hm_symbol_extended": "P 1 2/m1"
+  },
+  {
+    "n:c": "10:c",
+    "hm_symbol_short": "P 2 / m",
+    "hm_symbol_full": "P 1 1 2/m",
+    "hm_symbol_extended": "P 1 1 2/m"
+  },
+  {
+    "n:c": "10:c",
+    "hm_symbol_short": "P 2 / m",
+    "hm_symbol_full": "P 1 1 2/m",
+    "hm_symbol_extended": "P 1 1 2/m"
+  },
+  {
+    "n:c": "10:a",
+    "hm_symbol_short": "P 2 / m",
+    "hm_symbol_full": "P 2/m11",
+    "hm_symbol_extended": "P 2/m11"
+  },
+  {
+    "n:c": "10:a",
+    "hm_symbol_short": "P 2 / m",
+    "hm_symbol_full": "P 2/m11",
+    "hm_symbol_extended": "P 2/m11"
+  },
+  {
+    "n:c": "11:b",
+    "hm_symbol_short": "P 21/m",
+    "hm_symbol_full": "P 1 21/m1",
+    "hm_symbol_extended": "P 1 21/m1"
+  },
+  {
+    "n:c": "11:b",
+    "hm_symbol_short": "P 21/m",
+    "hm_symbol_full": "P 1 21/m1",
+    "hm_symbol_extended": "P 1 21/m1"
+  },
+  {
+    "n:c": "11:c",
+    "hm_symbol_short": "P 21/m",
+    "hm_symbol_full": "P 1 1 21/m",
+    "hm_symbol_extended": "P 1 1 21/m"
+  },
+  {
+    "n:c": "11:c",
+    "hm_symbol_short": "P 21/m",
+    "hm_symbol_full": "P 1 1 21/m",
+    "hm_symbol_extended": "P 1 1 21/m"
+  },
+  {
+    "n:c": "11:a",
+    "hm_symbol_short": "P 21/m",
+    "hm_symbol_full": "P 21/m11",
+    "hm_symbol_extended": "P 21/m11"
+  },
+  {
+    "n:c": "11:a",
+    "hm_symbol_short": "P 21/m",
+    "hm_symbol_full": "P 21/m11",
+    "hm_symbol_extended": "P 21/m11"
+  },
+  {
+    "n:c": "12:b1",
+    "hm_symbol_short": "C 2 / m",
+    "hm_symbol_full": "C 1 2/m1",
+    "hm_symbol_extended": "C 1 2/m1\n    21/a"
+  },
+  {
+    "n:c": "12:b1",
+    "hm_symbol_short": "C 2 / m",
+    "hm_symbol_full": "A 1 2/m1",
+    "hm_symbol_extended": "A 1 2/m1\n    21/c"
+  },
+  {
+    "n:c": "12:c1",
+    "hm_symbol_short": "C 2 / m",
+    "hm_symbol_full": "A 1 1 2/m",
+    "hm_symbol_extended": "A 1 1 2/m\n     21/b"
+  },
+  {
+    "n:c": "12:c1",
+    "hm_symbol_short": "C 2 / m",
+    "hm_symbol_full": "B 1 1 2/m",
+    "hm_symbol_extended": "B 1 1 2/m\n     21/a"
+  },
+  {
+    "n:c": "12:a1",
+    "hm_symbol_short": "C 2 / m",
+    "hm_symbol_full": "B 2/m11",
+    "hm_symbol_extended": "B 2/m11\n   21/c"
+  },
+  {
+    "n:c": "12:a1",
+    "hm_symbol_short": "C 2 / m",
+    "hm_symbol_full": "C 2/m11",
+    "hm_symbol_extended": "C 2/m11\n   21/b"
+  },
+  {
+    "n:c": "12:b2",
+    "hm_symbol_short": "C 2 / m",
+    "hm_symbol_full": "A 1 2/m1",
+    "hm_symbol_extended": "A 1 2/m1\n    21/c"
+  },
+  {
+    "n:c": "12:b2",
+    "hm_symbol_short": "C 2 / m",
+    "hm_symbol_full": "C 1 2/m1",
+    "hm_symbol_extended": "C 1 2/m1\n    21/a"
+  },
+  {
+    "n:c": "12:c2",
+    "hm_symbol_short": "C 2 / m",
+    "hm_symbol_full": "B 1 1 2/m",
+    "hm_symbol_extended": "B 1 1 2/m\n     21/a"
+  },
+  {
+    "n:c": "12:c2",
+    "hm_symbol_short": "C 2 / m",
+    "hm_symbol_full": "A 1 1 2/m",
+    "hm_symbol_extended": "A 1 1 2/m\n     21/b"
+  },
+  {
+    "n:c": "12:a2",
+    "hm_symbol_short": "C 2 / m",
+    "hm_symbol_full": "C 2/m11",
+    "hm_symbol_extended": "C 2/m11\n   21/b"
+  },
+  {
+    "n:c": "12:a2",
+    "hm_symbol_short": "C 2 / m",
+    "hm_symbol_full": "B 2/m11",
+    "hm_symbol_extended": "B 2/m11\n   21/c"
+  },
+  {
+    "n:c": "12:b3",
+    "hm_symbol_short": "C 2 / m",
+    "hm_symbol_full": "I 1 2/m1",
+    "hm_symbol_extended": "I 1 2/m1\n    21/n"
+  },
+  {
+    "n:c": "12:b3",
+    "hm_symbol_short": "C 2 / m",
+    "hm_symbol_full": "I 1 2/m1",
+    "hm_symbol_extended": "I 1 2/m1\n    21/n"
+  },
+  {
+    "n:c": "12:c3",
+    "hm_symbol_short": "C 2 / m",
+    "hm_symbol_full": "I 1 1 2/m",
+    "hm_symbol_extended": "I 1 1 2/m\n     21/n"
+  },
+  {
+    "n:c": "12:c3",
+    "hm_symbol_short": "C 2 / m",
+    "hm_symbol_full": "I 1 1 2/m",
+    "hm_symbol_extended": "I 1 1 2/m\n     21/n"
+  },
+  {
+    "n:c": "12:a3",
+    "hm_symbol_short": "C 2 / m",
+    "hm_symbol_full": "I 2/m11",
+    "hm_symbol_extended": "I 2/m11\n   21/n"
+  },
+  {
+    "n:c": "12:a3",
+    "hm_symbol_short": "C 2 / m",
+    "hm_symbol_full": "I 2/m11",
+    "hm_symbol_extended": "I 2/m11\n   21/n"
+  },
+  {
+    "n:c": "13:b1",
+    "hm_symbol_short": "P 2 / c",
+    "hm_symbol_full": "P 1 2/c1",
+    "hm_symbol_extended": "P 1 2/c1"
+  },
+  {
+    "n:c": "13:b1",
+    "hm_symbol_short": "P 2 / c",
+    "hm_symbol_full": "P 1 2/a1",
+    "hm_symbol_extended": "P 1 2/a1"
+  },
+  {
+    "n:c": "13:c1",
+    "hm_symbol_short": "P 2 / c",
+    "hm_symbol_full": "P 1 1 2/a",
+    "hm_symbol_extended": "P 1 1 2/a"
+  },
+  {
+    "n:c": "13:c1",
+    "hm_symbol_short": "P 2 / c",
+    "hm_symbol_full": "P 1 1 2/b",
+    "hm_symbol_extended": "P 1 1 2/b"
+  },
+  {
+    "n:c": "13:a1",
+    "hm_symbol_short": "P 2 / c",
+    "hm_symbol_full": "P 2/b11",
+    "hm_symbol_extended": "P 2/b11"
+  },
+  {
+    "n:c": "13:a1",
+    "hm_symbol_short": "P 2 / c",
+    "hm_symbol_full": "P 2/c11",
+    "hm_symbol_extended": "P 2/c11"
+  },
+  {
+    "n:c": "13:b2",
+    "hm_symbol_short": "P 2 / c",
+    "hm_symbol_full": "P 1 2/n1",
+    "hm_symbol_extended": "P 1 2/n1"
+  },
+  {
+    "n:c": "13:b2",
+    "hm_symbol_short": "P 2 / c",
+    "hm_symbol_full": "P 1 2/n1",
+    "hm_symbol_extended": "P 1 2/n1"
+  },
+  {
+    "n:c": "13:c2",
+    "hm_symbol_short": "P 2 / c",
+    "hm_symbol_full": "P 1 1 2/n",
+    "hm_symbol_extended": "P 1 1 2/n"
+  },
+  {
+    "n:c": "13:c2",
+    "hm_symbol_short": "P 2 / c",
+    "hm_symbol_full": "P 1 1 2/n",
+    "hm_symbol_extended": "P 1 1 2/n"
+  },
+  {
+    "n:c": "13:a2",
+    "hm_symbol_short": "P 2 / c",
+    "hm_symbol_full": "P 2/n11",
+    "hm_symbol_extended": "P 2/n11"
+  },
+  {
+    "n:c": "13:a2",
+    "hm_symbol_short": "P 2 / c",
+    "hm_symbol_full": "P 2/n11",
+    "hm_symbol_extended": "P 2/n11"
+  },
+  {
+    "n:c": "13:b3",
+    "hm_symbol_short": "P 2 / c",
+    "hm_symbol_full": "P 1 2/a1",
+    "hm_symbol_extended": "P 1 2/a1"
+  },
+  {
+    "n:c": "13:b3",
+    "hm_symbol_short": "P 2 / c",
+    "hm_symbol_full": "P 1 2/c1",
+    "hm_symbol_extended": "P 1 2/c1"
+  },
+  {
+    "n:c": "13:c3",
+    "hm_symbol_short": "P 2 / c",
+    "hm_symbol_full": "P 1 1 2/b",
+    "hm_symbol_extended": "P 1 1 2/b"
+  },
+  {
+    "n:c": "13:c3",
+    "hm_symbol_short": "P 2 / c",
+    "hm_symbol_full": "P 1 1 2/a",
+    "hm_symbol_extended": "P 1 1 2/a"
+  },
+  {
+    "n:c": "13:a3",
+    "hm_symbol_short": "P 2 / c",
+    "hm_symbol_full": "P 2/c11",
+    "hm_symbol_extended": "P 2/c11"
+  },
+  {
+    "n:c": "13:a3",
+    "hm_symbol_short": "P 2 / c",
+    "hm_symbol_full": "P 2/b11",
+    "hm_symbol_extended": "P 2/b11"
+  },
+  {
+    "n:c": "14:b1",
+    "hm_symbol_short": "P 21/c",
+    "hm_symbol_full": "P 1 21/c1",
+    "hm_symbol_extended": "P 1 21/c1"
+  },
+  {
+    "n:c": "14:b1",
+    "hm_symbol_short": "P 21/c",
+    "hm_symbol_full": "P 1 21/a1",
+    "hm_symbol_extended": "P 1 21/a1"
+  },
+  {
+    "n:c": "14:c1",
+    "hm_symbol_short": "P 21/c",
+    "hm_symbol_full": "P 1 1 21/a",
+    "hm_symbol_extended": "P 1 1 21/a"
+  },
+  {
+    "n:c": "14:c1",
+    "hm_symbol_short": "P 21/c",
+    "hm_symbol_full": "P 1 1 21/b",
+    "hm_symbol_extended": "P 1 1 21/b"
+  },
+  {
+    "n:c": "14:a1",
+    "hm_symbol_short": "P 21/c",
+    "hm_symbol_full": "P 21/b11",
+    "hm_symbol_extended": "P 21/b11"
+  },
+  {
+    "n:c": "14:a1",
+    "hm_symbol_short": "P 21/c",
+    "hm_symbol_full": "P 21/c11",
+    "hm_symbol_extended": "P 21/c11"
+  },
+  {
+    "n:c": "14:b2",
+    "hm_symbol_short": "P 21/c",
+    "hm_symbol_full": "P 1 21/n1",
+    "hm_symbol_extended": "P 1 21/n1"
+  },
+  {
+    "n:c": "14:b2",
+    "hm_symbol_short": "P 21/c",
+    "hm_symbol_full": "P 1 21/n1",
+    "hm_symbol_extended": "P 1 21/n1"
+  },
+  {
+    "n:c": "14:c2",
+    "hm_symbol_short": "P 21/c",
+    "hm_symbol_full": "P 1 1 21/n",
+    "hm_symbol_extended": "P 1 1 21/n"
+  },
+  {
+    "n:c": "14:c2",
+    "hm_symbol_short": "P 21/c",
+    "hm_symbol_full": "P 1 1 21/n",
+    "hm_symbol_extended": "P 1 1 21/n"
+  },
+  {
+    "n:c": "14:a2",
+    "hm_symbol_short": "P 21/c",
+    "hm_symbol_full": "P 21/n11",
+    "hm_symbol_extended": "P 21/n11"
+  },
+  {
+    "n:c": "14:a2",
+    "hm_symbol_short": "P 21/c",
+    "hm_symbol_full": "P 21/n11",
+    "hm_symbol_extended": "P 21/n11"
+  },
+  {
+    "n:c": "14:b3",
+    "hm_symbol_short": "P 21/c",
+    "hm_symbol_full": "P 1 21/a1",
+    "hm_symbol_extended": "P 1 21/a1"
+  },
+  {
+    "n:c": "14:b3",
+    "hm_symbol_short": "P 21/c",
+    "hm_symbol_full": "P 1 21/c1",
+    "hm_symbol_extended": "P 1 21/c1"
+  },
+  {
+    "n:c": "14:c3",
+    "hm_symbol_short": "P 21/c",
+    "hm_symbol_full": "P 1 1 21/b",
+    "hm_symbol_extended": "P 1 1 21/b"
+  },
+  {
+    "n:c": "14:c3",
+    "hm_symbol_short": "P 21/c",
+    "hm_symbol_full": "P 1 1 21/a",
+    "hm_symbol_extended": "P 1 1 21/a"
+  },
+  {
+    "n:c": "14:a3",
+    "hm_symbol_short": "P 21/c",
+    "hm_symbol_full": "P 21/c11",
+    "hm_symbol_extended": "P 21/c11"
+  },
+  {
+    "n:c": "14:a3",
+    "hm_symbol_short": "P 21/c",
+    "hm_symbol_full": "P 21/b11",
+    "hm_symbol_extended": "P 21/b11"
+  },
+  {
+    "n:c": "15:b1",
+    "hm_symbol_short": "C 2 / c",
+    "hm_symbol_full": "C 1 2/c1",
+    "hm_symbol_extended": "C 1 2/c1\n    21/n"
+  },
+  {
+    "n:c": "15:-b1",
+    "hm_symbol_short": "C 2 / c",
+    "hm_symbol_full": "A 1 2/a1",
+    "hm_symbol_extended": "A 1 2/a1\n    21/n"
+  },
+  {
+    "n:c": "15:c1",
+    "hm_symbol_short": "C 2 / c",
+    "hm_symbol_full": "A 1 1 2/a",
+    "hm_symbol_extended": "A 1 1 2/a\n     21/n"
+  },
+  {
+    "n:c": "15:-c1",
+    "hm_symbol_short": "C 2 / c",
+    "hm_symbol_full": "B 1 1 2/b",
+    "hm_symbol_extended": "B 1 1 2/b\n     21/n"
+  },
+  {
+    "n:c": "15:a1",
+    "hm_symbol_short": "C 2 / c",
+    "hm_symbol_full": "B 2/b11",
+    "hm_symbol_extended": "B 2/b11\n   21/n"
+  },
+  {
+    "n:c": "15:-a1",
+    "hm_symbol_short": "C 2 / c",
+    "hm_symbol_full": "C 2/c11",
+    "hm_symbol_extended": "C 2/c11\n   21/n"
+  },
+  {
+    "n:c": "15:b2",
+    "hm_symbol_short": "C 2 / c",
+    "hm_symbol_full": "A 1 2/n1",
+    "hm_symbol_extended": "A 1 2/n1\n    21/a"
+  },
+  {
+    "n:c": "15:-b2",
+    "hm_symbol_short": "C 2 / c",
+    "hm_symbol_full": "C 1 2/n1",
+    "hm_symbol_extended": "C 1 2/n1\n    21/c"
+  },
+  {
+    "n:c": "15:c2",
+    "hm_symbol_short": "C 2 / c",
+    "hm_symbol_full": "B 1 1 2/n",
+    "hm_symbol_extended": "B 1 1 2/n\n     21/b"
+  },
+  {
+    "n:c": "15:-c2",
+    "hm_symbol_short": "C 2 / c",
+    "hm_symbol_full": "A 1 1 2/n",
+    "hm_symbol_extended": "A 1 1 2/n\n     21/a"
+  },
+  {
+    "n:c": "15:a2",
+    "hm_symbol_short": "C 2 / c",
+    "hm_symbol_full": "C 2/n11",
+    "hm_symbol_extended": "C 2/n11\n   21/c"
+  },
+  {
+    "n:c": "15:-a2",
+    "hm_symbol_short": "C 2 / c",
+    "hm_symbol_full": "B 2/n11",
+    "hm_symbol_extended": "B 2/n11\n   21/b"
+  },
+  {
+    "n:c": "15:b3",
+    "hm_symbol_short": "C 2 / c",
+    "hm_symbol_full": "I 1 2/a1",
+    "hm_symbol_extended": "I 1 2/a1\n    21/c"
+  },
+  {
+    "n:c": "15:-b3",
+    "hm_symbol_short": "C 2 / c",
+    "hm_symbol_full": "I 1 2/c1",
+    "hm_symbol_extended": "I 1 2/c1\n    21/a"
+  },
+  {
+    "n:c": "15:c3",
+    "hm_symbol_short": "C 2 / c",
+    "hm_symbol_full": "I 1 1 2/b",
+    "hm_symbol_extended": "I 1 1 2/b\n     21/a"
+  },
+  {
+    "n:c": "15:-c3",
+    "hm_symbol_short": "C 2 / c",
+    "hm_symbol_full": "I 1 1 2/a",
+    "hm_symbol_extended": "I 1 1 2/a\n     21/b"
+  },
+  {
+    "n:c": "15:a3",
+    "hm_symbol_short": "C 2 / c",
+    "hm_symbol_full": "I 2/c11",
+    "hm_symbol_extended": "I 2/c11\n   21/b"
+  },
+  {
+    "n:c": "15:-a3",
+    "hm_symbol_short": "C 2 / c",
+    "hm_symbol_full": "I 2/b11",
+    "hm_symbol_extended": "I 2/b11\n   21/c"
+  },
+  {
+    "n:c": "16",
+    "hm_symbol_short": "P 2 2 2",
+    "hm_symbol_full": "P 2 2 2",
+    "hm_symbol_extended": "P 2 2 2"
+  },
+  {
+    "n:c": "16",
+    "hm_symbol_short": "P 2 2 2",
+    "hm_symbol_full": "P 2 2 2",
+    "hm_symbol_extended": "P 2 2 2"
+  },
+  {
+    "n:c": "16",
+    "hm_symbol_short": "P 2 2 2",
+    "hm_symbol_full": "P 2 2 2",
+    "hm_symbol_extended": "P 2 2 2"
+  },
+  {
+    "n:c": "16",
+    "hm_symbol_short": "P 2 2 2",
+    "hm_symbol_full": "P 2 2 2",
+    "hm_symbol_extended": "P 2 2 2"
+  },
+  {
+    "n:c": "16",
+    "hm_symbol_short": "P 2 2 2",
+    "hm_symbol_full": "P 2 2 2",
+    "hm_symbol_extended": "P 2 2 2"
+  },
+  {
+    "n:c": "16",
+    "hm_symbol_short": "P 2 2 2",
+    "hm_symbol_full": "P 2 2 2",
+    "hm_symbol_extended": "P 2 2 2"
+  },
+  {
+    "n:c": "17",
+    "hm_symbol_short": "P 2 2 21",
+    "hm_symbol_full": "P 2 2 21",
+    "hm_symbol_extended": "P 2 2 21"
+  },
+  {
+    "n:c": "17",
+    "hm_symbol_short": "P 2 2 21",
+    "hm_symbol_full": "P 2 2 21",
+    "hm_symbol_extended": "P 2 2 21"
+  },
+  {
+    "n:c": "17:cab",
+    "hm_symbol_short": "P 21 2 2",
+    "hm_symbol_full": "P 2 2 21",
+    "hm_symbol_extended": "P 21 2 2"
+  },
+  {
+    "n:c": "17:cab",
+    "hm_symbol_short": "P 21 2 2",
+    "hm_symbol_full": "P 2 2 21",
+    "hm_symbol_extended": "P 21 2 2"
+  },
+  {
+    "n:c": "17:bca",
+    "hm_symbol_short": "P 2 21 2",
+    "hm_symbol_full": "P 2 2 21",
+    "hm_symbol_extended": "P 2 21 2"
+  },
+  {
+    "n:c": "17:bca",
+    "hm_symbol_short": "P 2 21 2",
+    "hm_symbol_full": "P 2 2 21",
+    "hm_symbol_extended": "P 2 21 2"
+  },
+  {
+    "n:c": "18",
+    "hm_symbol_short": "P 21 21 2",
+    "hm_symbol_full": "P 21 21 2",
+    "hm_symbol_extended": "P 21 21 2"
+  },
+  {
+    "n:c": "18",
+    "hm_symbol_short": "P 21 21 2",
+    "hm_symbol_full": "P 21 21 2",
+    "hm_symbol_extended": "P 21 21 2"
+  },
+  {
+    "n:c": "18:cab",
+    "hm_symbol_short": "P 2 21 21",
+    "hm_symbol_full": "P 21 21 2",
+    "hm_symbol_extended": "P 2 21 21"
+  },
+  {
+    "n:c": "18:cab",
+    "hm_symbol_short": "P 2 21 21",
+    "hm_symbol_full": "P 21 21 2",
+    "hm_symbol_extended": "P 2 21 21"
+  },
+  {
+    "n:c": "18:bca",
+    "hm_symbol_short": "P 21 2 21",
+    "hm_symbol_full": "P 21 21 2",
+    "hm_symbol_extended": "P 21 2 21"
+  },
+  {
+    "n:c": "18:bca",
+    "hm_symbol_short": "P 21 2 21",
+    "hm_symbol_full": "P 21 21 2",
+    "hm_symbol_extended": "P 21 2 21"
+  },
+  {
+    "n:c": "19",
+    "hm_symbol_short": "P 21 21 21",
+    "hm_symbol_full": "P 21 21 21",
+    "hm_symbol_extended": "P 21 21 21"
+  },
+  {
+    "n:c": "19",
+    "hm_symbol_short": "P 21 21 21",
+    "hm_symbol_full": "P 21 21 21",
+    "hm_symbol_extended": "P 21 21 21"
+  },
+  {
+    "n:c": "19",
+    "hm_symbol_short": "P 21 21 21",
+    "hm_symbol_full": "P 21 21 21",
+    "hm_symbol_extended": "P 21 21 21"
+  },
+  {
+    "n:c": "19",
+    "hm_symbol_short": "P 21 21 21",
+    "hm_symbol_full": "P 21 21 21",
+    "hm_symbol_extended": "P 21 21 21"
+  },
+  {
+    "n:c": "19",
+    "hm_symbol_short": "P 21 21 21",
+    "hm_symbol_full": "P 21 21 21",
+    "hm_symbol_extended": "P 21 21 21"
+  },
+  {
+    "n:c": "19",
+    "hm_symbol_short": "P 21 21 21",
+    "hm_symbol_full": "P 21 21 21",
+    "hm_symbol_extended": "P 21 21 21"
+  },
+  {
+    "n:c": "20",
+    "hm_symbol_short": "C 2 2 21",
+    "hm_symbol_full": "C 2 2 21",
+    "hm_symbol_extended": "C 2 2 21\n 21 21 21"
+  },
+  {
+    "n:c": "20",
+    "hm_symbol_short": "C 2 2 21",
+    "hm_symbol_full": "C 2 2 21",
+    "hm_symbol_extended": "C 2 2 21\n 21 21 21"
+  },
+  {
+    "n:c": "20:cab",
+    "hm_symbol_short": "A 21 2 2",
+    "hm_symbol_full": "C 2 2 21",
+    "hm_symbol_extended": "A 21 2 2\n 21 21 21"
+  },
+  {
+    "n:c": "20:cab",
+    "hm_symbol_short": "A 21 2 2",
+    "hm_symbol_full": "C 2 2 21",
+    "hm_symbol_extended": "A 21 2 2\n 21 21 21"
+  },
+  {
+    "n:c": "20:bca",
+    "hm_symbol_short": "B 2 21 2",
+    "hm_symbol_full": "C 2 2 21",
+    "hm_symbol_extended": "B 2 21 2\n 21 21 21"
+  },
+  {
+    "n:c": "20:bca",
+    "hm_symbol_short": "B 2 21 2",
+    "hm_symbol_full": "C 2 2 21",
+    "hm_symbol_extended": "B 2 21 2\n 21 21 21"
+  },
+  {
+    "n:c": "21",
+    "hm_symbol_short": "C 2 2 2",
+    "hm_symbol_full": "C 2 2 2",
+    "hm_symbol_extended": "C 2 2 2\n 21 21 2"
+  },
+  {
+    "n:c": "21",
+    "hm_symbol_short": "C 2 2 2",
+    "hm_symbol_full": "C 2 2 2",
+    "hm_symbol_extended": "C 2 2 2\n 21 21 2"
+  },
+  {
+    "n:c": "21:cab",
+    "hm_symbol_short": "A 2 2 2",
+    "hm_symbol_full": "C 2 2 2",
+    "hm_symbol_extended": "A 2 2 2\n 2 21 21"
+  },
+  {
+    "n:c": "21:cab",
+    "hm_symbol_short": "A 2 2 2",
+    "hm_symbol_full": "C 2 2 2",
+    "hm_symbol_extended": "A 2 2 2\n 2 21 21"
+  },
+  {
+    "n:c": "21:bca",
+    "hm_symbol_short": "B 2 2 2",
+    "hm_symbol_full": "C 2 2 2",
+    "hm_symbol_extended": "B 2 2 2\n 21 2 21"
+  },
+  {
+    "n:c": "21:bca",
+    "hm_symbol_short": "B 2 2 2",
+    "hm_symbol_full": "C 2 2 2",
+    "hm_symbol_extended": "B 2 2 2\n 21 2 21"
+  },
+  {
+    "n:c": "22",
+    "hm_symbol_short": "F 2 2 2",
+    "hm_symbol_full": "F 2 2 2",
+    "hm_symbol_extended": "F 2 2 2\n 21 21 2\n 2 21 21\n 21 2 21"
+  },
+  {
+    "n:c": "22",
+    "hm_symbol_short": "F 2 2 2",
+    "hm_symbol_full": "F 2 2 2",
+    "hm_symbol_extended": "F 2 2 2\n 21 21 2\n 21 2 21\n 2 21 21"
+  },
+  {
+    "n:c": "22",
+    "hm_symbol_short": "F 2 2 2",
+    "hm_symbol_full": "F 2 2 2",
+    "hm_symbol_extended": "F 2 2 2\n 2 21 21\n 21 2 21\n 21 21 2"
+  },
+  {
+    "n:c": "22",
+    "hm_symbol_short": "F 2 2 2",
+    "hm_symbol_full": "F 2 2 2",
+    "hm_symbol_extended": "F 2 2 2\n 2 21 21\n 21 21 2\n 21 2 21"
+  },
+  {
+    "n:c": "22",
+    "hm_symbol_short": "F 2 2 2",
+    "hm_symbol_full": "F 2 2 2",
+    "hm_symbol_extended": "F 2 2 2\n 21 2 21\n 21 21 2\n 2 21 21"
+  },
+  {
+    "n:c": "22",
+    "hm_symbol_short": "F 2 2 2",
+    "hm_symbol_full": "F 2 2 2",
+    "hm_symbol_extended": "F 2 2 2\n 21 2 21\n 2 21 21\n 21 21 2"
+  },
+  {
+    "n:c": "23",
+    "hm_symbol_short": "I 2 2 2",
+    "hm_symbol_full": "I 2 2 2",
+    "hm_symbol_extended": "I 2 2 2\n 21 21 21"
+  },
+  {
+    "n:c": "23",
+    "hm_symbol_short": "I 2 2 2",
+    "hm_symbol_full": "I 2 2 2",
+    "hm_symbol_extended": "I 2 2 2\n 21 21 21"
+  },
+  {
+    "n:c": "23",
+    "hm_symbol_short": "I 2 2 2",
+    "hm_symbol_full": "I 2 2 2",
+    "hm_symbol_extended": "I 2 2 2\n 21 21 21"
+  },
+  {
+    "n:c": "23",
+    "hm_symbol_short": "I 2 2 2",
+    "hm_symbol_full": "I 2 2 2",
+    "hm_symbol_extended": "I 2 2 2\n 21 21 21"
+  },
+  {
+    "n:c": "23",
+    "hm_symbol_short": "I 2 2 2",
+    "hm_symbol_full": "I 2 2 2",
+    "hm_symbol_extended": "I 2 2 2\n 21 21 21"
+  },
+  {
+    "n:c": "23",
+    "hm_symbol_short": "I 2 2 2",
+    "hm_symbol_full": "I 2 2 2",
+    "hm_symbol_extended": "I 2 2 2\n 21 21 21"
+  },
+  {
+    "n:c": "24",
+    "hm_symbol_short": "I 21 21 21",
+    "hm_symbol_full": "I 21 21 21",
+    "hm_symbol_extended": "I 21 21 21\n 2 2 2"
+  },
+  {
+    "n:c": "24",
+    "hm_symbol_short": "I 21 21 21",
+    "hm_symbol_full": "I 21 21 21",
+    "hm_symbol_extended": "I 21 21 21\n 2 2 2"
+  },
+  {
+    "n:c": "24",
+    "hm_symbol_short": "I 21 21 21",
+    "hm_symbol_full": "I 21 21 21",
+    "hm_symbol_extended": "I 21 21 21\n 2 2 2"
+  },
+  {
+    "n:c": "24",
+    "hm_symbol_short": "I 21 21 21",
+    "hm_symbol_full": "I 21 21 21",
+    "hm_symbol_extended": "I 21 21 21\n 2 2 2"
+  },
+  {
+    "n:c": "24",
+    "hm_symbol_short": "I 21 21 21",
+    "hm_symbol_full": "I 21 21 21",
+    "hm_symbol_extended": "I 21 21 21\n 2 2 2"
+  },
+  {
+    "n:c": "24",
+    "hm_symbol_short": "I 21 21 21",
+    "hm_symbol_full": "I 21 21 21",
+    "hm_symbol_extended": "I 21 21 21\n 2 2 2"
+  },
+  {
+    "n:c": "25",
+    "hm_symbol_short": "P m m 2",
+    "hm_symbol_full": "P m m 2",
+    "hm_symbol_extended": "P m m 2"
+  },
+  {
+    "n:c": "25",
+    "hm_symbol_short": "P m m 2",
+    "hm_symbol_full": "P m m 2",
+    "hm_symbol_extended": "P m m 2"
+  },
+  {
+    "n:c": "25:cab",
+    "hm_symbol_short": "P 2 m m",
+    "hm_symbol_full": "P m m 2",
+    "hm_symbol_extended": "P 2 m m"
+  },
+  {
+    "n:c": "25:cab",
+    "hm_symbol_short": "P 2 m m",
+    "hm_symbol_full": "P m m 2",
+    "hm_symbol_extended": "P 2 m m"
+  },
+  {
+    "n:c": "25:bca",
+    "hm_symbol_short": "P m 2 m",
+    "hm_symbol_full": "P m m 2",
+    "hm_symbol_extended": "P m 2 m"
+  },
+  {
+    "n:c": "25:bca",
+    "hm_symbol_short": "P m 2 m",
+    "hm_symbol_full": "P m m 2",
+    "hm_symbol_extended": "P m 2 m"
+  },
+  {
+    "n:c": "26",
+    "hm_symbol_short": "P m c 21",
+    "hm_symbol_full": "P m c 21",
+    "hm_symbol_extended": "P m c 21"
+  },
+  {
+    "n:c": "26:ba-c",
+    "hm_symbol_short": "P c m 21",
+    "hm_symbol_full": "P m c 21",
+    "hm_symbol_extended": "P c m 21"
+  },
+  {
+    "n:c": "26:cab",
+    "hm_symbol_short": "P 21 m a",
+    "hm_symbol_full": "P m c 21",
+    "hm_symbol_extended": "P 21 m a"
+  },
+  {
+    "n:c": "26:-cba",
+    "hm_symbol_short": "P 21 a m",
+    "hm_symbol_full": "P m c 21",
+    "hm_symbol_extended": "P 21 a m"
+  },
+  {
+    "n:c": "26:bca",
+    "hm_symbol_short": "P b 21 m",
+    "hm_symbol_full": "P m c 21",
+    "hm_symbol_extended": "P b 21 m"
+  },
+  {
+    "n:c": "26:a-cb",
+    "hm_symbol_short": "P m 21 b",
+    "hm_symbol_full": "P m c 21",
+    "hm_symbol_extended": "P m 21 b"
+  },
+  {
+    "n:c": "27",
+    "hm_symbol_short": "P c c 2",
+    "hm_symbol_full": "P c c 2",
+    "hm_symbol_extended": "P c c 2"
+  },
+  {
+    "n:c": "27",
+    "hm_symbol_short": "P c c 2",
+    "hm_symbol_full": "P c c 2",
+    "hm_symbol_extended": "P c c 2"
+  },
+  {
+    "n:c": "27:cab",
+    "hm_symbol_short": "P 2 a a",
+    "hm_symbol_full": "P c c 2",
+    "hm_symbol_extended": "P 2 a a"
+  },
+  {
+    "n:c": "27:cab",
+    "hm_symbol_short": "P 2 a a",
+    "hm_symbol_full": "P c c 2",
+    "hm_symbol_extended": "P 2 a a"
+  },
+  {
+    "n:c": "27:bca",
+    "hm_symbol_short": "P b 2 b",
+    "hm_symbol_full": "P c c 2",
+    "hm_symbol_extended": "P b 2 b"
+  },
+  {
+    "n:c": "27:bca",
+    "hm_symbol_short": "P b 2 b",
+    "hm_symbol_full": "P c c 2",
+    "hm_symbol_extended": "P b 2 b"
+  },
+  {
+    "n:c": "28",
+    "hm_symbol_short": "P m a 2",
+    "hm_symbol_full": "P m a 2",
+    "hm_symbol_extended": "P m a 2"
+  },
+  {
+    "n:c": "28:ba-c",
+    "hm_symbol_short": "P b m 2",
+    "hm_symbol_full": "P m a 2",
+    "hm_symbol_extended": "P b m 2"
+  },
+  {
+    "n:c": "28:cab",
+    "hm_symbol_short": "P 2 m b",
+    "hm_symbol_full": "P m a 2",
+    "hm_symbol_extended": "P 2 m b"
+  },
+  {
+    "n:c": "28:-cba",
+    "hm_symbol_short": "P 2 c m",
+    "hm_symbol_full": "P m a 2",
+    "hm_symbol_extended": "P 2 c m"
+  },
+  {
+    "n:c": "28:bca",
+    "hm_symbol_short": "P c 2 m",
+    "hm_symbol_full": "P m a 2",
+    "hm_symbol_extended": "P c 2 m"
+  },
+  {
+    "n:c": "28:a-cb",
+    "hm_symbol_short": "P m 2 a",
+    "hm_symbol_full": "P m a 2",
+    "hm_symbol_extended": "P m 2 a"
+  },
+  {
+    "n:c": "29",
+    "hm_symbol_short": "P c a 21",
+    "hm_symbol_full": "P c a 21",
+    "hm_symbol_extended": "P c a 21"
+  },
+  {
+    "n:c": "29:ba-c",
+    "hm_symbol_short": "P b c 21",
+    "hm_symbol_full": "P c a 21",
+    "hm_symbol_extended": "P b c 21"
+  },
+  {
+    "n:c": "29:cab",
+    "hm_symbol_short": "P 21 a b",
+    "hm_symbol_full": "P c a 21",
+    "hm_symbol_extended": "P 21 a b"
+  },
+  {
+    "n:c": "29:-cba",
+    "hm_symbol_short": "P 21 c a",
+    "hm_symbol_full": "P c a 21",
+    "hm_symbol_extended": "P 21 c a"
+  },
+  {
+    "n:c": "29:bca",
+    "hm_symbol_short": "P c 21 b",
+    "hm_symbol_full": "P c a 21",
+    "hm_symbol_extended": "P c 21 b"
+  },
+  {
+    "n:c": "29:a-cb",
+    "hm_symbol_short": "P b 21 a",
+    "hm_symbol_full": "P c a 21",
+    "hm_symbol_extended": "P b 21 a"
+  },
+  {
+    "n:c": "30",
+    "hm_symbol_short": "P n c 2",
+    "hm_symbol_full": "P n c 2",
+    "hm_symbol_extended": "P n c 2"
+  },
+  {
+    "n:c": "30:ba-c",
+    "hm_symbol_short": "P c n 2",
+    "hm_symbol_full": "P n c 2",
+    "hm_symbol_extended": "P c n 2"
+  },
+  {
+    "n:c": "30:cab",
+    "hm_symbol_short": "P 2 n a",
+    "hm_symbol_full": "P n c 2",
+    "hm_symbol_extended": "P 2 n a"
+  },
+  {
+    "n:c": "30:-cba",
+    "hm_symbol_short": "P 2 a n",
+    "hm_symbol_full": "P n c 2",
+    "hm_symbol_extended": "P 2 a n"
+  },
+  {
+    "n:c": "30:bca",
+    "hm_symbol_short": "P b 2 n",
+    "hm_symbol_full": "P n c 2",
+    "hm_symbol_extended": "P b 2 n"
+  },
+  {
+    "n:c": "30:a-cb",
+    "hm_symbol_short": "P n 2 b",
+    "hm_symbol_full": "P n c 2",
+    "hm_symbol_extended": "P n 2 b"
+  },
+  {
+    "n:c": "31",
+    "hm_symbol_short": "P m n 21",
+    "hm_symbol_full": "P m n 21",
+    "hm_symbol_extended": "P m n 21"
+  },
+  {
+    "n:c": "31:ba-c",
+    "hm_symbol_short": "P n m 21",
+    "hm_symbol_full": "P m n 21",
+    "hm_symbol_extended": "P n m 21"
+  },
+  {
+    "n:c": "31:cab",
+    "hm_symbol_short": "P 21 m n",
+    "hm_symbol_full": "P m n 21",
+    "hm_symbol_extended": "P 21 m n"
+  },
+  {
+    "n:c": "31:-cba",
+    "hm_symbol_short": "P 21 n m",
+    "hm_symbol_full": "P m n 21",
+    "hm_symbol_extended": "P 21 n m"
+  },
+  {
+    "n:c": "31:bca",
+    "hm_symbol_short": "P n 21 m",
+    "hm_symbol_full": "P m n 21",
+    "hm_symbol_extended": "P n 21 m"
+  },
+  {
+    "n:c": "31:a-cb",
+    "hm_symbol_short": "P m 21 n",
+    "hm_symbol_full": "P m n 21",
+    "hm_symbol_extended": "P m 21 n"
+  },
+  {
+    "n:c": "32",
+    "hm_symbol_short": "P b a 2",
+    "hm_symbol_full": "P b a 2",
+    "hm_symbol_extended": "P b a 2"
+  },
+  {
+    "n:c": "32",
+    "hm_symbol_short": "P b a 2",
+    "hm_symbol_full": "P b a 2",
+    "hm_symbol_extended": "P b a 2"
+  },
+  {
+    "n:c": "32:cab",
+    "hm_symbol_short": "P 2 c b",
+    "hm_symbol_full": "P b a 2",
+    "hm_symbol_extended": "P 2 c b"
+  },
+  {
+    "n:c": "32:cab",
+    "hm_symbol_short": "P 2 c b",
+    "hm_symbol_full": "P b a 2",
+    "hm_symbol_extended": "P 2 c b"
+  },
+  {
+    "n:c": "32:bca",
+    "hm_symbol_short": "P c 2 a",
+    "hm_symbol_full": "P b a 2",
+    "hm_symbol_extended": "P c 2 a"
+  },
+  {
+    "n:c": "32:bca",
+    "hm_symbol_short": "P c 2 a",
+    "hm_symbol_full": "P b a 2",
+    "hm_symbol_extended": "P c 2 a"
+  },
+  {
+    "n:c": "33",
+    "hm_symbol_short": "P n a 21",
+    "hm_symbol_full": "P n a 21",
+    "hm_symbol_extended": "P n a 21"
+  },
+  {
+    "n:c": "33:ba-c",
+    "hm_symbol_short": "P b n 21",
+    "hm_symbol_full": "P n a 21",
+    "hm_symbol_extended": "P b n 21"
+  },
+  {
+    "n:c": "33:cab",
+    "hm_symbol_short": "P 21 n b",
+    "hm_symbol_full": "P n a 21",
+    "hm_symbol_extended": "P 21 n b"
+  },
+  {
+    "n:c": "33:-cba",
+    "hm_symbol_short": "P 21 c n",
+    "hm_symbol_full": "P n a 21",
+    "hm_symbol_extended": "P 21 c n"
+  },
+  {
+    "n:c": "33:bca",
+    "hm_symbol_short": "P c 21 n",
+    "hm_symbol_full": "P n a 21",
+    "hm_symbol_extended": "P c 21 n"
+  },
+  {
+    "n:c": "33:a-cb",
+    "hm_symbol_short": "P n 21 a",
+    "hm_symbol_full": "P n a 21",
+    "hm_symbol_extended": "P n 21 a"
+  },
+  {
+    "n:c": "34",
+    "hm_symbol_short": "P n n 2",
+    "hm_symbol_full": "P n n 2",
+    "hm_symbol_extended": "P n n 2"
+  },
+  {
+    "n:c": "34",
+    "hm_symbol_short": "P n n 2",
+    "hm_symbol_full": "P n n 2",
+    "hm_symbol_extended": "P n n 2"
+  },
+  {
+    "n:c": "34:cab",
+    "hm_symbol_short": "P 2 n n",
+    "hm_symbol_full": "P n n 2",
+    "hm_symbol_extended": "P 2 n n"
+  },
+  {
+    "n:c": "34:cab",
+    "hm_symbol_short": "P 2 n n",
+    "hm_symbol_full": "P n n 2",
+    "hm_symbol_extended": "P 2 n n"
+  },
+  {
+    "n:c": "34:bca",
+    "hm_symbol_short": "P n 2 n",
+    "hm_symbol_full": "P n n 2",
+    "hm_symbol_extended": "P n 2 n"
+  },
+  {
+    "n:c": "34:bca",
+    "hm_symbol_short": "P n 2 n",
+    "hm_symbol_full": "P n n 2",
+    "hm_symbol_extended": "P n 2 n"
+  },
+  {
+    "n:c": "35",
+    "hm_symbol_short": "C m m 2",
+    "hm_symbol_full": "C m m 2",
+    "hm_symbol_extended": "C m m 2\n b a 2"
+  },
+  {
+    "n:c": "35",
+    "hm_symbol_short": "C m m 2",
+    "hm_symbol_full": "C m m 2",
+    "hm_symbol_extended": "C m m 2\n b a 2"
+  },
+  {
+    "n:c": "35:cab",
+    "hm_symbol_short": "A 2 m m",
+    "hm_symbol_full": "C m m 2",
+    "hm_symbol_extended": "A 2 m m\n 2 c b"
+  },
+  {
+    "n:c": "35:cab",
+    "hm_symbol_short": "A 2 m m",
+    "hm_symbol_full": "C m m 2",
+    "hm_symbol_extended": "A 2 m m\n 2 c b"
+  },
+  {
+    "n:c": "35:bca",
+    "hm_symbol_short": "B m 2 m",
+    "hm_symbol_full": "C m m 2",
+    "hm_symbol_extended": "B m 2 m\n c 2 a"
+  },
+  {
+    "n:c": "35:bca",
+    "hm_symbol_short": "B m 2 m",
+    "hm_symbol_full": "C m m 2",
+    "hm_symbol_extended": "B m 2 m\n c 2 a"
+  },
+  {
+    "n:c": "36",
+    "hm_symbol_short": "C m c 21",
+    "hm_symbol_full": "C m c 21",
+    "hm_symbol_extended": "C m c 21\n b n 21"
+  },
+  {
+    "n:c": "36:ba-c",
+    "hm_symbol_short": "C c m 21",
+    "hm_symbol_full": "C m c 21",
+    "hm_symbol_extended": "C c m 21\n n a 21"
+  },
+  {
+    "n:c": "36:cab",
+    "hm_symbol_short": "A 21 m a",
+    "hm_symbol_full": "C m c 21",
+    "hm_symbol_extended": "A 21 m a\n 21 c n"
+  },
+  {
+    "n:c": "36:-cba",
+    "hm_symbol_short": "A 21 a m",
+    "hm_symbol_full": "C m c 21",
+    "hm_symbol_extended": "A 21 a m\n 21 n b"
+  },
+  {
+    "n:c": "36:bca",
+    "hm_symbol_short": "B b 21 m",
+    "hm_symbol_full": "C m c 21",
+    "hm_symbol_extended": "B b 21 m\n n 21 a"
+  },
+  {
+    "n:c": "36:a-cb",
+    "hm_symbol_short": "B m 21 b",
+    "hm_symbol_full": "C m c 21",
+    "hm_symbol_extended": "B m 21 b\n c 21 n"
+  },
+  {
+    "n:c": "37",
+    "hm_symbol_short": "C c c 2",
+    "hm_symbol_full": "C c c 2",
+    "hm_symbol_extended": "C c c 2\n n n 2"
+  },
+  {
+    "n:c": "37",
+    "hm_symbol_short": "C c c 2",
+    "hm_symbol_full": "C c c 2",
+    "hm_symbol_extended": "C c c 2\n n n 2"
+  },
+  {
+    "n:c": "37:cab",
+    "hm_symbol_short": "A 2 a a",
+    "hm_symbol_full": "C c c 2",
+    "hm_symbol_extended": "A 2 a a\n 2 n n"
+  },
+  {
+    "n:c": "37:cab",
+    "hm_symbol_short": "A 2 a a",
+    "hm_symbol_full": "C c c 2",
+    "hm_symbol_extended": "A 2 a a\n 2 n n"
+  },
+  {
+    "n:c": "37:bca",
+    "hm_symbol_short": "B b 2 b",
+    "hm_symbol_full": "C c c 2",
+    "hm_symbol_extended": "B b 2 b\n n 2 n"
+  },
+  {
+    "n:c": "37:bca",
+    "hm_symbol_short": "B b 2 b",
+    "hm_symbol_full": "C c c 2",
+    "hm_symbol_extended": "B b 2 b\n n 2 n"
+  },
+  {
+    "n:c": "38",
+    "hm_symbol_short": "A m m 2",
+    "hm_symbol_full": "A m m 2",
+    "hm_symbol_extended": "A m m 2\n n c 21"
+  },
+  {
+    "n:c": "38:ba-c",
+    "hm_symbol_short": "B m m 2",
+    "hm_symbol_full": "A m m 2",
+    "hm_symbol_extended": "B m m 2\n c n 21"
+  },
+  {
+    "n:c": "38:cab",
+    "hm_symbol_short": "B 2 m m",
+    "hm_symbol_full": "A m m 2",
+    "hm_symbol_extended": "B 2 m m\n 21 n a"
+  },
+  {
+    "n:c": "38:-cba",
+    "hm_symbol_short": "C 2 m m",
+    "hm_symbol_full": "A m m 2",
+    "hm_symbol_extended": "C 2 m m\n 21 a n"
+  },
+  {
+    "n:c": "38:bca",
+    "hm_symbol_short": "C m 2 m",
+    "hm_symbol_full": "A m m 2",
+    "hm_symbol_extended": "C m 2 m\n b 21 n"
+  },
+  {
+    "n:c": "38:a-cb",
+    "hm_symbol_short": "A m 2 m",
+    "hm_symbol_full": "A m m 2",
+    "hm_symbol_extended": "A m 2 m\n n 21 b"
+  },
+  {
+    "n:c": "39",
+    "hm_symbol_short": "A e m 2",
+    "hm_symbol_full": "A e m 2",
+    "hm_symbol_extended": "A b m 2 ( A e m 2 )\n c c 21"
+  },
+  {
+    "n:c": "39:ba-c",
+    "hm_symbol_short": "B m e 2",
+    "hm_symbol_full": "A e m 2",
+    "hm_symbol_extended": "B m a 2 ( B m e 2 )\n c c 21"
+  },
+  {
+    "n:c": "39:cab",
+    "hm_symbol_short": "B 2 e m",
+    "hm_symbol_full": "A e m 2",
+    "hm_symbol_extended": "B 2 c m ( B 2 e m )\n 21 a a"
+  },
+  {
+    "n:c": "39:-cba",
+    "hm_symbol_short": "C 2 m e",
+    "hm_symbol_full": "A e m 2",
+    "hm_symbol_extended": "C 2 m b ( C 2 m e )\n 21 a a"
+  },
+  {
+    "n:c": "39:bca",
+    "hm_symbol_short": "C m 2 e",
+    "hm_symbol_full": "A e m 2",
+    "hm_symbol_extended": "C m 2 a ( C m 2 e )\n b 21 b"
+  },
+  {
+    "n:c": "39:a-cb",
+    "hm_symbol_short": "A e 2 m",
+    "hm_symbol_full": "A e m 2",
+    "hm_symbol_extended": "A c 2 m ( A e 2 m )\n b 21 b"
+  },
+  {
+    "n:c": "40",
+    "hm_symbol_short": "A m a 2",
+    "hm_symbol_full": "A m a 2",
+    "hm_symbol_extended": "A m a 2\n n n 21"
+  },
+  {
+    "n:c": "40:ba-c",
+    "hm_symbol_short": "B b m 2",
+    "hm_symbol_full": "A m a 2",
+    "hm_symbol_extended": "B b m 2\n n n 21"
+  },
+  {
+    "n:c": "40:cab",
+    "hm_symbol_short": "B 2 m b",
+    "hm_symbol_full": "A m a 2",
+    "hm_symbol_extended": "B 2 m b\n 21 n n"
+  },
+  {
+    "n:c": "40:-cba",
+    "hm_symbol_short": "C 2 c m",
+    "hm_symbol_full": "A m a 2",
+    "hm_symbol_extended": "C 2 c m\n 21 n n"
+  },
+  {
+    "n:c": "40:bca",
+    "hm_symbol_short": "C c 2 m",
+    "hm_symbol_full": "A m a 2",
+    "hm_symbol_extended": "C c 2 m\n n 21 n"
+  },
+  {
+    "n:c": "40:a-cb",
+    "hm_symbol_short": "A m 2 a",
+    "hm_symbol_full": "A m a 2",
+    "hm_symbol_extended": "A m 2 a\n n 21 n"
+  },
+  {
+    "n:c": "41",
+    "hm_symbol_short": "A e a 2",
+    "hm_symbol_full": "A e a 2",
+    "hm_symbol_extended": "A b a 2 ( A e a 2 )\n c n 21"
+  },
+  {
+    "n:c": "41:ba-c",
+    "hm_symbol_short": "B b e 2",
+    "hm_symbol_full": "A e a 2",
+    "hm_symbol_extended": "B b a 2 ( B b e 2 )\n n c 21"
+  },
+  {
+    "n:c": "41:cab",
+    "hm_symbol_short": "B 2 e b",
+    "hm_symbol_full": "A e a 2",
+    "hm_symbol_extended": "B 2 c b ( B 2 e b )\n 21 a n"
+  },
+  {
+    "n:c": "41:-cba",
+    "hm_symbol_short": "C 2 c e",
+    "hm_symbol_full": "A e a 2",
+    "hm_symbol_extended": "C 2 c b ( C 2 c e )\n 21 n a"
+  },
+  {
+    "n:c": "41:bca",
+    "hm_symbol_short": "C c 2 e",
+    "hm_symbol_full": "A e a 2",
+    "hm_symbol_extended": "C c 2 a ( C c 2 e )\n n 21 b"
+  },
+  {
+    "n:c": "41:a-cb",
+    "hm_symbol_short": "A e 2 a",
+    "hm_symbol_full": "A e a 2",
+    "hm_symbol_extended": "A c 2 a ( A e 2 a )\n b 21 n"
+  },
+  {
+    "n:c": "42",
+    "hm_symbol_short": "F m m 2",
+    "hm_symbol_full": "F m m 2",
+    "hm_symbol_extended": "F m m 2\n b a 2\n n c 21\n c n 21"
+  },
+  {
+    "n:c": "42",
+    "hm_symbol_short": "F m m 2",
+    "hm_symbol_full": "F m m 2",
+    "hm_symbol_extended": "F m m 2\n b a 2\n c n 21\n n c 21"
+  },
+  {
+    "n:c": "42:cab",
+    "hm_symbol_short": "F 2 m m",
+    "hm_symbol_full": "F m m 2",
+    "hm_symbol_extended": "F 2 m m\n 2 c b\n 21 n a\n 21 a n"
+  },
+  {
+    "n:c": "42:cab",
+    "hm_symbol_short": "F 2 m m",
+    "hm_symbol_full": "F m m 2",
+    "hm_symbol_extended": "F 2 m m\n 2 c b\n 21 a n\n 21 n a"
+  },
+  {
+    "n:c": "42:bca",
+    "hm_symbol_short": "F m 2 m",
+    "hm_symbol_full": "F m m 2",
+    "hm_symbol_extended": "F m 2 m\n c 2 a\n b 21 n\n n 21 b"
+  },
+  {
+    "n:c": "42:bca",
+    "hm_symbol_short": "F m 2 m",
+    "hm_symbol_full": "F m m 2",
+    "hm_symbol_extended": "F m 2 m\n c 2 a\n n 21 b\n b 21 n"
+  },
+  {
+    "n:c": "43",
+    "hm_symbol_short": "F d d 2",
+    "hm_symbol_full": "F d d 2",
+    "hm_symbol_extended": "F d d 2\n d d 21"
+  },
+  {
+    "n:c": "43",
+    "hm_symbol_short": "F d d 2",
+    "hm_symbol_full": "F d d 2",
+    "hm_symbol_extended": "F d d 2\n d d 21"
+  },
+  {
+    "n:c": "43:cab",
+    "hm_symbol_short": "F 2 d d",
+    "hm_symbol_full": "F d d 2",
+    "hm_symbol_extended": "F 2 d d\n 21 d d"
+  },
+  {
+    "n:c": "43:cab",
+    "hm_symbol_short": "F 2 d d",
+    "hm_symbol_full": "F d d 2",
+    "hm_symbol_extended": "F 2 d d\n 21 d d"
+  },
+  {
+    "n:c": "43:bca",
+    "hm_symbol_short": "F d 2 d",
+    "hm_symbol_full": "F d d 2",
+    "hm_symbol_extended": "F d 2 d\n d 21 d"
+  },
+  {
+    "n:c": "43:bca",
+    "hm_symbol_short": "F d 2 d",
+    "hm_symbol_full": "F d d 2",
+    "hm_symbol_extended": "F d 2 d\n d 21 d"
+  },
+  {
+    "n:c": "44",
+    "hm_symbol_short": "I m m 2",
+    "hm_symbol_full": "I m m 2",
+    "hm_symbol_extended": "I m m 2\n n n 21"
+  },
+  {
+    "n:c": "44",
+    "hm_symbol_short": "I m m 2",
+    "hm_symbol_full": "I m m 2",
+    "hm_symbol_extended": "I m m 2\n n n 21"
+  },
+  {
+    "n:c": "44:cab",
+    "hm_symbol_short": "I 2 m m",
+    "hm_symbol_full": "I m m 2",
+    "hm_symbol_extended": "I 2 m m\n 21 n n"
+  },
+  {
+    "n:c": "44:cab",
+    "hm_symbol_short": "I 2 m m",
+    "hm_symbol_full": "I m m 2",
+    "hm_symbol_extended": "I 2 m m\n 21 n n"
+  },
+  {
+    "n:c": "44:bca",
+    "hm_symbol_short": "I m 2 m",
+    "hm_symbol_full": "I m m 2",
+    "hm_symbol_extended": "I m 2 m\n n 21 n"
+  },
+  {
+    "n:c": "44:bca",
+    "hm_symbol_short": "I m 2 m",
+    "hm_symbol_full": "I m m 2",
+    "hm_symbol_extended": "I m 2 m\n n 21 n"
+  },
+  {
+    "n:c": "45",
+    "hm_symbol_short": "I b a 2",
+    "hm_symbol_full": "I b a 2",
+    "hm_symbol_extended": "I b a 2\n c c 21"
+  },
+  {
+    "n:c": "45",
+    "hm_symbol_short": "I b a 2",
+    "hm_symbol_full": "I b a 2",
+    "hm_symbol_extended": "I b a 2\n c c 21"
+  },
+  {
+    "n:c": "45:cab",
+    "hm_symbol_short": "I 2 c b",
+    "hm_symbol_full": "I b a 2",
+    "hm_symbol_extended": "I 2 c b\n 21 a a"
+  },
+  {
+    "n:c": "45:cab",
+    "hm_symbol_short": "I 2 c b",
+    "hm_symbol_full": "I b a 2",
+    "hm_symbol_extended": "I 2 c b\n 21 a a"
+  },
+  {
+    "n:c": "45:bca",
+    "hm_symbol_short": "I c 2 a",
+    "hm_symbol_full": "I b a 2",
+    "hm_symbol_extended": "I c 2 a\n b 21 b"
+  },
+  {
+    "n:c": "45:bca",
+    "hm_symbol_short": "I c 2 a",
+    "hm_symbol_full": "I b a 2",
+    "hm_symbol_extended": "I c 2 a\n b 21 b"
+  },
+  {
+    "n:c": "46",
+    "hm_symbol_short": "I m a 2",
+    "hm_symbol_full": "I m a 2",
+    "hm_symbol_extended": "I m a 2\n n c 21"
+  },
+  {
+    "n:c": "46:ba-c",
+    "hm_symbol_short": "I b m 2",
+    "hm_symbol_full": "I m a 2",
+    "hm_symbol_extended": "I b m 2\n c n 21"
+  },
+  {
+    "n:c": "46:cab",
+    "hm_symbol_short": "I 2 m b",
+    "hm_symbol_full": "I m a 2",
+    "hm_symbol_extended": "I 2 m b\n 21 n a"
+  },
+  {
+    "n:c": "46:-cba",
+    "hm_symbol_short": "I 2 c m",
+    "hm_symbol_full": "I m a 2",
+    "hm_symbol_extended": "I 2 c m\n 21 a n"
+  },
+  {
+    "n:c": "46:bca",
+    "hm_symbol_short": "I c 2 m",
+    "hm_symbol_full": "I m a 2",
+    "hm_symbol_extended": "I c 2 m\n b 21 n"
+  },
+  {
+    "n:c": "46:a-cb",
+    "hm_symbol_short": "I m 2 a",
+    "hm_symbol_full": "I m a 2",
+    "hm_symbol_extended": "I m 2 a\n n 21 b"
+  },
+  {
+    "n:c": "47",
+    "hm_symbol_short": "P m m m",
+    "hm_symbol_full": "P 2/m2 /m2 /m",
+    "hm_symbol_extended": "P m m m"
+  },
+  {
+    "n:c": "47",
+    "hm_symbol_short": "P m m m",
+    "hm_symbol_full": "P 2/m2 /m2 /m",
+    "hm_symbol_extended": "P m m m"
+  },
+  {
+    "n:c": "47",
+    "hm_symbol_short": "P m m m",
+    "hm_symbol_full": "P 2/m2 /m2 /m",
+    "hm_symbol_extended": "P m m m"
+  },
+  {
+    "n:c": "47",
+    "hm_symbol_short": "P m m m",
+    "hm_symbol_full": "P 2/m2 /m2 /m",
+    "hm_symbol_extended": "P m m m"
+  },
+  {
+    "n:c": "47",
+    "hm_symbol_short": "P m m m",
+    "hm_symbol_full": "P 2/m2 /m2 /m",
+    "hm_symbol_extended": "P m m m"
+  },
+  {
+    "n:c": "47",
+    "hm_symbol_short": "P m m m",
+    "hm_symbol_full": "P 2/m2 /m2 /m",
+    "hm_symbol_extended": "P m m m"
+  },
+  {
+    "n:c": "48:1",
+    "hm_symbol_short": "P n n n",
+    "hm_symbol_full": "P 2/n2 /n2 /n",
+    "hm_symbol_extended": "P n n n"
+  },
+  {
+    "n:c": "48:1",
+    "hm_symbol_short": "P n n n",
+    "hm_symbol_full": "P 2/n2 /n2 /n",
+    "hm_symbol_extended": "P n n n"
+  },
+  {
+    "n:c": "48:1",
+    "hm_symbol_short": "P n n n",
+    "hm_symbol_full": "P 2/n2 /n2 /n",
+    "hm_symbol_extended": "P n n n"
+  },
+  {
+    "n:c": "48:1",
+    "hm_symbol_short": "P n n n",
+    "hm_symbol_full": "P 2/n2 /n2 /n",
+    "hm_symbol_extended": "P n n n"
+  },
+  {
+    "n:c": "48:1",
+    "hm_symbol_short": "P n n n",
+    "hm_symbol_full": "P 2/n2 /n2 /n",
+    "hm_symbol_extended": "P n n n"
+  },
+  {
+    "n:c": "48:1",
+    "hm_symbol_short": "P n n n",
+    "hm_symbol_full": "P 2/n2 /n2 /n",
+    "hm_symbol_extended": "P n n n"
+  },
+  {
+    "n:c": "49",
+    "hm_symbol_short": "P c c m",
+    "hm_symbol_full": "P 2/c2 /c2 /m",
+    "hm_symbol_extended": "P c c m"
+  },
+  {
+    "n:c": "49",
+    "hm_symbol_short": "P c c m",
+    "hm_symbol_full": "P 2/c2 /c2 /m",
+    "hm_symbol_extended": "P c c m"
+  },
+  {
+    "n:c": "49:cab",
+    "hm_symbol_short": "P m a a",
+    "hm_symbol_full": "P 2/c2 /c2 /m",
+    "hm_symbol_extended": "P m a a"
+  },
+  {
+    "n:c": "49:cab",
+    "hm_symbol_short": "P m a a",
+    "hm_symbol_full": "P 2/c2 /c2 /m",
+    "hm_symbol_extended": "P m a a"
+  },
+  {
+    "n:c": "49:bca",
+    "hm_symbol_short": "P b m b",
+    "hm_symbol_full": "P 2/c2 /c2 /m",
+    "hm_symbol_extended": "P b m b"
+  },
+  {
+    "n:c": "49:bca",
+    "hm_symbol_short": "P b m b",
+    "hm_symbol_full": "P 2/c2 /c2 /m",
+    "hm_symbol_extended": "P b m b"
+  },
+  {
+    "n:c": "50:1",
+    "hm_symbol_short": "P b a n",
+    "hm_symbol_full": "P 2/b2 /a2 /n",
+    "hm_symbol_extended": "P b a n"
+  },
+  {
+    "n:c": "50:1",
+    "hm_symbol_short": "P b a n",
+    "hm_symbol_full": "P 2/b2 /a2 /n",
+    "hm_symbol_extended": "P b a n"
+  },
+  {
+    "n:c": "50:1cab",
+    "hm_symbol_short": "P n c b",
+    "hm_symbol_full": "P 2/b2 /a2 /n",
+    "hm_symbol_extended": "P n c b"
+  },
+  {
+    "n:c": "50:1cab",
+    "hm_symbol_short": "P n c b",
+    "hm_symbol_full": "P 2/b2 /a2 /n",
+    "hm_symbol_extended": "P n c b"
+  },
+  {
+    "n:c": "50:1bca",
+    "hm_symbol_short": "P c n a",
+    "hm_symbol_full": "P 2/b2 /a2 /n",
+    "hm_symbol_extended": "P c n a"
+  },
+  {
+    "n:c": "50:1bca",
+    "hm_symbol_short": "P c n a",
+    "hm_symbol_full": "P 2/b2 /a2 /n",
+    "hm_symbol_extended": "P c n a"
+  },
+  {
+    "n:c": "51",
+    "hm_symbol_short": "P m m a",
+    "hm_symbol_full": "P 21/m2 /m2 /a",
+    "hm_symbol_extended": "P m m a"
+  },
+  {
+    "n:c": "51:ba-c",
+    "hm_symbol_short": "P m m b",
+    "hm_symbol_full": "P 21/m2 /m2 /a",
+    "hm_symbol_extended": "P m m b"
+  },
+  {
+    "n:c": "51:cab",
+    "hm_symbol_short": "P b m m",
+    "hm_symbol_full": "P 21/m2 /m2 /a",
+    "hm_symbol_extended": "P b m m"
+  },
+  {
+    "n:c": "51:-cba",
+    "hm_symbol_short": "P c m m",
+    "hm_symbol_full": "P 21/m2 /m2 /a",
+    "hm_symbol_extended": "P c m m"
+  },
+  {
+    "n:c": "51:bca",
+    "hm_symbol_short": "P m c m",
+    "hm_symbol_full": "P 21/m2 /m2 /a",
+    "hm_symbol_extended": "P m c m"
+  },
+  {
+    "n:c": "51:a-cb",
+    "hm_symbol_short": "P m a m",
+    "hm_symbol_full": "P 21/m2 /m2 /a",
+    "hm_symbol_extended": "P m a m"
+  },
+  {
+    "n:c": "52",
+    "hm_symbol_short": "P n n a",
+    "hm_symbol_full": "P 2/n 21/n2 /a",
+    "hm_symbol_extended": "P n n a"
+  },
+  {
+    "n:c": "52:ba-c",
+    "hm_symbol_short": "P n n b",
+    "hm_symbol_full": "P 2/n 21/n2 /a",
+    "hm_symbol_extended": "P n n b"
+  },
+  {
+    "n:c": "52:cab",
+    "hm_symbol_short": "P b n n",
+    "hm_symbol_full": "P 2/n 21/n2 /a",
+    "hm_symbol_extended": "P b n n"
+  },
+  {
+    "n:c": "52:-cba",
+    "hm_symbol_short": "P c n n",
+    "hm_symbol_full": "P 2/n 21/n2 /a",
+    "hm_symbol_extended": "P c n n"
+  },
+  {
+    "n:c": "52:bca",
+    "hm_symbol_short": "P n c n",
+    "hm_symbol_full": "P 2/n 21/n2 /a",
+    "hm_symbol_extended": "P n c n"
+  },
+  {
+    "n:c": "52:a-cb",
+    "hm_symbol_short": "P n a n",
+    "hm_symbol_full": "P 2/n 21/n2 /a",
+    "hm_symbol_extended": "P n a n"
+  },
+  {
+    "n:c": "53",
+    "hm_symbol_short": "P m n a",
+    "hm_symbol_full": "P 2/m2 /n 21/a",
+    "hm_symbol_extended": "P m n a"
+  },
+  {
+    "n:c": "53:ba-c",
+    "hm_symbol_short": "P n m b",
+    "hm_symbol_full": "P 2/m2 /n 21/a",
+    "hm_symbol_extended": "P n m b"
+  },
+  {
+    "n:c": "53:cab",
+    "hm_symbol_short": "P b m n",
+    "hm_symbol_full": "P 2/m2 /n 21/a",
+    "hm_symbol_extended": "P b m n"
+  },
+  {
+    "n:c": "53:-cba",
+    "hm_symbol_short": "P c n m",
+    "hm_symbol_full": "P 2/m2 /n 21/a",
+    "hm_symbol_extended": "P c n m"
+  },
+  {
+    "n:c": "53:bca",
+    "hm_symbol_short": "P n c m",
+    "hm_symbol_full": "P 2/m2 /n 21/a",
+    "hm_symbol_extended": "P n c m"
+  },
+  {
+    "n:c": "53:a-cb",
+    "hm_symbol_short": "P m a n",
+    "hm_symbol_full": "P 2/m2 /n 21/a",
+    "hm_symbol_extended": "P m a n"
+  },
+  {
+    "n:c": "54",
+    "hm_symbol_short": "P c c a",
+    "hm_symbol_full": "P 21/c2 /c2 /a",
+    "hm_symbol_extended": "P c c a"
+  },
+  {
+    "n:c": "54:ba-c",
+    "hm_symbol_short": "P c c b",
+    "hm_symbol_full": "P 21/c2 /c2 /a",
+    "hm_symbol_extended": "P c c b"
+  },
+  {
+    "n:c": "54:cab",
+    "hm_symbol_short": "P b a a",
+    "hm_symbol_full": "P 21/c2 /c2 /a",
+    "hm_symbol_extended": "P b a a"
+  },
+  {
+    "n:c": "54:-cba",
+    "hm_symbol_short": "P c a a",
+    "hm_symbol_full": "P 21/c2 /c2 /a",
+    "hm_symbol_extended": "P c a a"
+  },
+  {
+    "n:c": "54:bca",
+    "hm_symbol_short": "P b c b",
+    "hm_symbol_full": "P 21/c2 /c2 /a",
+    "hm_symbol_extended": "P b c b"
+  },
+  {
+    "n:c": "54:a-cb",
+    "hm_symbol_short": "P b a b",
+    "hm_symbol_full": "P 21/c2 /c2 /a",
+    "hm_symbol_extended": "P b a b"
+  },
+  {
+    "n:c": "55",
+    "hm_symbol_short": "P b a m",
+    "hm_symbol_full": "P 21/b 21/a2 /m",
+    "hm_symbol_extended": "P b a m"
+  },
+  {
+    "n:c": "55",
+    "hm_symbol_short": "P b a m",
+    "hm_symbol_full": "P 21/b 21/a2 /m",
+    "hm_symbol_extended": "P b a m"
+  },
+  {
+    "n:c": "55:cab",
+    "hm_symbol_short": "P m c b",
+    "hm_symbol_full": "P 21/b 21/a2 /m",
+    "hm_symbol_extended": "P m c b"
+  },
+  {
+    "n:c": "55:cab",
+    "hm_symbol_short": "P m c b",
+    "hm_symbol_full": "P 21/b 21/a2 /m",
+    "hm_symbol_extended": "P m c b"
+  },
+  {
+    "n:c": "55:bca",
+    "hm_symbol_short": "P c m a",
+    "hm_symbol_full": "P 21/b 21/a2 /m",
+    "hm_symbol_extended": "P c m a"
+  },
+  {
+    "n:c": "55:bca",
+    "hm_symbol_short": "P c m a",
+    "hm_symbol_full": "P 21/b 21/a2 /m",
+    "hm_symbol_extended": "P c m a"
+  },
+  {
+    "n:c": "56",
+    "hm_symbol_short": "P c c n",
+    "hm_symbol_full": "P 21/c 21/c2 /n",
+    "hm_symbol_extended": "P c c n"
+  },
+  {
+    "n:c": "56",
+    "hm_symbol_short": "P c c n",
+    "hm_symbol_full": "P 21/c 21/c2 /n",
+    "hm_symbol_extended": "P c c n"
+  },
+  {
+    "n:c": "56:cab",
+    "hm_symbol_short": "P n a a",
+    "hm_symbol_full": "P 21/c 21/c2 /n",
+    "hm_symbol_extended": "P n a a"
+  },
+  {
+    "n:c": "56:cab",
+    "hm_symbol_short": "P n a a",
+    "hm_symbol_full": "P 21/c 21/c2 /n",
+    "hm_symbol_extended": "P n a a"
+  },
+  {
+    "n:c": "56:bca",
+    "hm_symbol_short": "P b n b",
+    "hm_symbol_full": "P 21/c 21/c2 /n",
+    "hm_symbol_extended": "P b n b"
+  },
+  {
+    "n:c": "56:bca",
+    "hm_symbol_short": "P b n b",
+    "hm_symbol_full": "P 21/c 21/c2 /n",
+    "hm_symbol_extended": "P b n b"
+  },
+  {
+    "n:c": "57",
+    "hm_symbol_short": "P b c m",
+    "hm_symbol_full": "P 2/b 21/c 21/m",
+    "hm_symbol_extended": "P b c m"
+  },
+  {
+    "n:c": "57:ba-c",
+    "hm_symbol_short": "P c a m",
+    "hm_symbol_full": "P 2/b 21/c 21/m",
+    "hm_symbol_extended": "P c a m"
+  },
+  {
+    "n:c": "57:cab",
+    "hm_symbol_short": "P m c a",
+    "hm_symbol_full": "P 2/b 21/c 21/m",
+    "hm_symbol_extended": "P m c a"
+  },
+  {
+    "n:c": "57:-cba",
+    "hm_symbol_short": "P m a b",
+    "hm_symbol_full": "P 2/b 21/c 21/m",
+    "hm_symbol_extended": "P m a b"
+  },
+  {
+    "n:c": "57:bca",
+    "hm_symbol_short": "P b m a",
+    "hm_symbol_full": "P 2/b 21/c 21/m",
+    "hm_symbol_extended": "P b m a"
+  },
+  {
+    "n:c": "57:a-cb",
+    "hm_symbol_short": "P c m b",
+    "hm_symbol_full": "P 2/b 21/c 21/m",
+    "hm_symbol_extended": "P c m b"
+  },
+  {
+    "n:c": "58",
+    "hm_symbol_short": "P n n m",
+    "hm_symbol_full": "P 21/n 21/n2 /m",
+    "hm_symbol_extended": "P n n m"
+  },
+  {
+    "n:c": "58",
+    "hm_symbol_short": "P n n m",
+    "hm_symbol_full": "P 21/n 21/n2 /m",
+    "hm_symbol_extended": "P n n m"
+  },
+  {
+    "n:c": "58:cab",
+    "hm_symbol_short": "P m n n",
+    "hm_symbol_full": "P 21/n 21/n2 /m",
+    "hm_symbol_extended": "P m n n"
+  },
+  {
+    "n:c": "58:cab",
+    "hm_symbol_short": "P m n n",
+    "hm_symbol_full": "P 21/n 21/n2 /m",
+    "hm_symbol_extended": "P m n n"
+  },
+  {
+    "n:c": "58:bca",
+    "hm_symbol_short": "P n m n",
+    "hm_symbol_full": "P 21/n 21/n2 /m",
+    "hm_symbol_extended": "P n m n"
+  },
+  {
+    "n:c": "58:bca",
+    "hm_symbol_short": "P n m n",
+    "hm_symbol_full": "P 21/n 21/n2 /m",
+    "hm_symbol_extended": "P n m n"
+  },
+  {
+    "n:c": "59:1",
+    "hm_symbol_short": "P m m n",
+    "hm_symbol_full": "P 21/m 21/m2 /n",
+    "hm_symbol_extended": "P m m n"
+  },
+  {
+    "n:c": "59:1",
+    "hm_symbol_short": "P m m n",
+    "hm_symbol_full": "P 21/m 21/m2 /n",
+    "hm_symbol_extended": "P m m n"
+  },
+  {
+    "n:c": "59:1cab",
+    "hm_symbol_short": "P n m m",
+    "hm_symbol_full": "P 21/m 21/m2 /n",
+    "hm_symbol_extended": "P n m m"
+  },
+  {
+    "n:c": "59:1cab",
+    "hm_symbol_short": "P n m m",
+    "hm_symbol_full": "P 21/m 21/m2 /n",
+    "hm_symbol_extended": "P n m m"
+  },
+  {
+    "n:c": "59:1bca",
+    "hm_symbol_short": "P m n m",
+    "hm_symbol_full": "P 21/m 21/m2 /n",
+    "hm_symbol_extended": "P m n m"
+  },
+  {
+    "n:c": "59:1bca",
+    "hm_symbol_short": "P m n m",
+    "hm_symbol_full": "P 21/m 21/m2 /n",
+    "hm_symbol_extended": "P m n m"
+  },
+  {
+    "n:c": "60",
+    "hm_symbol_short": "P b c n",
+    "hm_symbol_full": "P 21/b2 /c 21/n",
+    "hm_symbol_extended": "P b c n"
+  },
+  {
+    "n:c": "60:ba-c",
+    "hm_symbol_short": "P c a n",
+    "hm_symbol_full": "P 21/b2 /c 21/n",
+    "hm_symbol_extended": "P c a n"
+  },
+  {
+    "n:c": "60:cab",
+    "hm_symbol_short": "P n c a",
+    "hm_symbol_full": "P 21/b2 /c 21/n",
+    "hm_symbol_extended": "P n c a"
+  },
+  {
+    "n:c": "60:-cba",
+    "hm_symbol_short": "P n a b",
+    "hm_symbol_full": "P 21/b2 /c 21/n",
+    "hm_symbol_extended": "P n a b"
+  },
+  {
+    "n:c": "60:bca",
+    "hm_symbol_short": "P b n a",
+    "hm_symbol_full": "P 21/b2 /c 21/n",
+    "hm_symbol_extended": "P b n a"
+  },
+  {
+    "n:c": "60:a-cb",
+    "hm_symbol_short": "P c n b",
+    "hm_symbol_full": "P 21/b2 /c 21/n",
+    "hm_symbol_extended": "P c n b"
+  },
+  {
+    "n:c": "61",
+    "hm_symbol_short": "P b c a",
+    "hm_symbol_full": "P 21/b 21/c 21/a",
+    "hm_symbol_extended": "P b c a"
+  },
+  {
+    "n:c": "61:ba-c",
+    "hm_symbol_short": "P c a b",
+    "hm_symbol_full": "P 21/b 21/c 21/a",
+    "hm_symbol_extended": "P c a b"
+  },
+  {
+    "n:c": "61",
+    "hm_symbol_short": "P b c a",
+    "hm_symbol_full": "P 21/b 21/c 21/a",
+    "hm_symbol_extended": "P b c a"
+  },
+  {
+    "n:c": "61",
+    "hm_symbol_short": "P c a b",
+    "hm_symbol_full": "P 21/b 21/c 21/a",
+    "hm_symbol_extended": "P c a b"
+  },
+  {
+    "n:c": "61",
+    "hm_symbol_short": "P b c a",
+    "hm_symbol_full": "P 21/b 21/c 21/a",
+    "hm_symbol_extended": "P b c a"
+  },
+  {
+    "n:c": "61",
+    "hm_symbol_short": "P c a b",
+    "hm_symbol_full": "P 21/b 21/c 21/a",
+    "hm_symbol_extended": "P c a b"
+  },
+  {
+    "n:c": "62",
+    "hm_symbol_short": "P n m a",
+    "hm_symbol_full": "P 21/n 21/m 21/a",
+    "hm_symbol_extended": "P n m a"
+  },
+  {
+    "n:c": "62:ba-c",
+    "hm_symbol_short": "P m n b",
+    "hm_symbol_full": "P 21/n 21/m 21/a",
+    "hm_symbol_extended": "P m n b"
+  },
+  {
+    "n:c": "62:cab",
+    "hm_symbol_short": "P b n m",
+    "hm_symbol_full": "P 21/n 21/m 21/a",
+    "hm_symbol_extended": "P b n m"
+  },
+  {
+    "n:c": "62:-cba",
+    "hm_symbol_short": "P c m n",
+    "hm_symbol_full": "P 21/n 21/m 21/a",
+    "hm_symbol_extended": "P c m n"
+  },
+  {
+    "n:c": "62:bca",
+    "hm_symbol_short": "P m c n",
+    "hm_symbol_full": "P 21/n 21/m 21/a",
+    "hm_symbol_extended": "P m c n"
+  },
+  {
+    "n:c": "62:a-cb",
+    "hm_symbol_short": "P n a m",
+    "hm_symbol_full": "P 21/n 21/m 21/a",
+    "hm_symbol_extended": "P n a m"
+  },
+  {
+    "n:c": "63",
+    "hm_symbol_short": "C m c m",
+    "hm_symbol_full": "C 2/m2 /c 21/m",
+    "hm_symbol_extended": "C m c m\n b n n"
+  },
+  {
+    "n:c": "63:ba-c",
+    "hm_symbol_short": "C c m m",
+    "hm_symbol_full": "C 2/m2 /c 21/m",
+    "hm_symbol_extended": "C c m m\n n a n"
+  },
+  {
+    "n:c": "63:cab",
+    "hm_symbol_short": "A m m a",
+    "hm_symbol_full": "C 2/m2 /c 21/m",
+    "hm_symbol_extended": "A m m a\n n c n"
+  },
+  {
+    "n:c": "63:-cba",
+    "hm_symbol_short": "A m a m",
+    "hm_symbol_full": "C 2/m2 /c 21/m",
+    "hm_symbol_extended": "A m a m\n n n b"
+  },
+  {
+    "n:c": "63:bca",
+    "hm_symbol_short": "B b m m",
+    "hm_symbol_full": "C 2/m2 /c 21/m",
+    "hm_symbol_extended": "B b m m\n n n a"
+  },
+  {
+    "n:c": "63:a-cb",
+    "hm_symbol_short": "B m m b",
+    "hm_symbol_full": "C 2/m2 /c 21/m",
+    "hm_symbol_extended": "B m m b\n c n n"
+  },
+  {
+    "n:c": "64",
+    "hm_symbol_short": "C m c e",
+    "hm_symbol_full": "C 2/m2 /c 21/e",
+    "hm_symbol_extended": "C m c a ( C m c e )\n b n b"
+  },
+  {
+    "n:c": "64:ba-c",
+    "hm_symbol_short": "C c m e",
+    "hm_symbol_full": "C 2/m2 /c 21/e",
+    "hm_symbol_extended": "C c m b ( C c m e )\n n a a"
+  },
+  {
+    "n:c": "64:cab",
+    "hm_symbol_short": "A e m a",
+    "hm_symbol_full": "C 2/m2 /c 21/e",
+    "hm_symbol_extended": "A b m a ( A e m a )\n c c n"
+  },
+  {
+    "n:c": "64:-cba",
+    "hm_symbol_short": "A e a m",
+    "hm_symbol_full": "C 2/m2 /c 21/e",
+    "hm_symbol_extended": "A c a m ( A e a m )\n b n b"
+  },
+  {
+    "n:c": "64:bca",
+    "hm_symbol_short": "B b e m",
+    "hm_symbol_full": "C 2/m2 /c 21/e",
+    "hm_symbol_extended": "B b c m ( B b e m )\n n a a"
+  },
+  {
+    "n:c": "64:a-cb",
+    "hm_symbol_short": "B m e b",
+    "hm_symbol_full": "C 2/m2 /c 21/e",
+    "hm_symbol_extended": "B m a b ( B m e b )\n c n n"
+  },
+  {
+    "n:c": "65",
+    "hm_symbol_short": "C m m m",
+    "hm_symbol_full": "C 2/m2 /m2 /m",
+    "hm_symbol_extended": "C m m m\n b a n"
+  },
+  {
+    "n:c": "65",
+    "hm_symbol_short": "C m m m",
+    "hm_symbol_full": "C 2/m2 /m2 /m",
+    "hm_symbol_extended": "C m m m\n b a n"
+  },
+  {
+    "n:c": "65:cab",
+    "hm_symbol_short": "A m m m",
+    "hm_symbol_full": "C 2/m2 /m2 /m",
+    "hm_symbol_extended": "A m m m\n n c b"
+  },
+  {
+    "n:c": "65:cab",
+    "hm_symbol_short": "A m m m",
+    "hm_symbol_full": "C 2/m2 /m2 /m",
+    "hm_symbol_extended": "A m m m\n n c b"
+  },
+  {
+    "n:c": "65:bca",
+    "hm_symbol_short": "B m m m",
+    "hm_symbol_full": "C 2/m2 /m2 /m",
+    "hm_symbol_extended": "B m m m\n c n a"
+  },
+  {
+    "n:c": "65:bca",
+    "hm_symbol_short": "B m m m",
+    "hm_symbol_full": "C 2/m2 /m2 /m",
+    "hm_symbol_extended": "B m m m\n c n a"
+  },
+  {
+    "n:c": "66",
+    "hm_symbol_short": "C c c m",
+    "hm_symbol_full": "C 2/c2 /c2 /m",
+    "hm_symbol_extended": "C c c m\n n n n"
+  },
+  {
+    "n:c": "66",
+    "hm_symbol_short": "C c c m",
+    "hm_symbol_full": "C 2/c2 /c2 /m",
+    "hm_symbol_extended": "C c c m\n n n n"
+  },
+  {
+    "n:c": "66:cab",
+    "hm_symbol_short": "A m a a",
+    "hm_symbol_full": "C 2/c2 /c2 /m",
+    "hm_symbol_extended": "A m a a\n n n n"
+  },
+  {
+    "n:c": "66:cab",
+    "hm_symbol_short": "A m a a",
+    "hm_symbol_full": "C 2/c2 /c2 /m",
+    "hm_symbol_extended": "A m a a\n n n n"
+  },
+  {
+    "n:c": "66:bca",
+    "hm_symbol_short": "B b m b",
+    "hm_symbol_full": "C 2/c2 /c2 /m",
+    "hm_symbol_extended": "B b m b\n n n n"
+  },
+  {
+    "n:c": "66:bca",
+    "hm_symbol_short": "B b m b",
+    "hm_symbol_full": "C 2/c2 /c2 /m",
+    "hm_symbol_extended": "B b m b\n n n n"
+  },
+  {
+    "n:c": "67",
+    "hm_symbol_short": "C m m e",
+    "hm_symbol_full": "C 2/m2 /m2 /e",
+    "hm_symbol_extended": "C m m a ( C m m e )\n b a b"
+  },
+  {
+    "n:c": "67:ba-c",
+    "hm_symbol_short": "C m m e",
+    "hm_symbol_full": "C 2/m2 /m2 /e",
+    "hm_symbol_extended": "C m m b ( C m m e )\n b a a"
+  },
+  {
+    "n:c": "67:cab",
+    "hm_symbol_short": "A e m m",
+    "hm_symbol_full": "C 2/m2 /m2 /e",
+    "hm_symbol_extended": "A b m m ( A e m m )\n c c b"
+  },
+  {
+    "n:c": "67:-cba",
+    "hm_symbol_short": "A e m m",
+    "hm_symbol_full": "C 2/m2 /m2 /e",
+    "hm_symbol_extended": "A c m m ( A e m m )\n b c b"
+  },
+  {
+    "n:c": "67:bca",
+    "hm_symbol_short": "B m e m",
+    "hm_symbol_full": "C 2/m2 /m2 /e",
+    "hm_symbol_extended": "B m c m ( B m e m )\n c a a"
+  },
+  {
+    "n:c": "67:a-cb",
+    "hm_symbol_short": "B m e m",
+    "hm_symbol_full": "C 2/m2 /m2 /e",
+    "hm_symbol_extended": "B m a m ( B m e m )\n c c a"
+  },
+  {
+    "n:c": "68:1",
+    "hm_symbol_short": "C c c e",
+    "hm_symbol_full": "C 2/c2 /c2 /e",
+    "hm_symbol_extended": "C c c a ( C c c e )\n n n b"
+  },
+  {
+    "n:c": "68:1",
+    "hm_symbol_short": "C c c e",
+    "hm_symbol_full": "C 2/c2 /c2 /e",
+    "hm_symbol_extended": "C c c b ( C c c e )\n n n a"
+  },
+  {
+    "n:c": "68:1cab",
+    "hm_symbol_short": "A e a a",
+    "hm_symbol_full": "C 2/c2 /c2 /e",
+    "hm_symbol_extended": "A b a a ( A e a a )\n c n n"
+  },
+  {
+    "n:c": "68:1cab",
+    "hm_symbol_short": "A e a a",
+    "hm_symbol_full": "C 2/c2 /c2 /e",
+    "hm_symbol_extended": "A c a a ( A e a a )\n b n n"
+  },
+  {
+    "n:c": "68:1bca",
+    "hm_symbol_short": "B b e b",
+    "hm_symbol_full": "C 2/c2 /c2 /e",
+    "hm_symbol_extended": "B b c b ( B b e b )\n n a n"
+  },
+  {
+    "n:c": "68:1bca",
+    "hm_symbol_short": "B b e b",
+    "hm_symbol_full": "C 2/c2 /c2 /e",
+    "hm_symbol_extended": "B b a b ( B b e b )\n n c n"
+  },
+  {
+    "n:c": "69",
+    "hm_symbol_short": "F m m m",
+    "hm_symbol_full": "F 2/m2 /m2 /m",
+    "hm_symbol_extended": "F m m m\n b a n\n n c b\n c n a"
+  },
+  {
+    "n:c": "69",
+    "hm_symbol_short": "F m m m",
+    "hm_symbol_full": "F 2/m2 /m2 /m",
+    "hm_symbol_extended": "F m m m\n b a n\n c n a\n n c b"
+  },
+  {
+    "n:c": "69",
+    "hm_symbol_short": "F m m m",
+    "hm_symbol_full": "F 2/m2 /m2 /m",
+    "hm_symbol_extended": "F m m m\n n c b\n c n a\n b a n"
+  },
+  {
+    "n:c": "69",
+    "hm_symbol_short": "F m m m",
+    "hm_symbol_full": "F 2/m2 /m2 /m",
+    "hm_symbol_extended": "F m m m\n n c b\n b a n\n c n a"
+  },
+  {
+    "n:c": "69",
+    "hm_symbol_short": "F m m m",
+    "hm_symbol_full": "F 2/m2 /m2 /m",
+    "hm_symbol_extended": "F m m m\n c n a\n b a n\n n c b"
+  },
+  {
+    "n:c": "69",
+    "hm_symbol_short": "F m m m",
+    "hm_symbol_full": "F 2/m2 /m2 /m",
+    "hm_symbol_extended": "F m m m\n c n a\n n c b\n b a n"
+  },
+  {
+    "n:c": "70:1",
+    "hm_symbol_short": "F d d d",
+    "hm_symbol_full": "F 2/d2 /d2 /d",
+    "hm_symbol_extended": "F d d d"
+  },
+  {
+    "n:c": "70:1",
+    "hm_symbol_short": "F d d d",
+    "hm_symbol_full": "F 2/d2 /d2 /d",
+    "hm_symbol_extended": "F d d d"
+  },
+  {
+    "n:c": "70:1",
+    "hm_symbol_short": "F d d d",
+    "hm_symbol_full": "F 2/d2 /d2 /d",
+    "hm_symbol_extended": "F d d d"
+  },
+  {
+    "n:c": "70:1",
+    "hm_symbol_short": "F d d d",
+    "hm_symbol_full": "F 2/d2 /d2 /d",
+    "hm_symbol_extended": "F d d d"
+  },
+  {
+    "n:c": "70:1",
+    "hm_symbol_short": "F d d d",
+    "hm_symbol_full": "F 2/d2 /d2 /d",
+    "hm_symbol_extended": "F d d d"
+  },
+  {
+    "n:c": "70:1",
+    "hm_symbol_short": "F d d d",
+    "hm_symbol_full": "F 2/d2 /d2 /d",
+    "hm_symbol_extended": "F d d d"
+  },
+  {
+    "n:c": "71",
+    "hm_symbol_short": "I m m m",
+    "hm_symbol_full": "I 2/m2 /m2 /m",
+    "hm_symbol_extended": "I m m m\n n n n"
+  },
+  {
+    "n:c": "71",
+    "hm_symbol_short": "I m m m",
+    "hm_symbol_full": "I 2/m2 /m2 /m",
+    "hm_symbol_extended": "I m m m\n n n n"
+  },
+  {
+    "n:c": "71",
+    "hm_symbol_short": "I m m m",
+    "hm_symbol_full": "I 2/m2 /m2 /m",
+    "hm_symbol_extended": "I m m m\n n n n"
+  },
+  {
+    "n:c": "71",
+    "hm_symbol_short": "I m m m",
+    "hm_symbol_full": "I 2/m2 /m2 /m",
+    "hm_symbol_extended": "I m m m\n n n n"
+  },
+  {
+    "n:c": "71",
+    "hm_symbol_short": "I m m m",
+    "hm_symbol_full": "I 2/m2 /m2 /m",
+    "hm_symbol_extended": "I m m m\n n n n"
+  },
+  {
+    "n:c": "71",
+    "hm_symbol_short": "I m m m",
+    "hm_symbol_full": "I 2/m2 /m2 /m",
+    "hm_symbol_extended": "I m m m\n n n n"
+  },
+  {
+    "n:c": "72",
+    "hm_symbol_short": "I b a m",
+    "hm_symbol_full": "I 2/b2 /a2 /m",
+    "hm_symbol_extended": "I b a m\n c c n"
+  },
+  {
+    "n:c": "72",
+    "hm_symbol_short": "I b a m",
+    "hm_symbol_full": "I 2/b2 /a2 /m",
+    "hm_symbol_extended": "I b a m\n c c n"
+  },
+  {
+    "n:c": "72:cab",
+    "hm_symbol_short": "I m c b",
+    "hm_symbol_full": "I 2/b2 /a2 /m",
+    "hm_symbol_extended": "I m c b\n n a a"
+  },
+  {
+    "n:c": "72:cab",
+    "hm_symbol_short": "I m c b",
+    "hm_symbol_full": "I 2/b2 /a2 /m",
+    "hm_symbol_extended": "I m c b\n n a a"
+  },
+  {
+    "n:c": "72:bca",
+    "hm_symbol_short": "I c m a",
+    "hm_symbol_full": "I 2/b2 /a2 /m",
+    "hm_symbol_extended": "I c m a\n b n b"
+  },
+  {
+    "n:c": "72:bca",
+    "hm_symbol_short": "I c m a",
+    "hm_symbol_full": "I 2/b2 /a2 /m",
+    "hm_symbol_extended": "I c m a\n b n b"
+  },
+  {
+    "n:c": "73",
+    "hm_symbol_short": "I b c a",
+    "hm_symbol_full": "I 21/b 21/c 21/a",
+    "hm_symbol_extended": "I b c a\n c a b"
+  },
+  {
+    "n:c": "73:ba-c",
+    "hm_symbol_short": "I c a b",
+    "hm_symbol_full": "I 21/b 21/c 21/a",
+    "hm_symbol_extended": "I c a b\n b c a"
+  },
+  {
+    "n:c": "73",
+    "hm_symbol_short": "I b c a",
+    "hm_symbol_full": "I 21/b 21/c 21/a",
+    "hm_symbol_extended": "I b c a\n c a b"
+  },
+  {
+    "n:c": "73",
+    "hm_symbol_short": "I c a b",
+    "hm_symbol_full": "I 21/b 21/c 21/a",
+    "hm_symbol_extended": "I c a b\n b c a"
+  },
+  {
+    "n:c": "73",
+    "hm_symbol_short": "I b c a",
+    "hm_symbol_full": "I 21/b 21/c 21/a",
+    "hm_symbol_extended": "I b c a\n c a b"
+  },
+  {
+    "n:c": "73",
+    "hm_symbol_short": "I c a b",
+    "hm_symbol_full": "I 21/b 21/c 21/a",
+    "hm_symbol_extended": "I c a b\n b c a"
+  },
+  {
+    "n:c": "74",
+    "hm_symbol_short": "I m m a",
+    "hm_symbol_full": "I 21/m 21/m 21/a",
+    "hm_symbol_extended": "I m m a\n n n b"
+  },
+  {
+    "n:c": "74:ba-c",
+    "hm_symbol_short": "I m m b",
+    "hm_symbol_full": "I 21/m 21/m 21/a",
+    "hm_symbol_extended": "I m m b\n n n a"
+  },
+  {
+    "n:c": "74:cab",
+    "hm_symbol_short": "I b m m",
+    "hm_symbol_full": "I 21/m 21/m 21/a",
+    "hm_symbol_extended": "I b m m\n c n n"
+  },
+  {
+    "n:c": "74:-cba",
+    "hm_symbol_short": "I c m m",
+    "hm_symbol_full": "I 21/m 21/m 21/a",
+    "hm_symbol_extended": "I c m m\n b n n"
+  },
+  {
+    "n:c": "74:bca",
+    "hm_symbol_short": "I m c m",
+    "hm_symbol_full": "I 21/m 21/m 21/a",
+    "hm_symbol_extended": "I m c m\n n a n"
+  },
+  {
+    "n:c": "74:a-cb",
+    "hm_symbol_short": "I m a m",
+    "hm_symbol_full": "I 21/m 21/m 21/a",
+    "hm_symbol_extended": "I m a m\n n c n"
+  },
+  {
+    "n:c": "75",
+    "hm_symbol_short": "P 4",
+    "hm_symbol_full": "P 4",
+    "hm_symbol_extended": "P 4"
+  },
+  {
+    "n:c": "76",
+    "hm_symbol_short": "P 41",
+    "hm_symbol_full": "P 41",
+    "hm_symbol_extended": "P 41"
+  },
+  {
+    "n:c": "77",
+    "hm_symbol_short": "P 42",
+    "hm_symbol_full": "P 42",
+    "hm_symbol_extended": "P 42"
+  },
+  {
+    "n:c": "78",
+    "hm_symbol_short": "P 43",
+    "hm_symbol_full": "P 43",
+    "hm_symbol_extended": "P 43"
+  },
+  {
+    "n:c": "79",
+    "hm_symbol_short": "I 4",
+    "hm_symbol_full": "I 4",
+    "hm_symbol_extended": "I 4\n 42"
+  },
+  {
+    "n:c": "80",
+    "hm_symbol_short": "I 41",
+    "hm_symbol_full": "I 41",
+    "hm_symbol_extended": "I 41\n 43"
+  },
+  {
+    "n:c": "81",
+    "hm_symbol_short": "P -4",
+    "hm_symbol_full": "P -4",
+    "hm_symbol_extended": "P -4"
+  },
+  {
+    "n:c": "82",
+    "hm_symbol_short": "I -4",
+    "hm_symbol_full": "I -4",
+    "hm_symbol_extended": "I -4"
+  },
+  {
+    "n:c": "83",
+    "hm_symbol_short": "P 4/m",
+    "hm_symbol_full": "P 4/m",
+    "hm_symbol_extended": "P 4/m"
+  },
+  {
+    "n:c": "84",
+    "hm_symbol_short": "P 42/m",
+    "hm_symbol_full": "P 42/m",
+    "hm_symbol_extended": "P 42/m"
+  },
+  {
+    "n:c": "85:1",
+    "hm_symbol_short": "P 4/n",
+    "hm_symbol_full": "P 4/n",
+    "hm_symbol_extended": "P 4/n"
+  },
+  {
+    "n:c": "86:1",
+    "hm_symbol_short": "P 42/n",
+    "hm_symbol_full": "P 42/n",
+    "hm_symbol_extended": "P 42/n"
+  },
+  {
+    "n:c": "87",
+    "hm_symbol_short": "I 4/m",
+    "hm_symbol_full": "I 4/m",
+    "hm_symbol_extended": "I 4/m\n 42/n"
+  },
+  {
+    "n:c": "88:1",
+    "hm_symbol_short": "I 41/a",
+    "hm_symbol_full": "I 41/a",
+    "hm_symbol_extended": "I 41/a\n 43/b"
+  },
+  {
+    "n:c": "89",
+    "hm_symbol_short": "P 4 2 2",
+    "hm_symbol_full": "P 4 2 2",
+    "hm_symbol_extended": "P 4 2 2\n   21"
+  },
+  {
+    "n:c": "90",
+    "hm_symbol_short": "P 4 21 2",
+    "hm_symbol_full": "P 4 21 2",
+    "hm_symbol_extended": "P 4 21 2\n   21"
+  },
+  {
+    "n:c": "91",
+    "hm_symbol_short": "P 41 2 2",
+    "hm_symbol_full": "P 41 2 2",
+    "hm_symbol_extended": "P 41 2 2\n   2 21"
+  },
+  {
+    "n:c": "92",
+    "hm_symbol_short": "P 41 21 2",
+    "hm_symbol_full": "P 41 21 2",
+    "hm_symbol_extended": "P 41 21 2\n   21 21"
+  },
+  {
+    "n:c": "93",
+    "hm_symbol_short": "P 42 2 2",
+    "hm_symbol_full": "P 42 2 2",
+    "hm_symbol_extended": "P 42 2 2\n   2 21"
+  },
+  {
+    "n:c": "94",
+    "hm_symbol_short": "P 42 21 2",
+    "hm_symbol_full": "P 42 21 2",
+    "hm_symbol_extended": "P 42 21 2\n   21 21"
+  },
+  {
+    "n:c": "95",
+    "hm_symbol_short": "P 43 2 2",
+    "hm_symbol_full": "P 43 2 2",
+    "hm_symbol_extended": "P 43 2 2\n   2 21"
+  },
+  {
+    "n:c": "96",
+    "hm_symbol_short": "P 43 21 2",
+    "hm_symbol_full": "P 43 21 2",
+    "hm_symbol_extended": "P 43 21 2\n   21 21"
+  },
+  {
+    "n:c": "97",
+    "hm_symbol_short": "I 4 2 2",
+    "hm_symbol_full": "I 4 2 2",
+    "hm_symbol_extended": "I 4 2 2\n 42 21 21"
+  },
+  {
+    "n:c": "98",
+    "hm_symbol_short": "I 41 2 2",
+    "hm_symbol_full": "I 41 2 2",
+    "hm_symbol_extended": "I 41 2 2\n 43 21 21"
+  },
+  {
+    "n:c": "99",
+    "hm_symbol_short": "P 4 m m",
+    "hm_symbol_full": "P 4 m m",
+    "hm_symbol_extended": "P 4 m m\n   g"
+  },
+  {
+    "n:c": "100",
+    "hm_symbol_short": "P 4 b m",
+    "hm_symbol_full": "P 4 b m",
+    "hm_symbol_extended": "P 4 b m\n   g"
+  },
+  {
+    "n:c": "101",
+    "hm_symbol_short": "P 42 c m",
+    "hm_symbol_full": "P 42 c m",
+    "hm_symbol_extended": "P 42 c m\n   c g"
+  },
+  {
+    "n:c": "102",
+    "hm_symbol_short": "P 42 n m",
+    "hm_symbol_full": "P 42 n m",
+    "hm_symbol_extended": "P 42 n m\n   n g"
+  },
+  {
+    "n:c": "103",
+    "hm_symbol_short": "P 4 c c",
+    "hm_symbol_full": "P 4 c c",
+    "hm_symbol_extended": "P 4 c c\n   n"
+  },
+  {
+    "n:c": "104",
+    "hm_symbol_short": "P 4 n c",
+    "hm_symbol_full": "P 4 n c",
+    "hm_symbol_extended": "P 4 n c\n   n"
+  },
+  {
+    "n:c": "105",
+    "hm_symbol_short": "P 42 m c",
+    "hm_symbol_full": "P 42 m c",
+    "hm_symbol_extended": "P 42 m c\n   m n"
+  },
+  {
+    "n:c": "106",
+    "hm_symbol_short": "P 42 b c",
+    "hm_symbol_full": "P 42 b c",
+    "hm_symbol_extended": "P 42 b c\n   b n"
+  },
+  {
+    "n:c": "107",
+    "hm_symbol_short": "I 4 m m",
+    "hm_symbol_full": "I 4 m m",
+    "hm_symbol_extended": "I 4 m m\n 42 n c"
+  },
+  {
+    "n:c": "108",
+    "hm_symbol_short": "I 4 c m",
+    "hm_symbol_full": "I 4 c c",
+    "hm_symbol_extended": "I 4 c c\n 42 b m"
+  },
+  {
+    "n:c": "109",
+    "hm_symbol_short": "I 41 m d",
+    "hm_symbol_full": "I 41 m d",
+    "hm_symbol_extended": "I 41 m d\n 41 n d"
+  },
+  {
+    "n:c": "110",
+    "hm_symbol_short": "I 41 c d",
+    "hm_symbol_full": "I 41 c d",
+    "hm_symbol_extended": "I 41 c d\n 43 b d"
+  },
+  {
+    "n:c": "111",
+    "hm_symbol_short": "P -4 2 m",
+    "hm_symbol_full": "P -4 2 m",
+    "hm_symbol_extended": "P -4 2 m\n   2 g"
+  },
+  {
+    "n:c": "112",
+    "hm_symbol_short": "P -4 2 c",
+    "hm_symbol_full": "P -4 2 c",
+    "hm_symbol_extended": "P -4 2 c\n   2 n"
+  },
+  {
+    "n:c": "113",
+    "hm_symbol_short": "P -4 21 m",
+    "hm_symbol_full": "P -4 21 m",
+    "hm_symbol_extended": "P -4 21 m\n   21 g"
+  },
+  {
+    "n:c": "114",
+    "hm_symbol_short": "P -4 21 c",
+    "hm_symbol_full": "P -4 21 c",
+    "hm_symbol_extended": "P -4 21 c\n   21 n"
+  },
+  {
+    "n:c": "115",
+    "hm_symbol_short": "P -4 m 2",
+    "hm_symbol_full": "P -4 m 2",
+    "hm_symbol_extended": "P -4 m 2\n   m 21"
+  },
+  {
+    "n:c": "116",
+    "hm_symbol_short": "P -4 c 2",
+    "hm_symbol_full": "P -4 c 2",
+    "hm_symbol_extended": "P -4 c 2\n   c 21"
+  },
+  {
+    "n:c": "117",
+    "hm_symbol_short": "P -4 b 2",
+    "hm_symbol_full": "P -4 b 2",
+    "hm_symbol_extended": "P -4 b 2\n   b 21"
+  },
+  {
+    "n:c": "118",
+    "hm_symbol_short": "P -4 n 2",
+    "hm_symbol_full": "P -4 n 2",
+    "hm_symbol_extended": "P -4 n 2\n   n 21"
+  },
+  {
+    "n:c": "119",
+    "hm_symbol_short": "I -4 m 2",
+    "hm_symbol_full": "I -4 m 2",
+    "hm_symbol_extended": "I -4 m 2\n  n 21"
+  },
+  {
+    "n:c": "120",
+    "hm_symbol_short": "I -4 c 2",
+    "hm_symbol_full": "I -4 c 2",
+    "hm_symbol_extended": "I -4 c 2\n  b 21"
+  },
+  {
+    "n:c": "121",
+    "hm_symbol_short": "I -4 2 m",
+    "hm_symbol_full": "I -4 2 m",
+    "hm_symbol_extended": "I -4 2 m\n  21 c"
+  },
+  {
+    "n:c": "122",
+    "hm_symbol_short": "I -4 2 d",
+    "hm_symbol_full": "I -4 2 d",
+    "hm_symbol_extended": "I -4 2 d\n  21 d"
+  },
+  {
+    "n:c": "123",
+    "hm_symbol_short": "P 4/mmm",
+    "hm_symbol_full": "P 4/m  2/m  2/m",
+    "hm_symbol_extended": "P 4/m  2/m  2/m\n   21/g"
+  },
+  {
+    "n:c": "124",
+    "hm_symbol_short": "P 4/mcc",
+    "hm_symbol_full": "P 4/m  2/c  2/c",
+    "hm_symbol_extended": "P 4/m  2/c  2/c\n   21/n"
+  },
+  {
+    "n:c": "125:1",
+    "hm_symbol_short": "P 4/nbm",
+    "hm_symbol_full": "P 4/n  2/b  2/m",
+    "hm_symbol_extended": "P 4/n  2/b  2/m\n   21/g"
+  },
+  {
+    "n:c": "126:1",
+    "hm_symbol_short": "P 4/nnc",
+    "hm_symbol_full": "P 4/n  2/n  2/c",
+    "hm_symbol_extended": "P 4/n  2/n  2/c\n   21/n"
+  },
+  {
+    "n:c": "127",
+    "hm_symbol_short": "P 4/mbm",
+    "hm_symbol_full": "P 4/m  21/b  2/m",
+    "hm_symbol_extended": "P 4/m  21/b  2/m\n   /b1 21/g"
+  },
+  {
+    "n:c": "128",
+    "hm_symbol_short": "P 4/mnc",
+    "hm_symbol_full": "P 4/m  21/n  2/c",
+    "hm_symbol_extended": "P 4/m  21/n  2/c\n   /n1  21/n"
+  },
+  {
+    "n:c": "129:1",
+    "hm_symbol_short": "P 4/nmm",
+    "hm_symbol_full": "P 4/n  21/m  2/m",
+    "hm_symbol_extended": "P 4/n  21/m  2/m\n   /m1  21/g"
+  },
+  {
+    "n:c": "130:1",
+    "hm_symbol_short": "P 4/ncc",
+    "hm_symbol_full": "P 4/n  21/c  2/c",
+    "hm_symbol_extended": "P 4/n  21/c  2/c\n   /c1  21/n"
+  },
+  {
+    "n:c": "131",
+    "hm_symbol_short": "P 42/mmc",
+    "hm_symbol_full": "P 42/m 2/m 2/c",
+    "hm_symbol_extended": "P 42/m 2/m 2/c\n   /m 2/m1 21/n"
+  },
+  {
+    "n:c": "132",
+    "hm_symbol_short": "P 42/mcm",
+    "hm_symbol_full": "P 42/m 2/c 2/m",
+    "hm_symbol_extended": "P 42/m 2/c 2/m\n   /m 2/c1 21/g"
+  },
+  {
+    "n:c": "133:1",
+    "hm_symbol_short": "P 42/nbc",
+    "hm_symbol_full": "P 42/n 2/b  2/c",
+    "hm_symbol_extended": "P 42/n 2/b  2/c\n   /n 2/b1  21/n"
+  },
+  {
+    "n:c": "134:1",
+    "hm_symbol_short": "P 42/nnm",
+    "hm_symbol_full": "P 42/n 2/n 2/m",
+    "hm_symbol_extended": "P 42/n 2/n 2/m\n   /n 2/n1 21/g"
+  },
+  {
+    "n:c": "135",
+    "hm_symbol_short": "P 42/mbc",
+    "hm_symbol_full": "P 42/m 21/b  2/c",
+    "hm_symbol_extended": "P 42/m 21/b  2/c\n   /m 21/b1  21/n"
+  },
+  {
+    "n:c": "136",
+    "hm_symbol_short": "P 42/mnm",
+    "hm_symbol_full": "P 42/m 21/n  2/m",
+    "hm_symbol_extended": "P 42/m 21/n  2/m\n   /m 21/n1  21/g"
+  },
+  {
+    "n:c": "137:1",
+    "hm_symbol_short": "P 42/nmc",
+    "hm_symbol_full": "P 42/n  21/m 2/c",
+    "hm_symbol_extended": "P 42/n  21/m 2/c\n   /n  21/m1 21/n"
+  },
+  {
+    "n:c": "138:1",
+    "hm_symbol_short": "P 42/ncm",
+    "hm_symbol_full": "P 42/n  21/c  2/m",
+    "hm_symbol_extended": "P 42/n  21/c  2/m\n   /n  21/c1  21/g"
+  },
+  {
+    "n:c": "139",
+    "hm_symbol_short": "I 4/mmm",
+    "hm_symbol_full": "I 4/m  2/m  2/m",
+    "hm_symbol_extended": "I 4/m  2/m  2/m\n 42/n  21/n  21/c"
+  },
+  {
+    "n:c": "140",
+    "hm_symbol_short": "I 4/mcm",
+    "hm_symbol_full": "I 4/m 2/c 2/c",
+    "hm_symbol_extended": "I 4/m 2/c 2/c\n 42/n 21/b 21/m"
+  },
+  {
+    "n:c": "141:1",
+    "hm_symbol_short": "I 41/amd",
+    "hm_symbol_full": "I 41/a 2/m 2/d",
+    "hm_symbol_extended": "I 41/a 2/m 2/d\n 43/b 21/n 21/d"
+  },
+  {
+    "n:c": "142:1",
+    "hm_symbol_short": "I 41/acd",
+    "hm_symbol_full": "I 41/a 2/c 2/d",
+    "hm_symbol_extended": "I 41/a 2/c 2/d\n 43/b 21/b 21/d"
+  },
+  {
+    "n:c": "143",
+    "hm_symbol_short": "P 3",
+    "hm_symbol_full": "P 3",
+    "hm_symbol_extended": "P 3"
+  },
+  {
+    "n:c": "144",
+    "hm_symbol_short": "P 31",
+    "hm_symbol_full": "P 31",
+    "hm_symbol_extended": "P 31"
+  },
+  {
+    "n:c": "145",
+    "hm_symbol_short": "P 32",
+    "hm_symbol_full": "P 32",
+    "hm_symbol_extended": "P 32"
+  },
+  {
+    "n:c": "146:h",
+    "hm_symbol_short": "R 3",
+    "hm_symbol_full": "R 3",
+    "hm_symbol_extended": "R 3\n 3 1 , 2"
+  },
+  {
+    "n:c": "147",
+    "hm_symbol_short": "P -3",
+    "hm_symbol_full": "P -3",
+    "hm_symbol_extended": "P -3"
+  },
+  {
+    "n:c": "148:h",
+    "hm_symbol_short": "R -3",
+    "hm_symbol_full": "R -3",
+    "hm_symbol_extended": "R -3\n 3 1 , 2"
+  },
+  {
+    "n:c": "149",
+    "hm_symbol_short": "P 3 1 2",
+    "hm_symbol_full": "P 3 1 2",
+    "hm_symbol_extended": "P 3 1 2\n   21"
+  },
+  {
+    "n:c": "150",
+    "hm_symbol_short": "P 3 2 1",
+    "hm_symbol_full": "P 3 2 1",
+    "hm_symbol_extended": "P 3 2 1\n  21"
+  },
+  {
+    "n:c": "151",
+    "hm_symbol_short": "P 31 1 2",
+    "hm_symbol_full": "P 31 1 2",
+    "hm_symbol_extended": "P 31 1 2\n   1 21"
+  },
+  {
+    "n:c": "152",
+    "hm_symbol_short": "P 31 2 1",
+    "hm_symbol_full": "P 31 2 1",
+    "hm_symbol_extended": "P 31 2 1\n  21"
+  },
+  {
+    "n:c": "153",
+    "hm_symbol_short": "P 32 1 2",
+    "hm_symbol_full": "P 32 1 2",
+    "hm_symbol_extended": "P 32 1 2\n   1 21"
+  },
+  {
+    "n:c": "154",
+    "hm_symbol_short": "P 32 2 1",
+    "hm_symbol_full": "P 32 2 1",
+    "hm_symbol_extended": "P 32 2 1\n  21"
+  },
+  {
+    "n:c": "155:h",
+    "hm_symbol_short": "R 3 2",
+    "hm_symbol_full": "R 3 2",
+    "hm_symbol_extended": "R 3 2\n 3 1 , 2 21"
+  },
+  {
+    "n:c": "156",
+    "hm_symbol_short": "P 3 m 1",
+    "hm_symbol_full": "P 3 m 1",
+    "hm_symbol_extended": "P 3 m 1\n  b"
+  },
+  {
+    "n:c": "157",
+    "hm_symbol_short": "P 3 1 m",
+    "hm_symbol_full": "P 3 1 m",
+    "hm_symbol_extended": "P 3 1 m\n   a"
+  },
+  {
+    "n:c": "158",
+    "hm_symbol_short": "P 3 c 1",
+    "hm_symbol_full": "P 3 c 1",
+    "hm_symbol_extended": "P 3 c 1\n  n"
+  },
+  {
+    "n:c": "159",
+    "hm_symbol_short": "P 3 1 c",
+    "hm_symbol_full": "P 3 1 c",
+    "hm_symbol_extended": "P 3 1 c\n   n"
+  },
+  {
+    "n:c": "160:h",
+    "hm_symbol_short": "R 3 m",
+    "hm_symbol_full": "R 3 m",
+    "hm_symbol_extended": "R 3 m\n 3 1 , 2 b"
+  },
+  {
+    "n:c": "161:h",
+    "hm_symbol_short": "R 3 c",
+    "hm_symbol_full": "R 3 c",
+    "hm_symbol_extended": "R 3 c\n 3 1 , 2 n"
+  },
+  {
+    "n:c": "162",
+    "hm_symbol_short": "P -3 1 m",
+    "hm_symbol_full": "P -3 1 2/m",
+    "hm_symbol_extended": "P -3 1 2/m\n   21/a"
+  },
+  {
+    "n:c": "163",
+    "hm_symbol_short": "P -3 1 c",
+    "hm_symbol_full": "P -3 1 2/c",
+    "hm_symbol_extended": "P -3 1 2/c\n   21/n"
+  },
+  {
+    "n:c": "164",
+    "hm_symbol_short": "P -3 m 1",
+    "hm_symbol_full": "P -3 2/m1",
+    "hm_symbol_extended": "P -3 2/m1\n  21/b"
+  },
+  {
+    "n:c": "165",
+    "hm_symbol_short": "P -3 c 1",
+    "hm_symbol_full": "P -3 2/c1",
+    "hm_symbol_extended": "P -3 2/c1\n  21/n"
+  },
+  {
+    "n:c": "166:h",
+    "hm_symbol_short": "R -3 m",
+    "hm_symbol_full": "R -3 2/m",
+    "hm_symbol_extended": "R -3 2/m\n 3 1 , 2 21/b"
+  },
+  {
+    "n:c": "167:h",
+    "hm_symbol_short": "R -3 c",
+    "hm_symbol_full": "R -3 2/c",
+    "hm_symbol_extended": "R -3 2/c\n 3 1 , 2 21/n"
+  },
+  {
+    "n:c": "168",
+    "hm_symbol_short": "P 6",
+    "hm_symbol_full": "P 6",
+    "hm_symbol_extended": "P 6"
+  },
+  {
+    "n:c": "169",
+    "hm_symbol_short": "P 61",
+    "hm_symbol_full": "P 61",
+    "hm_symbol_extended": "P 61"
+  },
+  {
+    "n:c": "170",
+    "hm_symbol_short": "P 65",
+    "hm_symbol_full": "P 65",
+    "hm_symbol_extended": "P 65"
+  },
+  {
+    "n:c": "171",
+    "hm_symbol_short": "P 62",
+    "hm_symbol_full": "P 62",
+    "hm_symbol_extended": "P 62"
+  },
+  {
+    "n:c": "172",
+    "hm_symbol_short": "P 64",
+    "hm_symbol_full": "P 64",
+    "hm_symbol_extended": "P 64"
+  },
+  {
+    "n:c": "173",
+    "hm_symbol_short": "P 63",
+    "hm_symbol_full": "P 63",
+    "hm_symbol_extended": "P 63"
+  },
+  {
+    "n:c": "174",
+    "hm_symbol_short": "P -6",
+    "hm_symbol_full": "P -6",
+    "hm_symbol_extended": "P -6"
+  },
+  {
+    "n:c": "175",
+    "hm_symbol_short": "P 6 / m",
+    "hm_symbol_full": "P 6 / m",
+    "hm_symbol_extended": "P 6 / m"
+  },
+  {
+    "n:c": "176",
+    "hm_symbol_short": "P 63/m",
+    "hm_symbol_full": "P 63/m",
+    "hm_symbol_extended": "P 63/m"
+  },
+  {
+    "n:c": "177",
+    "hm_symbol_short": "P 6 2 2",
+    "hm_symbol_full": "P 6 2 2",
+    "hm_symbol_extended": "P 6 2 2\n  21 21"
+  },
+  {
+    "n:c": "178",
+    "hm_symbol_short": "P 61 2 2",
+    "hm_symbol_full": "P 61 2 2",
+    "hm_symbol_extended": "P 61 2 2\n  21 21"
+  },
+  {
+    "n:c": "179",
+    "hm_symbol_short": "P 65 2 2",
+    "hm_symbol_full": "P 65 2 2",
+    "hm_symbol_extended": "P 65 2 2\n  21 21"
+  },
+  {
+    "n:c": "180",
+    "hm_symbol_short": "P 62 2 2",
+    "hm_symbol_full": "P 62 2 2",
+    "hm_symbol_extended": "P 62 2 2\n  21 21"
+  },
+  {
+    "n:c": "181",
+    "hm_symbol_short": "P 64 2 2",
+    "hm_symbol_full": "P 64 2 2",
+    "hm_symbol_extended": "P 64 2 2\n  21 21"
+  },
+  {
+    "n:c": "182",
+    "hm_symbol_short": "P 63 2 2",
+    "hm_symbol_full": "P 63 2 2",
+    "hm_symbol_extended": "P 63 2 2\n  21 21"
+  },
+  {
+    "n:c": "183",
+    "hm_symbol_short": "P 6 m m",
+    "hm_symbol_full": "P 6 m m",
+    "hm_symbol_extended": "P 6 m m\n  b a"
+  },
+  {
+    "n:c": "184",
+    "hm_symbol_short": "P 6 c c",
+    "hm_symbol_full": "P 6 c c",
+    "hm_symbol_extended": "P 6 c c\n  n n"
+  },
+  {
+    "n:c": "185",
+    "hm_symbol_short": "P 63 c m",
+    "hm_symbol_full": "P 63 c m",
+    "hm_symbol_extended": "P 63 c m\n  n a"
+  },
+  {
+    "n:c": "186",
+    "hm_symbol_short": "P 63 m c",
+    "hm_symbol_full": "P 63 m c",
+    "hm_symbol_extended": "P 63 m c\n  b n"
+  },
+  {
+    "n:c": "187",
+    "hm_symbol_short": "P -6 m 2",
+    "hm_symbol_full": "P -6 m 2",
+    "hm_symbol_extended": "P -6 m 2\n  b 21"
+  },
+  {
+    "n:c": "188",
+    "hm_symbol_short": "P -6 c 2",
+    "hm_symbol_full": "P -6 c 2",
+    "hm_symbol_extended": "P -6 c 2\n  n 21"
+  },
+  {
+    "n:c": "189",
+    "hm_symbol_short": "P -6 2 m",
+    "hm_symbol_full": "P -6 2 m",
+    "hm_symbol_extended": "P -6 2 m\n  21 a"
+  },
+  {
+    "n:c": "190",
+    "hm_symbol_short": "P -6 2 c",
+    "hm_symbol_full": "P -6 2 c",
+    "hm_symbol_extended": "P -6 2 c\n  21 n"
+  },
+  {
+    "n:c": "191",
+    "hm_symbol_short": "P 6/mmm",
+    "hm_symbol_full": "P 6/m 2/m2 /m",
+    "hm_symbol_extended": "P 6/m 2/m 2/m\n  21/b 21/a"
+  },
+  {
+    "n:c": "192",
+    "hm_symbol_short": "P 6/mcc",
+    "hm_symbol_full": "P 6/m 2/c 2/c",
+    "hm_symbol_extended": "P 6/m 2/c 2/c\n  21/n 21/n"
+  },
+  {
+    "n:c": "193",
+    "hm_symbol_short": "P 63/mcm",
+    "hm_symbol_full": "P 63/m 2/c 2/m",
+    "hm_symbol_extended": "P 63/m 2/c 2/m\n  21/b 21/a"
+  },
+  {
+    "n:c": "194",
+    "hm_symbol_short": "P 63/mmc",
+    "hm_symbol_full": "P 63/m2 /m2 /c",
+    "hm_symbol_extended": "P 63/m 2/m 2/c\n  21/b 21/n"
+  },
+  {
+    "n:c": "195",
+    "hm_symbol_short": "P 2 3",
+    "hm_symbol_full": "P 2 3",
+    "hm_symbol_extended": "P 2 3"
+  },
+  {
+    "n:c": "196",
+    "hm_symbol_short": "F 2 3",
+    "hm_symbol_full": "F 2 3",
+    "hm_symbol_extended": "F 2 3\n 2\n 21\n 21"
+  },
+  {
+    "n:c": "197",
+    "hm_symbol_short": "I 2 3",
+    "hm_symbol_full": "I 2 3",
+    "hm_symbol_extended": "I 2 3\n 21"
+  },
+  {
+    "n:c": "198",
+    "hm_symbol_short": "P 21 3",
+    "hm_symbol_full": "P 21 3",
+    "hm_symbol_extended": "P 21 3"
+  },
+  {
+    "n:c": "199",
+    "hm_symbol_short": "I 21 3",
+    "hm_symbol_full": "I 21 3",
+    "hm_symbol_extended": "I 21 3\n 2"
+  },
+  {
+    "n:c": "200",
+    "hm_symbol_short": "P m -3",
+    "hm_symbol_full": "P 2/m -3",
+    "hm_symbol_extended": "P 2/m -3"
+  },
+  {
+    "n:c": "201:1",
+    "hm_symbol_short": "P n -3",
+    "hm_symbol_full": "P 2/n -3",
+    "hm_symbol_extended": "P 2/n -3"
+  },
+  {
+    "n:c": "202",
+    "hm_symbol_short": "F m -3",
+    "hm_symbol_full": "F 2/m -3",
+    "hm_symbol_extended": "F 2/m -3\n 2/n\n 21/b\n 21/a"
+  },
+  {
+    "n:c": "203:1",
+    "hm_symbol_short": "F d -3",
+    "hm_symbol_full": "F 2/d -3",
+    "hm_symbol_extended": "F 2/d -3\n 2/d\n 21/d\n 21/d"
+  },
+  {
+    "n:c": "204",
+    "hm_symbol_short": "I m -3",
+    "hm_symbol_full": "I 2/m -3",
+    "hm_symbol_extended": "I 2/m -3\n 21/n"
+  },
+  {
+    "n:c": "205",
+    "hm_symbol_short": "P a -3",
+    "hm_symbol_full": "P 21/a -3",
+    "hm_symbol_extended": "P 21/a -3"
+  },
+  {
+    "n:c": "206",
+    "hm_symbol_short": "I a -3",
+    "hm_symbol_full": "I 21/a -3",
+    "hm_symbol_extended": "I 21/a -3\n 2/b"
+  },
+  {
+    "n:c": "207",
+    "hm_symbol_short": "P 4 3 2",
+    "hm_symbol_full": "P 4 3 2",
+    "hm_symbol_extended": "P 4 3 2\n  21"
+  },
+  {
+    "n:c": "208",
+    "hm_symbol_short": "P 42 3 2",
+    "hm_symbol_full": "P 42 3 2",
+    "hm_symbol_extended": "P 42 3 2\n  21"
+  },
+  {
+    "n:c": "209",
+    "hm_symbol_short": "F 4 3 2",
+    "hm_symbol_full": "F 4 3 2",
+    "hm_symbol_extended": "F 4 3 2\n 4 2\n 42 21\n 42 21"
+  },
+  {
+    "n:c": "210",
+    "hm_symbol_short": "F 41 3 2",
+    "hm_symbol_full": "F 41 3 2",
+    "hm_symbol_extended": "F 41 3 2\n 41  2\n 43  21\n 43  21"
+  },
+  {
+    "n:c": "211",
+    "hm_symbol_short": "I 4 3 2",
+    "hm_symbol_full": "I 4 3 2",
+    "hm_symbol_extended": "I 4 3 2\n 42  21"
+  },
+  {
+    "n:c": "212",
+    "hm_symbol_short": "P 43 3 2",
+    "hm_symbol_full": "P 43 3 2",
+    "hm_symbol_extended": "P 43 3 2\n 21"
+  },
+  {
+    "n:c": "213",
+    "hm_symbol_short": "P 41 3 2",
+    "hm_symbol_full": "P 41 3 2",
+    "hm_symbol_extended": "P 41 3 2\n   21"
+  },
+  {
+    "n:c": "214",
+    "hm_symbol_short": "I 41 3 2",
+    "hm_symbol_full": "I 41 3 2",
+    "hm_symbol_extended": "I 41 3 2\n 43  21"
+  },
+  {
+    "n:c": "215",
+    "hm_symbol_short": "P -4 3 m",
+    "hm_symbol_full": "P -4 3 m",
+    "hm_symbol_extended": "P -4 3 m\n   3 g"
+  },
+  {
+    "n:c": "216",
+    "hm_symbol_short": "F -4 3 m",
+    "hm_symbol_full": "F -4 3 m",
+    "hm_symbol_extended": "F -4 3 m\n   3 g\n   3 g 2\n   3 g 2"
+  },
+  {
+    "n:c": "217",
+    "hm_symbol_short": "I -4 3 m",
+    "hm_symbol_full": "I -4 3 m",
+    "hm_symbol_extended": "I -4 3 m\n   3 n"
+  },
+  {
+    "n:c": "218",
+    "hm_symbol_short": "P -4 3 n",
+    "hm_symbol_full": "P -4 3 n",
+    "hm_symbol_extended": "P -4 3 n\n   3 c"
+  },
+  {
+    "n:c": "219",
+    "hm_symbol_short": "F -4 3 c",
+    "hm_symbol_full": "F -4 3 c",
+    "hm_symbol_extended": "F -4 3 n\n   3 c\n   3 g 1\n   3 g 1"
+  },
+  {
+    "n:c": "220",
+    "hm_symbol_short": "I -4 3 d",
+    "hm_symbol_full": "I -4 3 d",
+    "hm_symbol_extended": "I -4 3 d\n   3 d"
+  },
+  {
+    "n:c": "221",
+    "hm_symbol_short": "P m -3 m",
+    "hm_symbol_full": "P 4/m -3 2/m",
+    "hm_symbol_extended": "P 4/m -3 2/m\n   21/g"
+  },
+  {
+    "n:c": "222:1",
+    "hm_symbol_short": "P n -3 n",
+    "hm_symbol_full": "P 4/n -3 2/n",
+    "hm_symbol_extended": "P 4/n -3 2/n\n   21/c"
+  },
+  {
+    "n:c": "223",
+    "hm_symbol_short": "P m -3 n",
+    "hm_symbol_full": "P 42/m -3 2/n",
+    "hm_symbol_extended": "P 42/m -3 2/n\n   /m -3 21/c"
+  },
+  {
+    "n:c": "224:1",
+    "hm_symbol_short": "P n -3 m",
+    "hm_symbol_full": "P 42/n -3 2/m",
+    "hm_symbol_extended": "P 42/n -3 2/m\n   /n -3 21/g"
+  },
+  {
+    "n:c": "225",
+    "hm_symbol_short": "F m -3 m",
+    "hm_symbol_full": "F 4/m -3 2/m",
+    "hm_symbol_extended": "F 4/m -3 2/m\n 4/n  2/g\n 42/b  21/g2\n 42/a  21/g2"
+  },
+  {
+    "n:c": "226",
+    "hm_symbol_short": "F m -3 c",
+    "hm_symbol_full": "F 4/m -3 2/c",
+    "hm_symbol_extended": "F 4/m -3 2/n\n 4/n  2/c\n 42/b  21/g1\n 42/a  21/g1"
+  },
+  {
+    "n:c": "227:1",
+    "hm_symbol_short": "F d -3 m",
+    "hm_symbol_full": "F 41/d -3 2/m",
+    "hm_symbol_extended": "F 41/d -3 2/m\n 41/d  2/g\n 43/d  21/g2\n 43/d  21/g2"
+  },
+  {
+    "n:c": "228:1",
+    "hm_symbol_short": "F d -3 c",
+    "hm_symbol_full": "F 41/d -3 2/c",
+    "hm_symbol_extended": "F 41/d -3 2/n\n 41/d  2/c\n 43/d  21/g1\n 43/d  21/g1"
+  },
+  {
+    "n:c": "229",
+    "hm_symbol_short": "I m -3 m",
+    "hm_symbol_full": "I 4/m -3 2/m",
+    "hm_symbol_extended": "I 4/m -3 2/m\n 42/n  21/n"
+  },
+  {
+    "n:c": "230",
+    "hm_symbol_short": "I a -3 d",
+    "hm_symbol_full": "I 41/a -3 2/d",
+    "hm_symbol_extended": "I 41/a -3 2/d\n 43/b  21/d"
+  }
+]

@@ -22,6 +22,7 @@ Entries in symmetry_basics.json are keyed by Hall symbols in computer notation
 import json
 import re
 import argparse
+from collections import defaultdict
 from pathlib import Path
 from fractions import Fraction
 from itertools import permutations, product
@@ -73,129 +74,6 @@ E_GLIDE_RENAMES = {
     # SG 68
     "Ccca": "Ccce", "Cccb": "Ccce", "Bbab": "Bbeb",
     "Bbcb": "Bbeb", "Abaa": "Aeaa", "Acaa": "Aeaa",
-}
-
-MANUAL_HM_ALIASES_BY_NC = {
-    # Glide relabling
-    "226": {"full": ["F 4/m -3 2/n"]},
-    "219": {"short": ["F -4 3 n"], "full": ["F -4 3 n"], "extended": ["F -4 3 n"]},
-    "228:1": {"full": ["F 41/d -3 2/n"]},
-    "140": {"full": ["I 4/m 2/c 2/c"]},
-    "108": {"short": ["I 4 c c"], "full": ["I 4 c c"], "extended": ["I 4 c c"]},
-
-    # axis decomposition
-    "127": {"full": ["P 4/m 21/b 2/m"]},
-    "128": {"full": ["P 4/m 21/n 2/c"]},
-    "129:1": {"full": ["P 4/n 21/m 2/m"]},
-    "130:1": {"full": ["P 4/n 21/c 2/c"]},
-}
-
-# Leaked from validation-data/ita_1544_and_hall.json:
-# Hall-specific nonstandard full HM expansions not exposed by cctbx lookup_symbol().
-# Intentionally excludes SG 219 (handled as alias only).
-MANUAL_HM_FULL_NONSTD_BY_HALL = {
-    "-f_2_2_3": "F 2/m -3",
-    "-f_4_2_3": "F 4/m -3 2/m",
-    "-i_2_2_3": "I 2/m -3",
-    "-i_2b_2c_3": "I 21/a -3",
-    "-i_4_2": "I 4/m 2/m 2/m",
-    "-i_4_2_3": "I 4/m -3 2/m",
-    "-i_4bd_2c_3": "I 41/a -3 2/d",
-    "-p_3_2": "P -3 1 2/m",
-    "-p_3_2\"": "P -3 2/m 1",
-    "-p_3_2\"c": "P -3 2/c 1",
-    "-p_3_2c": "P -3 1 2/c",
-    "-p_4_2": "P 4/m 2/m 2/m",
-    "-p_4_2_3": "P 4/m -3 2/m",
-    "-p_4_2c": "P 4/m 2/c 2/c",
-    "-p_4c_2": "P 42/m 2/m 2/c",
-    "-p_4c_2ab": "P 42/m 21/b 2/c",
-    "-p_4c_2c": "P 42/m 2/c 2/m",
-    "-p_4n_2_3": "P 42/m -3 2/n",
-    "-p_4n_2n": "P 42/m 21/n 2/m",
-    "-p_6_2": "P 6/m 2/m 2/m",
-    "-p_6_2c": "P 6/m 2/c 2/c",
-    "-p_6c_2": "P 63/m 2/c 2/m",
-    "-p_6c_2c": "P 63/m 2/m 2/c",
-    "-r_3": "R -3",
-    "-r_3_2\"": "R -3 2/m",
-    "-r_3_2\"c": "R -3 2/c",
-    "f_2_2_3_-1d": "F 2/d -3",
-    "f_4d_2_3_-1d": "F 41/d -3 2/m",
-    "i_4bw_2aw_-1bw": "I 41/a 2/c 2/d",
-    "i_4bw_2bw_-1bw": "I 41/a 2/m 2/d",
-    "p_4_2_-1ab": "P 4/n 2/b 2/m",
-    "p_4_2_-1n": "P 4/n 2/n 2/c",
-    "p_4_2_3_-1n": "P 4/n -3 2/n",
-    "p_4n_2_-1n": "P 42/n 2/n 2/m",
-    "p_4n_2_3_-1n": "P 42/n -3 2/m",
-    "p_4n_2ab_-1n": "P 42/n 21/c 2/m",
-    "p_4n_2c_-1n": "P 42/n 2/b 2/c",
-    "p_4n_2n_-1n": "P 42/n 21/m 2/c",
-    "r_3": "R 3",
-    "r_3_-2\"": "R 3 m",
-    "r_3_-2\"c": "R 3 c",
-    "r_3_2\"": "R 3 2",
-}
-
-# Leaked ITA-standard full HM symbols for orthorhombic SG 47-74.
-# cctbx lookup_symbol() may return short-style symbols for these groups.
-MANUAL_HM_FULL_STD_BY_ITA = {
-    47: "P 2/m 2/m 2/m",
-    48: "P 2/n 2/n 2/n",
-    49: "P 2/c 2/c 2/m",
-    50: "P 2/b 2/a 2/n",
-    51: "P 21/m 2/m 2/a",
-    52: "P 2/n 21/n 2/a",
-    53: "P 2/m 2/n 21/a",
-    54: "P 21/c 2/c 2/a",
-    55: "P 21/b 21/a 2/m",
-    56: "P 21/c 21/c 2/n",
-    57: "P 2/b 21/c 21/m",
-    58: "P 21/n 21/n 2/m",
-    59: "P 21/m 21/m 2/n",
-    60: "P 21/b 2/c 21/n",
-    61: "P 21/b 21/c 21/a",
-    62: "P 21/n 21/m 21/a",
-    63: "C 2/m 2/c 21/m",
-    64: "C 2/m 2/c 21/e",
-    65: "C 2/m 2/m 2/m",
-    66: "C 2/c 2/c 2/m",
-    67: "C 2/m 2/m 2/e",
-    68: "C 2/c 2/c 2/e",
-    69: "F 2/m 2/m 2/m",
-    70: "F 2/d 2/d 2/d",
-    71: "I 2/m 2/m 2/m",
-    72: "I 2/b 2/a 2/m",
-    73: "I 21/b 21/c 21/a",
-    74: "I 21/m 21/m 21/a",
-    162: "P -3 1 2/m",
-    163: "P -3 1 2/c",
-    164: "P -3 2/m 1",
-    165: "P -3 2/c 1",
-    166: "R -3 2/m",
-    167: "R -3 2/c",
-    191: "P 6/m 2/m 2/m",
-    192: "P 6/m 2/c 2/c",
-    193: "P 63/m 2/c 2/m",
-    194: "P 63/m 2/m 2/c",
-    200: "P 2/m -3",
-    201: "P 2/n -3",
-    202: "F 2/m -3",
-    203: "F 2/d -3",
-    204: "I 2/m -3",
-    205: "P 21/a -3",
-    206: "I 21/a -3",
-    221: "P 4/m -3 2/m",
-    222: "P 4/n -3 2/n",
-    223: "P 42/m -3 2/n",
-    224: "P 42/n -3 2/m",
-    225: "F 4/m -3 2/m",
-    226: "F 4/m -3 2/c",
-    227: "F 41/d -3 2/m",
-    228: "F 41/d -3 2/c",
-    229: "I 4/m -3 2/m",
-    230: "I 41/a -3 2/d",
 }
 
 # Enantiomorphic pairs: ITA number → ITA number of its mirror-image partner.
@@ -871,6 +749,22 @@ def _oriented_cubic(elements, has_inv, ss):
 # Hall symbol entry list (from cctbx iterator)
 # ---------------------------------------------------------------------------
 
+def _iterator_n_c(symbol):
+    ext = symbol.extension() or ""
+    if ext == "\x00":
+        ext = ""
+    qual = symbol.qualifier() or ""
+    suffix = ext + qual
+    return f"{symbol.number()}:{suffix}" if suffix else str(symbol.number())
+
+
+def _build_nc_to_hall_key():
+    out = {}
+    for symbol in sgtbx.space_group_symbol_iterator():
+        out[_iterator_n_c(symbol).lower()] = symbol.hall().strip().replace(" ", "_").lower()
+    return out
+
+
 def build_hall_entries():
     """Build entry list from cctbx space_group_symbol_iterator.
 
@@ -897,14 +791,8 @@ def build_hall_entries():
     # First pass: collect all 530 iterator entries in order
     raw = []
     for s in sgtbx.space_group_symbol_iterator():
-        hall_sym = s.hall().strip()
-        hall_key = hall_sym.replace(' ', '_').lower()
-        ext = s.extension() or ''
-        if ext == '\x00':
-            ext = ''
-        qual = s.qualifier() or ''
-        suffix = ext + qual
-        n_c = f"{s.number()}:{suffix}" if suffix else str(s.number())
+        hall_key = s.hall().strip().replace(' ', '_').lower()
+        n_c = _iterator_n_c(s)
         raw.append((n_c, s.universal_hermann_mauguin(), hall_key))
 
     # Second pass: deduplicate, collecting alias info for duplicate Hall keys
@@ -1019,11 +907,11 @@ def _unique_alias_triplets(triplets):
     seen = set()
     out = []
     for text, latex, unicode_text in triplets:
-        key = re.sub(r"\s+", " ", str(text).strip())
+        key = _canonical_hm_text(text)
         if not key or key in seen:
             continue
         seen.add(key)
-        out.append((key, latex, unicode_text))
+        out.append((str(text).strip(), latex, unicode_text))
     return out
 
 
@@ -1109,6 +997,41 @@ def _normalize_hm_ascii(raw, apply_e_glide_rename=True):
     return ascii_text
 
 
+def _normalize_hm_text(raw, apply_e_glide_rename=True):
+    """Normalize single- or multi-line HM text while preserving line breaks."""
+    lines = []
+    for raw_line in str(raw).splitlines():
+        if not raw_line.strip():
+            continue
+        indent = re.match(r"\s*", raw_line).group(0)
+        content = raw_line[len(indent):].strip()
+        ascii_line = _normalize_hm_ascii(content, apply_e_glide_rename=apply_e_glide_rename)
+        lines.append(indent + ascii_line.replace("_", " "))
+    return "\n".join(lines).strip()
+
+
+def _hm_text_first_line_ascii(text, apply_e_glide_rename=True):
+    """First non-empty HM line as underscore-separated ASCII."""
+    for raw_line in str(text).splitlines():
+        if raw_line.strip():
+            return _normalize_hm_ascii(
+                raw_line.strip(),
+                apply_e_glide_rename=apply_e_glide_rename,
+            )
+    return ""
+
+
+def _canonical_hm_text(text):
+    normalized_lines = []
+    for raw_line in str(text).splitlines():
+        if not raw_line.strip():
+            continue
+        indent = re.match(r"\s*", raw_line).group(0)
+        content = re.sub(r"\s+", " ", raw_line[len(indent):].strip())
+        normalized_lines.append(indent + content)
+    return "\n".join(normalized_lines).strip()
+
+
 def _build_hm_symbols_for_setting(hall_key, sgi, hm_entry_ascii):
     """Build short/full/extended HM symbols for one Hall setting.
 
@@ -1163,9 +1086,6 @@ def _build_hm_std_for_ita(ita):
     special_full_ascii = _special_full_from_short_ascii(hm_std_short_ascii, ita)
     if special_full_ascii is not None:
         hm_std_full_ascii = special_full_ascii
-    manual_full_std = MANUAL_HM_FULL_STD_BY_ITA.get(int(ita))
-    if manual_full_std:
-        hm_std_full_ascii = _normalize_hm_ascii(manual_full_std)
     hm_std_full = hm_std_full_ascii.replace("_", " ")
     hm_std_short = hm_std_short_ascii.replace("_", " ")
     return hm_std_full, hm_std_full_ascii, hm_std_short, hm_std_short_ascii
@@ -1398,6 +1318,82 @@ def latex_to_unicode(s):
 def _compact_unicode(s):
     """Remove spaces from unicode HM renderings."""
     return s.replace(" ", "") if s else s
+
+
+def _hm_text_to_latex(text):
+    """Convert single- or multi-line spaced HM text to LaTeX."""
+    latex_lines = []
+    for raw_line in str(text).splitlines():
+        if not raw_line.strip():
+            continue
+        indent = re.match(r"\s*", raw_line).group(0)
+        content = raw_line[len(indent):].strip()
+        ascii_line = _normalize_hm_ascii(content, apply_e_glide_rename=False)
+        latex_lines.append(indent + hm_to_latex(ascii_line))
+    return "\n".join(latex_lines).strip()
+
+
+def _hm_text_to_unicode(text):
+    """Convert single- or multi-line spaced HM text to unicode."""
+    unicode_lines = []
+    for raw_line in str(text).splitlines():
+        if not raw_line.strip():
+            continue
+        indent = re.match(r"\s*", raw_line).group(0)
+        content = raw_line[len(indent):].strip()
+        unicode_lines.append(indent + _compact_unicode(latex_to_unicode(_hm_text_to_latex(content))))
+    return "\n".join(unicode_lines).strip()
+
+
+def _set_hm_text_triplet(entry, prefix, text):
+    latex_text = _hm_text_to_latex(text)
+    unicode_text = _hm_text_to_unicode(text)
+    entry[prefix] = text
+    entry[f"{prefix}_latex"] = latex_text
+    entry[f"{prefix}_unicode"] = unicode_text
+
+
+def _hm_symbol_triplet(text):
+    normalized = _normalize_hm_text(text)
+    latex_text = _hm_text_to_latex(normalized)
+    unicode_text = _hm_text_to_unicode(normalized)
+    return normalized, latex_text, unicode_text
+
+
+def _load_hm_symbols(path):
+    payload = load_json(path)
+    if not isinstance(payload, list):
+        raise TypeError(f"HM symbols payload must be a JSON list: {path}")
+
+    nc_to_hall_key = _build_nc_to_hall_key()
+    by_nc = {}
+    by_hall = defaultdict(list)
+    by_ita = defaultdict(list)
+    for row in payload:
+        if not isinstance(row, dict):
+            raise TypeError(f"HM symbols rows must be JSON objects: {row!r}")
+        nc = str(row.get("n:c", "")).strip().lower()
+        if not nc:
+            raise ValueError(f"HM symbols row missing n:c: {row!r}")
+        hall_key = nc_to_hall_key.get(nc)
+        if not hall_key:
+            raise ValueError(f"No Hall setting found for HM symbols row n:c={nc!r}")
+        hm_short = row.get("hm_symbol_short", row.get("hm_short"))
+        hm_full = row.get("hm_symbol_full", row.get("hm_full"))
+        hm_extended = row.get("hm_symbol_extended", row.get("hm_extended"))
+        if hm_short is None or hm_full is None or hm_extended is None:
+            raise ValueError(f"HM symbols row missing HM symbol fields: {row!r}")
+        normalized_row = {
+            "n:c": nc,
+            "hall_entry": hall_key,
+            "hm_short": _normalize_hm_text(hm_short),
+            "hm_full": _normalize_hm_text(hm_full),
+            "hm_extended": _normalize_hm_text(hm_extended),
+        }
+        by_nc[nc] = normalized_row
+        by_hall[normalized_row["hall_entry"]].append(normalized_row)
+        by_ita[int(nc.split(":", 1)[0])].append(normalized_row)
+    return by_nc, dict(by_hall), dict(by_ita)
 
 
 # ---------------------------------------------------------------------------
@@ -2554,6 +2550,12 @@ def main():
         help="Path to pointgroup_basics.json.gz (falls back to .json if present)",
     )
     parser.add_argument(
+        "--hm-symbols",
+        type=Path,
+        default=Path(__file__).with_name("symbols-raw.json"),
+        help="Path to HM symbols JSON.",
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         default=None,
@@ -2572,6 +2574,7 @@ def main():
     entries = build_hall_entries()
     pointgroups = load_json(args.pointgroup_basics)
     hall_alias_map = load_json(args.hall_aliases)
+    hm_symbols_by_nc, hm_symbols_by_hall, hm_symbols_by_ita = _load_hm_symbols(args.hm_symbols)
     if not isinstance(hall_alias_map, dict):
         raise TypeError("hall_aliases payload must be a JSON object mapping hall keys")
 
@@ -2589,6 +2592,7 @@ def main():
         hall_sym = hall_key.replace("_", " ")
         sgi = sgtbx.space_group_info(symbol=f"Hall: {hall_sym}")
         ita = sgi.type().number()
+        hm_symbol_row = hm_symbols_by_nc.get(str(n_c).strip().lower())
         spglib_hall_numbers, spglib_hall, _spglib_international_full = spglib_hall_lookup[hall_key]
         hm_entry_ascii = _hm_entry_to_ascii(hm_entry)
         (
@@ -2603,10 +2607,11 @@ def main():
             sgi,
             hm_entry_ascii,
         )
-        manual_full_nonstd = MANUAL_HM_FULL_NONSTD_BY_HALL.get(hall_key)
-        if manual_full_nonstd:
-            hm_full_nonstd_ascii = _normalize_hm_ascii(manual_full_nonstd)
-            hm_full_nonstd = hm_full_nonstd_ascii.replace("_", " ")
+        if hm_symbol_row is not None:
+            hm_full_nonstd = hm_symbol_row["hm_full"]
+            hm_full_nonstd_ascii = _hm_text_first_line_ascii(hm_full_nonstd)
+            hm_extended = hm_symbol_row["hm_extended"]
+            hm_extended_ascii = hm_extended
         (
             hm_full_std,
             hm_full_std_ascii,
@@ -2653,17 +2658,17 @@ def main():
             )
             props["hm_cctbx_universal"] = new_universal_hm
 
-        hm_short_nonstd_latex = hm_to_latex(hm_short_nonstd_ascii)
-        hm_short_std_latex = hm_to_latex(hm_short_std_ascii)
-        hm_full_nonstd_latex = hm_to_latex(hm_full_nonstd_ascii)
-        hm_full_std_latex = hm_to_latex(hm_full_std_ascii)
-        hm_extended_latex = hm_to_latex(hm_extended_ascii)
+        hm_short_nonstd_latex = _hm_text_to_latex(hm_short_nonstd)
+        hm_short_std_latex = _hm_text_to_latex(hm_short_std)
+        hm_full_nonstd_latex = _hm_text_to_latex(hm_full_nonstd)
+        hm_full_std_latex = _hm_text_to_latex(hm_full_std)
+        hm_extended_latex = _hm_text_to_latex(hm_extended)
         hall_latex = hall_key_to_latex(hall_key)
-        hm_short_nonstd_unicode = _compact_unicode(latex_to_unicode(hm_short_nonstd_latex))
-        hm_short_std_unicode = _compact_unicode(latex_to_unicode(hm_short_std_latex))
-        hm_full_nonstd_unicode = _compact_unicode(latex_to_unicode(hm_full_nonstd_latex))
-        hm_full_std_unicode = _compact_unicode(latex_to_unicode(hm_full_std_latex))
-        hm_extended_unicode = _compact_unicode(latex_to_unicode(hm_extended_latex))
+        hm_short_nonstd_unicode = _hm_text_to_unicode(hm_short_nonstd)
+        hm_short_std_unicode = _hm_text_to_unicode(hm_short_std)
+        hm_full_nonstd_unicode = _hm_text_to_unicode(hm_full_nonstd)
+        hm_full_std_unicode = _hm_text_to_unicode(hm_full_std)
+        hm_extended_unicode = _hm_text_to_unicode(hm_extended)
         hall_ascii = hall_key_to_ascii(hall_key)
 
         entry = {
@@ -2795,16 +2800,36 @@ def main():
 
         output[hall_key] = entry
 
+    tabulated_std_by_ita = {}
+    for entry in output.values():
+        if not entry.get("is_reference_setting"):
+            continue
+        ita = int(entry["it_number"])
+        ita_rows = hm_symbols_by_ita.get(ita, [])
+        if not ita_rows:
+            continue
+        short_match = None
+        ref_short = _canonical_hm_text(entry["hm_short_nonstd"])
+        for tabulated_row in ita_rows:
+            if _canonical_hm_text(tabulated_row["hm_short"]) == ref_short:
+                short_match = tabulated_row
+                break
+        tabulated_std_by_ita[ita] = {
+            "hm_short": (short_match or ita_rows[0])["hm_short"],
+            "hm_full": ita_rows[0]["hm_full"],
+        }
+
+    for entry in output.values():
+        tabulated_std = tabulated_std_by_ita.get(int(entry["it_number"]))
+        if tabulated_std is None:
+            continue
+        _set_hm_text_triplet(entry, "hm_short_std", tabulated_std["hm_short"])
+        _set_hm_text_triplet(entry, "hm_full_std", tabulated_std["hm_full"])
+
     for hall_key, entry in output.items():
         transformed_alias_keys = [
             key for key in conventional_alias_hall_keys.get(hall_key, []) if key in output
         ]
-
-        def manual_alias_triplet(symbol_text):
-            ascii_text = _normalize_hm_ascii(symbol_text)
-            latex_text = hm_to_latex(ascii_text)
-            unicode_text = _compact_unicode(latex_to_unicode(latex_text))
-            return ascii_text.replace("_", " "), latex_text, unicode_text
 
         short_alias_triplets = _alias_triplets_from_entry(
             entry,
@@ -2824,14 +2849,15 @@ def main():
             "hm_extended_aliases_latex",
             "hm_extended_aliases_unicode",
         )
-        manual_aliases = MANUAL_HM_ALIASES_BY_NC.get(str(entry.get("n_c")))
-        if manual_aliases:
-            for symbol_text in manual_aliases.get("short", []):
-                short_alias_triplets.append(manual_alias_triplet(symbol_text))
-            for symbol_text in manual_aliases.get("full", []):
-                full_alias_triplets.append(manual_alias_triplet(symbol_text))
-            for symbol_text in manual_aliases.get("extended", []):
-                universal_alias_triplets.append(manual_alias_triplet(symbol_text))
+        for tabulated_row in hm_symbols_by_hall.get(hall_key, []):
+            short_alias_triplets.append(_hm_symbol_triplet(tabulated_row["hm_short"]))
+            full_alias_triplets.append(_hm_symbol_triplet(tabulated_row["hm_full"]))
+            universal_alias_triplets.append(_hm_symbol_triplet(tabulated_row["hm_extended"]))
+
+            extended_first_line = tabulated_row["hm_extended"].splitlines()[0].strip()
+            if extended_first_line:
+                short_alias_triplets.append(_hm_symbol_triplet(extended_first_line))
+                full_alias_triplets.append(_hm_symbol_triplet(extended_first_line))
 
         for alias_key in transformed_alias_keys:
             alias_entry = output[alias_key]
@@ -2857,24 +2883,24 @@ def main():
                 )
             )
 
-        primary_short = re.sub(r"\s+", " ", entry["hm_short_nonstd"].strip())
-        primary_full = re.sub(r"\s+", " ", entry["hm_full_nonstd"].strip())
-        primary_universal = re.sub(r"\s+", " ", entry["hm_extended"].strip())
+        primary_short = _canonical_hm_text(entry["hm_short_nonstd"])
+        primary_full = _canonical_hm_text(entry["hm_full_nonstd"])
+        primary_universal = _canonical_hm_text(entry["hm_extended"])
 
         short_alias_triplets = [
             triplet
             for triplet in _unique_alias_triplets(short_alias_triplets)
-            if triplet[0] != primary_short
+            if _canonical_hm_text(triplet[0]) != primary_short
         ]
         full_alias_triplets = [
             triplet
             for triplet in _unique_alias_triplets(full_alias_triplets)
-            if triplet[0] != primary_full
+            if _canonical_hm_text(triplet[0]) != primary_full
         ]
         universal_alias_triplets = [
             triplet
             for triplet in _unique_alias_triplets(universal_alias_triplets)
-            if triplet[0] != primary_universal
+            if _canonical_hm_text(triplet[0]) != primary_universal
         ]
 
         if short_alias_triplets:

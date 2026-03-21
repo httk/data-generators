@@ -2,10 +2,17 @@
 
 from __future__ import annotations
 
+import functools
 import gzip
 import json
+import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # pragma: no cover - Python < 3.11 fallback
+    import tomli as tomllib
 
 
 def resolve_input_path(path: Path | str) -> Path:
@@ -159,6 +166,12 @@ def _context_with_metadata_prefixes(context: dict | list | None):
         "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
         "dcterms": "http://purl.org/dc/terms/",
         "dcat": "http://www.w3.org/ns/dcat#",
+        "prov": "http://www.w3.org/ns/prov#",
+        "schema": "https://schema.org/",
+        "creator": "dcterms:creator",
+        "name": "schema:name",
+        "version": "schema:version",
+        "softwareVersion": "schema:softwareVersion",
     }
     if context is None:
         return meta_ctx
@@ -202,17 +215,102 @@ def _build_jsonld_header(
     else:
         library_sentence = ""
     created = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-    return {
+    project_metadata = _load_project_metadata()
+    git_describe = _git_describe()
+    payload = {
         "@context": _context_with_metadata_prefixes(context),
         "@id": dataset_id or f"urn:data-generators:{stem}",
         "@type": "dcat:Dataset",
         "dcterms:created": created,
-        "dcterms:license": "https://creativecommons.org/licenses/by/4.0/",
         "dcterms:title": title or default_title or stem,
         "rdfs:comment": (
             (description or default_description or f"{stem} generated dataset.")
             + library_sentence
         ),
+    }
+    if project_metadata["creator"]:
+        payload["creator"] = {
+            "@type": "schema:Person",
+            "name": project_metadata["creator"],
+        }
+    if project_metadata["license"]:
+        payload["dcterms:license"] = project_metadata["license"]
+    generated_by: dict[str, str] = {"@type": "prov:SoftwareAgent"}
+    if project_metadata["generated_by"]:
+        generated_by["@id"] = project_metadata["generated_by"]
+    if project_metadata["name"]:
+        generated_by["name"] = project_metadata["name"]
+    if project_metadata["version"]:
+        generated_by["version"] = project_metadata["version"]
+    if git_describe:
+        generated_by["softwareVersion"] = git_describe
+    if len(generated_by) > 1:
+        payload["prov:wasGeneratedBy"] = generated_by
+    return payload
+
+
+@functools.lru_cache(maxsize=1)
+def _git_describe() -> str | None:
+    repo_root = _repo_root()
+    try:
+        result = subprocess.run(
+            ["git", "describe", "--always", "--abbrev=40"],
+            cwd=repo_root,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except Exception:
+        return None
+    out = result.stdout.strip()
+    return out or None
+
+
+def _repo_root() -> Path:
+    return Path(__file__).resolve().parents[1]
+
+
+@functools.lru_cache(maxsize=1)
+def _load_project_metadata() -> dict[str, str | None]:
+    pyproject_path = _repo_root() / "pyproject.toml"
+    with pyproject_path.open("rb") as handle:
+        payload = tomllib.load(handle)
+
+    project = payload.get("project", {})
+    urls = project.get("urls", {})
+    tool_metadata = (
+        payload.get("tool", {})
+        .get("data_generators", {})
+        .get("generated_data", {})
+    )
+
+    authors = project.get("authors") or []
+    creator = tool_metadata.get("creator")
+    if creator is None and authors:
+        first_author = authors[0]
+        if isinstance(first_author, dict):
+            creator = first_author.get("name")
+
+    license_value = tool_metadata.get("license")
+    if license_value is None:
+        raw_license = project.get("license")
+        if isinstance(raw_license, str):
+            license_value = raw_license
+        elif isinstance(raw_license, dict):
+            license_value = raw_license.get("text")
+
+    generated_by = tool_metadata.get("generated_by")
+    if generated_by is None and isinstance(urls, dict):
+        generated_by = urls.get("Repository") or urls.get("repository")
+
+    name = project.get("name")
+    version = project.get("version")
+    return {
+        "creator": creator,
+        "license": license_value,
+        "generated_by": generated_by,
+        "name": name if isinstance(name, str) else None,
+        "version": version if isinstance(version, str) else None,
     }
 
 

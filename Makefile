@@ -4,7 +4,7 @@ ITA_EDITORIAL_TARGET := generators/barnighausen_ITA_editorial_choices.json
 
 .PHONY: data clean format format-check typecheck_pyright typecheck lint
 
-data: data/symmetry_basics.json.gz data/maximal_subgroup_relations.json.gz data/barnighausen_std.json.gz data/backward_lift_criteria_std.json.gz data/barnighausen_std_canonical_orbit_origins.json.gz data/barnighausen_std_piece_mapping_images.json.gz data/cell_commensurator_std.json.gz data/euclidian_normalizer.json.gz data/continuous_euclidian_normalizer_hall.json.gz data/ita_to_hall_entry.json.gz data/spglib_settings.json.gz data/hall_to_ita_standard_transform.json.gz data/same_group_affine_images_std.json.gz data/pointgroup_basics.json.gz data/affine_normalizer_cosets.json.gz
+data: data/symmetry_basics.json.gz data/symbols.json.gz data/maximal_subgroup_relations.json.gz data/barnighausen_std.json.gz data/backward_lift_criteria_std.json.gz data/barnighausen_std_canonical_orbit_origins.json.gz data/barnighausen_std_piece_mapping_images.json.gz data/cell_commensurator_std.json.gz data/euclidian_normalizer.json.gz data/continuous_euclidian_normalizer_hall.json.gz data/ita_to_hall_entry.json.gz data/spglib_settings.json.gz data/hall_to_ita_standard_transform.json.gz data/same_group_affine_images_std.json.gz data/pointgroup_basics.json.gz data/affine_normalizer_cosets.json.gz
 
 clean:
 	find . -name "*.pyc" -print0 | xargs -0 rm -f
@@ -19,6 +19,9 @@ data/spgpinfo_sitesym_orbits_affine.json.gz:
 
 data/symmetry_basics.json.gz: data/pointgroup_basics.json.gz
 	cd data && $(PYTHON) ../generators/generate_basics_hall.py
+
+data/symbols.json.gz:
+	cd data && $(PYTHON) ../generators/generate-symbols.py
 
 data/maximal_subgroup_relations.json.gz: data/symmetry_basics.json.gz
 	cd data && $(PYTHON) ../generators/generate_maximal_subgroup_relations.py
