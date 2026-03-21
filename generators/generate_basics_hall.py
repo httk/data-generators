@@ -116,9 +116,25 @@ SYMMETRY_BASICS_JSONLD_CONTEXT = [
             "https://schemas.optimade.org/defs/v1.2/properties/optimade/structures/"
             "space_group_symbol_hermann_mauguin_extended"
         ),
+        "hm_full": (
+            "https://www.iucr.org/__data/iucr/cifdic_html/2/cif_sym.dic/"
+            "Ispace_group.name_H-M_full.html"
+        ),
         "it_number": (
             "https://schemas.optimade.org/defs/v1.2/properties/optimade/structures/"
             "space_group_it_number"
+        ),
+        "point_group": (
+            "https://www.iucr.org/__data/iucr/cifdic_html/2/cif_sym.dic/"
+            "Ispace_group.point_group_H-M.html"
+        ),
+        "bravais_type": (
+            "https://www.iucr.org/__data/iucr/cifdic_html/2/cif_sym.dic/"
+            "Ispace_group.Bravais_type.html"
+        ),
+        "schoenflies": (
+            "https://www.iucr.org/__data/iucr/cifdic_html/2/cif_sym.dic/"
+            "Ispace_group.name_Schoenflies.html"
         ),
     },
 ]
@@ -1834,6 +1850,17 @@ def schoenflies_to_latex(s: str) -> str:
     return latex
 
 
+def schoenflies_to_cif_ascii(s: str) -> str:
+    """Convert cctbx Schoenflies form (e.g. C2h^5) to CIF form (C2h.5)."""
+    text = str(s or "").strip().replace(" ", "")
+    if not text:
+        return text
+    if "^" not in text:
+        return text
+    base, sup = text.split("^", 1)
+    return f"{base}.{sup}"
+
+
 # ---------------------------------------------------------------------------
 # Short HM symbol for the specific setting loaded
 # ---------------------------------------------------------------------------
@@ -2625,6 +2652,42 @@ def _extract_asu(sgi):
     }
 
 
+def _extract_setting_from_universal_hm(universal_hm: str) -> str:
+    text = str(universal_hm or "").strip()
+    if not text:
+        return ""
+    if ":" in text:
+        return text.split(":", 1)[1].strip()
+    # Preserve trailing parenthesized setting qualifiers even without ":".
+    m = re.search(r"((?:\([^()]*\)\s*)+)$", text)
+    return m.group(1).strip() if m else ""
+
+
+def _bravais_type(crystal_system: str, hall_key: str) -> str:
+    cs = str(crystal_system or "").strip().lower()
+    system_map = {
+        "triclinic": "a",
+        "monoclinic": "m",
+        "orthorhombic": "o",
+        "tetragonal": "t",
+        "trigonal": "h",
+        "p-trigonal": "h",
+        "r-trigonal": "h",
+        "hexagonal": "h",
+        "cubic": "c",
+    }
+    sys_letter = system_map.get(cs, "")
+    if not sys_letter:
+        return ""
+    first_token = str(hall_key or "").strip().split("_", 1)[0]
+    cent = first_token.lstrip("-").upper()[:1]
+    if not cent:
+        return ""
+    if sys_letter in {"m", "o"} and cent in {"A", "B", "C"}:
+        cent = "S"
+    return f"{sys_letter}{cent}"
+
+
 def extract_sg_properties(sgi):
     """All space-group-level properties for one setting.
 
@@ -2648,14 +2711,15 @@ def extract_sg_properties(sgi):
     )
 
     universal_hm = sg_type.universal_hermann_mauguin_symbol()
-    setting = universal_hm.split(":", 1)[1].strip() if ":" in universal_hm else ""
+    setting = _extract_setting_from_universal_hm(universal_hm)
     asu = sgi.direct_space_asu()
     asu_shape_only = asu.shape_only()
     asu_ascii = _asu_cuts_ascii(asu.cuts)
     asu_shape_only_ascii = _asu_cuts_ascii(asu_shape_only.cuts)
 
-    schoenflies = match.schoenflies()
-    schoenflies_latex = schoenflies_to_latex(schoenflies)
+    schoenflies_raw = match.schoenflies()
+    schoenflies = schoenflies_to_cif_ascii(schoenflies_raw)
+    schoenflies_latex = schoenflies_to_latex(schoenflies_raw)
     schoenflies_html = latex_to_html(schoenflies_latex)
 
     return {
@@ -2866,6 +2930,7 @@ def main():
             "setting_plaintext": _n_c_to_setting_plaintext(n_c, props["crystal_system"]),
             "it_number": ita,
             "it_number_enantiomorphic": ENANTIOMORPHIC_PARTNER.get(ita),
+            "bravais_type": _bravais_type(props["crystal_system"], hall_key),
             "hall_entry": hall_key,
             "hall": hall_ascii,
             "spglib_hall_numbers": spglib_hall_numbers,

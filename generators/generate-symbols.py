@@ -34,7 +34,10 @@ SYMBOLS_JSONLD_CONTEXT = [
             "https://schemas.optimade.org/defs/v1.2/properties/optimade/structures/"
             "space_group_it_number"
         ),
-        "hm_full": "urn:data-generators:hm_full",
+        "hm_full": (
+            "https://www.iucr.org/__data/iucr/cifdic_html/2/cif_sym.dic/"
+            "Ispace_group.name_H-M_full.html"
+        ),
         "n:c": "urn:data-generators:n_c",
         "items": "urn:data-generators:symbols_items",
     },
