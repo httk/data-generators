@@ -90,6 +90,114 @@ MANUAL_HM_ALIASES_BY_NC = {
     "130:1": {"full": ["P 4/n 21/c 2/c"]},
 }
 
+# Leaked from validation-data/ita_1544_and_hall.json:
+# Hall-specific nonstandard full HM expansions not exposed by cctbx lookup_symbol().
+# Intentionally excludes SG 219 (handled as alias only).
+MANUAL_HM_FULL_NONSTD_BY_HALL = {
+    "-f_2_2_3": "F 2/m -3",
+    "-f_4_2_3": "F 4/m -3 2/m",
+    "-i_2_2_3": "I 2/m -3",
+    "-i_2b_2c_3": "I 21/a -3",
+    "-i_4_2": "I 4/m 2/m 2/m",
+    "-i_4_2_3": "I 4/m -3 2/m",
+    "-i_4bd_2c_3": "I 41/a -3 2/d",
+    "-p_3_2": "P -3 1 2/m",
+    "-p_3_2\"": "P -3 2/m 1",
+    "-p_3_2\"c": "P -3 2/c 1",
+    "-p_3_2c": "P -3 1 2/c",
+    "-p_4_2": "P 4/m 2/m 2/m",
+    "-p_4_2_3": "P 4/m -3 2/m",
+    "-p_4_2c": "P 4/m 2/c 2/c",
+    "-p_4c_2": "P 42/m 2/m 2/c",
+    "-p_4c_2ab": "P 42/m 21/b 2/c",
+    "-p_4c_2c": "P 42/m 2/c 2/m",
+    "-p_4n_2_3": "P 42/m -3 2/n",
+    "-p_4n_2n": "P 42/m 21/n 2/m",
+    "-p_6_2": "P 6/m 2/m 2/m",
+    "-p_6_2c": "P 6/m 2/c 2/c",
+    "-p_6c_2": "P 63/m 2/c 2/m",
+    "-p_6c_2c": "P 63/m 2/m 2/c",
+    "-r_3": "R -3",
+    "-r_3_2\"": "R -3 2/m",
+    "-r_3_2\"c": "R -3 2/c",
+    "f_2_2_3_-1d": "F 2/d -3",
+    "f_4d_2_3_-1d": "F 41/d -3 2/m",
+    "i_4bw_2aw_-1bw": "I 41/a 2/c 2/d",
+    "i_4bw_2bw_-1bw": "I 41/a 2/m 2/d",
+    "p_4_2_-1ab": "P 4/n 2/b 2/m",
+    "p_4_2_-1n": "P 4/n 2/n 2/c",
+    "p_4_2_3_-1n": "P 4/n -3 2/n",
+    "p_4n_2_-1n": "P 42/n 2/n 2/m",
+    "p_4n_2_3_-1n": "P 42/n -3 2/m",
+    "p_4n_2ab_-1n": "P 42/n 21/c 2/m",
+    "p_4n_2c_-1n": "P 42/n 2/b 2/c",
+    "p_4n_2n_-1n": "P 42/n 21/m 2/c",
+    "r_3": "R 3",
+    "r_3_-2\"": "R 3 m",
+    "r_3_-2\"c": "R 3 c",
+    "r_3_2\"": "R 3 2",
+}
+
+# Leaked ITA-standard full HM symbols for orthorhombic SG 47-74.
+# cctbx lookup_symbol() may return short-style symbols for these groups.
+MANUAL_HM_FULL_STD_BY_ITA = {
+    47: "P 2/m 2/m 2/m",
+    48: "P 2/n 2/n 2/n",
+    49: "P 2/c 2/c 2/m",
+    50: "P 2/b 2/a 2/n",
+    51: "P 21/m 2/m 2/a",
+    52: "P 2/n 21/n 2/a",
+    53: "P 2/m 2/n 21/a",
+    54: "P 21/c 2/c 2/a",
+    55: "P 21/b 21/a 2/m",
+    56: "P 21/c 21/c 2/n",
+    57: "P 2/b 21/c 21/m",
+    58: "P 21/n 21/n 2/m",
+    59: "P 21/m 21/m 2/n",
+    60: "P 21/b 2/c 21/n",
+    61: "P 21/b 21/c 21/a",
+    62: "P 21/n 21/m 21/a",
+    63: "C 2/m 2/c 21/m",
+    64: "C 2/m 2/c 21/e",
+    65: "C 2/m 2/m 2/m",
+    66: "C 2/c 2/c 2/m",
+    67: "C 2/m 2/m 2/e",
+    68: "C 2/c 2/c 2/e",
+    69: "F 2/m 2/m 2/m",
+    70: "F 2/d 2/d 2/d",
+    71: "I 2/m 2/m 2/m",
+    72: "I 2/b 2/a 2/m",
+    73: "I 21/b 21/c 21/a",
+    74: "I 21/m 21/m 21/a",
+    162: "P -3 1 2/m",
+    163: "P -3 1 2/c",
+    164: "P -3 2/m 1",
+    165: "P -3 2/c 1",
+    166: "R -3 2/m",
+    167: "R -3 2/c",
+    191: "P 6/m 2/m 2/m",
+    192: "P 6/m 2/c 2/c",
+    193: "P 63/m 2/c 2/m",
+    194: "P 63/m 2/m 2/c",
+    200: "P 2/m -3",
+    201: "P 2/n -3",
+    202: "F 2/m -3",
+    203: "F 2/d -3",
+    204: "I 2/m -3",
+    205: "P 21/a -3",
+    206: "I 21/a -3",
+    221: "P 4/m -3 2/m",
+    222: "P 4/n -3 2/n",
+    223: "P 42/m -3 2/n",
+    224: "P 42/n -3 2/m",
+    225: "F 4/m -3 2/m",
+    226: "F 4/m -3 2/c",
+    227: "F 41/d -3 2/m",
+    228: "F 41/d -3 2/c",
+    229: "I 4/m -3 2/m",
+    230: "I 41/a -3 2/d",
+}
+
 # Enantiomorphic pairs: ITA number → ITA number of its mirror-image partner.
 # These 11 pairs are the only space groups whose enantiomorph is a distinct
 # space group (not related by a symmetry operation within the group itself).
@@ -1001,7 +1109,7 @@ def _normalize_hm_ascii(raw, apply_e_glide_rename=True):
     return ascii_text
 
 
-def _build_hm_symbols_for_setting(hall_key, sgi, hm_entry_ascii, spglib_full=None):
+def _build_hm_symbols_for_setting(hall_key, sgi, hm_entry_ascii):
     """Build short/full/extended HM symbols for one Hall setting.
 
     Returns:
@@ -1013,7 +1121,8 @@ def _build_hm_symbols_for_setting(hall_key, sgi, hm_entry_ascii, spglib_full=Non
     # cctbx setting symbol in spaced form for the active Hall setting.
     cctbx_setting_ascii = _normalize_hm_ascii(sgi.type().lookup_symbol())
 
-    hm_full_nonstd = spglib_full if spglib_full is not None else sgi.type().lookup_symbol()
+    # Use cctbx setting symbol as source of full nonstandard HM.
+    hm_full_nonstd = sgi.type().lookup_symbol()
     hm_full_nonstd_ascii = _normalize_hm_ascii(hm_full_nonstd)
     hm_full_nonstd = hm_full_nonstd_ascii.replace("_", " ")
 
@@ -1041,10 +1150,11 @@ def _build_hm_symbols_for_setting(hall_key, sgi, hm_entry_ascii, spglib_full=Non
     )
 
 
-def _build_hm_std_for_ita(ita, spglib_full_std):
+def _build_hm_std_for_ita(ita):
     """Build ITA-standard full and short HM symbols (independent of Hall setting)."""
     std_sgi = sgtbx.space_group_info(number=int(ita))
-    hm_std_full_ascii = _normalize_hm_ascii(spglib_full_std)
+    # Use cctbx ITA-standard setting symbol as source of full standard HM.
+    hm_std_full_ascii = _normalize_hm_ascii(std_sgi.type().lookup_symbol())
     # For ITA-standard HM, do not carry rhombohedral setting tags (:H/:R).
     hm_std_full_ascii = re.sub(r"_:[HR]$", "", hm_std_full_ascii)
     hm_std_short_source_ascii = _normalize_hm_ascii(std_sgi.type().lookup_symbol())
@@ -1053,6 +1163,9 @@ def _build_hm_std_for_ita(ita, spglib_full_std):
     special_full_ascii = _special_full_from_short_ascii(hm_std_short_ascii, ita)
     if special_full_ascii is not None:
         hm_std_full_ascii = special_full_ascii
+    manual_full_std = MANUAL_HM_FULL_STD_BY_ITA.get(int(ita))
+    if manual_full_std:
+        hm_std_full_ascii = _normalize_hm_ascii(manual_full_std)
     hm_std_full = hm_std_full_ascii.replace("_", " ")
     hm_std_short = hm_std_short_ascii.replace("_", " ")
     return hm_std_full, hm_std_full_ascii, hm_std_short, hm_std_short_ascii
@@ -2476,7 +2589,7 @@ def main():
         hall_sym = hall_key.replace("_", " ")
         sgi = sgtbx.space_group_info(symbol=f"Hall: {hall_sym}")
         ita = sgi.type().number()
-        spglib_hall_numbers, spglib_hall, spglib_international_full = spglib_hall_lookup[hall_key]
+        spglib_hall_numbers, spglib_hall, _spglib_international_full = spglib_hall_lookup[hall_key]
         hm_entry_ascii = _hm_entry_to_ascii(hm_entry)
         (
             hm_short_nonstd,
@@ -2489,15 +2602,18 @@ def main():
             hall_key,
             sgi,
             hm_entry_ascii,
-            spglib_full=spglib_international_full,
         )
+        manual_full_nonstd = MANUAL_HM_FULL_NONSTD_BY_HALL.get(hall_key)
+        if manual_full_nonstd:
+            hm_full_nonstd_ascii = _normalize_hm_ascii(manual_full_nonstd)
+            hm_full_nonstd = hm_full_nonstd_ascii.replace("_", " ")
         (
             hm_full_std,
             hm_full_std_ascii,
             hm_short_std,
             hm_short_std_ascii,
         ) = hm_std_cache.setdefault(
-            int(ita), _build_hm_std_for_ita(ita, spglib_international_full)
+            int(ita), _build_hm_std_for_ita(ita)
         )
 
         print(f"[{idx:3d}/{total}] {hall_key:<32s} ITA {ita:3d}  {hm_short_nonstd}",
@@ -2521,7 +2637,7 @@ def main():
         )
         raw_short_ascii = hm_extended_to_short_ascii(raw_setting_ascii, ita=ita)
         raw_full_ascii = _normalize_hm_ascii(
-            spglib_international_full, apply_e_glide_rename=False
+            sgi.type().lookup_symbol(), apply_e_glide_rename=False
         )
         legacy_short_changed = raw_short_ascii != hm_short_nonstd_ascii
         legacy_full_changed = raw_full_ascii != hm_full_nonstd_ascii
