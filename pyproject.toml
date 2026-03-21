@@ -7,9 +7,16 @@ name = "data-generators"
 version = "1.0"
 description = "Data generators for httk crystallographic datasets."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 authors = [{ name = "Rickard Armiento" }]
 license = { file = "LICENSE" }
+dependencies = [
+  "numpy",
+  "scipy",
+  "cctbx-base==2025.11",
+  "spglib==2.7.0",
+  "spgrep==0.5.0",
+]
 
 [project.urls]
 Repository = "https://github.com/httk/data-generators"
