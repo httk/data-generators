@@ -88,16 +88,6 @@ _DATASET_METADATA = {
         "Constraint systems derived from standard Bärnighausen transforms for fast backward-lift solving.",
         (),
     ),
-    "barnighausen_std_canonical_orbit_origins": (
-        "Canonical Orbit Origins (Standard)",
-        "Parent orbit-member origin indices that map to canonical subgroup orbit member 0 for each standard transform.",
-        (),
-    ),
-    "barnighausen_std_piece_mapping_images": (
-        "Piece Mapping Images (Standard)",
-        "Piece-local parent-to-subgroup mapping image tables aligned with standard transforms.",
-        (),
-    ),
     "cell_commensurator_std": (
         "Cell Commensurator (Standard)",
         "Standard-setting affine commensurator transforms grouped by ITA number.",
