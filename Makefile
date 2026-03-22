@@ -42,7 +42,7 @@ data/cell_commensurator_hall.json.gz:
 	cd data && $(PYTHON) ../generators/generate_cell_commensurator_hall.py
 
 data/transformations_hall.json.gz: data/symmetry_basics.json.gz data/continuous_euclidian_normalizer_hall.json.gz data/cell_commensurator_hall.json.gz data/barnighausen_hall.json.gz
-	cd data && $(PYTHON) ../generators/generate_normalizers.py
+	cd data && $(PYTHON) ../generators/generate_transformations_hall.py
 
 data/transformations_std.json.gz: data/barnighausen_std.json.gz data/backward_lift_criteria_std.json.gz data/cell_commensurator_std.json.gz data/transformations_hall.json.gz data/std_to_hall_entry.json.gz
 	cd data && $(PYTHON) ../generators/generate_transformations_std.py
@@ -51,7 +51,7 @@ data/continuous_euclidian_normalizer_hall.json.gz: data/symmetry_basics.json.gz
 	cd data && $(PYTHON) ../generators/generate_continuous_euclidian_normalizer_hall.py
 
 data/std_to_hall_entry.json.gz: data/symmetry_basics.json.gz
-	cd data && $(PYTHON) ../generators/generate_ita_to_hall_entry.py
+	cd data && $(PYTHON) ../generators/generate_std_to_hall_entry.py
 
 data/spglib_settings.json.gz:
 	cd data && $(PYTHON) ../generators/generate_spglib_settings.py
