@@ -21,8 +21,11 @@ data/spgpinfo_sitesym_orbits_affine.json.gz:
 
 #echo '7ebc884a5f76eacdc511ff41573cfec15fa4f0d3a640ab16a78dca55963f19ef data/spgpinfo_sitesym_orbits_affine.json' | sha256sum -c -
 
-data/symmetry_basics.json.gz: generators/symbols-raw.json generators/hall_aliases.json
-	cd data && $(PYTHON) ../generators/generate_basics_hall.py
+$(BUILD_DATA_DIR)/pointgroup_basics.json.gz: | $(BUILD_DATA_DIR)
+	cd data && $(PYTHON) ../generators/generate_pointgroup_basics.py --output ../$(BUILD_DATA_DIR)/pointgroup_basics.json.gz
+
+data/symmetry_basics.json.gz: generators/symbols-raw.json generators/hall_aliases.json $(BUILD_DATA_DIR)/pointgroup_basics.json.gz
+	cd data && $(PYTHON) ../generators/generate_basics_hall.py --pointgroup-basics ../$(BUILD_DATA_DIR)/pointgroup_basics.json.gz
 
 data/symbols.json.gz: generators/symbols-raw.json
 	cd data && $(PYTHON) ../generators/generate-symbols.py
