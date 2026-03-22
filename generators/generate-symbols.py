@@ -164,10 +164,10 @@ def main() -> int:
         context=SYMBOLS_JSONLD_CONTEXT,
         title="Hall/ITA HM Symbols",
         description=(
-            "Standard crystallographic symbols from: International Tables for "
+            "Standard crystallographic symbols based on International Tables for "
             "Crystallography (2016). Volume A, Space-group symmetry. ISBN: "
             "978-0-470-97423-0, https://doi.org/10.1107/97809553602060000114, "
-            "table 1.5.4.4; and International Tables for Crystallography "
+            "table 1.5.4.4, with Hall symbols validated against International Tables for Crystallography "
             "(2006). Volume B, Reciprocal space.  ISBN: 978-0-7923-6592-1, "
             "https://doi.org/10.1107/97809553602060000102, table A1.4.2.7."
         ),

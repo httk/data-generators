@@ -118,6 +118,11 @@ _DATASET_METADATA = {
         "Continuous allowed origin-shift subspace basis vectors per Hall setting.",
         ("cctbx",),
     ),
+    "continuous_euclidian_normalizer_std": (
+        "Continuous Euclidean Normalizer (Standard)",
+        "Continuous allowed origin-shift subspace basis vectors per standard ITA setting.",
+        ("cctbx",),
+    ),
     "std_to_hall_entry": (
         "Standard to Reference Hall Mapping",
         "Mapping from standard ITA space-group number to chosen reference Hall entry.",

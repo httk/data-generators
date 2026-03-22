@@ -2848,22 +2848,31 @@ def main():
     args = parser.parse_args()
 
     entries = build_hall_entries()
-    try:
-        hall_alias_map = load_json(args.hall_aliases)
-    except FileNotFoundError:
-        hall_alias_map = {}
-    try:
-        hm_symbols_by_nc, hm_symbols_by_hall, hm_symbols_by_ita = _load_hm_symbols(
-            args.hm_symbols
-        )
-    except FileNotFoundError:
-        hm_symbols_by_nc, hm_symbols_by_hall, hm_symbols_by_ita = {}, {}, {}
+    hall_alias_map = load_json(args.hall_aliases)
+    hm_symbols_by_nc, hm_symbols_by_hall, hm_symbols_by_ita = _load_hm_symbols(
+        args.hm_symbols
+    )
     if not isinstance(hall_alias_map, dict):
         raise TypeError("hall_aliases payload must be a JSON object mapping hall keys")
 
-    reverse_hall_aliases: dict[str, list[str]] = {}
+    normalized_hall_alias_map: dict[str, list[str]] = {}
     for src, dst in hall_alias_map.items():
-        reverse_hall_aliases.setdefault(str(dst), []).append(str(src))
+        src_key = str(src)
+        if isinstance(dst, str):
+            dst_values = [dst]
+        elif isinstance(dst, list):
+            dst_values = [str(v) for v in dst]
+        else:
+            raise TypeError(
+                "hall_aliases values must be a string or list of strings: "
+                f"{src_key!r} -> {dst!r}"
+            )
+        normalized_hall_alias_map[src_key] = dst_values
+
+    reverse_hall_aliases: dict[str, list[str]] = {}
+    for src, dst_values in normalized_hall_alias_map.items():
+        for dst in dst_values:
+            reverse_hall_aliases.setdefault(str(dst), []).append(src)
 
     spglib_hall_lookup = build_spglib_hall_lookup()
     total = len(entries)
@@ -3090,9 +3099,9 @@ def main():
                 _hm_latex_to_html(h) for h in entry["hm_extended_aliases_latex"]
             ]
         hall_aliases = set()
-        mapped = hall_alias_map.get(hall_key)
-        if mapped and mapped != hall_key:
-            hall_aliases.add(str(mapped))
+        for mapped in normalized_hall_alias_map.get(hall_key, []):
+            if mapped != hall_key:
+                hall_aliases.add(str(mapped))
         for alias in reverse_hall_aliases.get(hall_key, []):
             if alias != hall_key:
                 hall_aliases.add(alias)

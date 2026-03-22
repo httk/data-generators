@@ -7,6 +7,7 @@ Top-level collections (all keyed by ITA number as string):
 - barnighausen
 - backward_lift_criteria
 - cell_commensurator
+- continuous_normalizer
 - affine_normalizer
 """
 
@@ -46,6 +47,15 @@ def _parse_args():
         default=Path("cell_commensurator_std.json.gz"),
         help=(
             "Path to cell_commensurator_std.json.gz "
+            "(falls back to .json if present)"
+        ),
+    )
+    parser.add_argument(
+        "--continuous-euclidian-normalizer-std",
+        type=Path,
+        default=Path("continuous_euclidian_normalizer_std.json.gz"),
+        help=(
+            "Path to continuous_euclidian_normalizer_std.json.gz "
             "(falls back to .json if present)"
         ),
     )
@@ -91,6 +101,8 @@ def main():
     backward_lift_std = load_json(args.backward_lift_criteria_std)
     print(f"Loading {args.cell_commensurator_std} ...", flush=True)
     cell_comm_std = load_json(args.cell_commensurator_std)
+    print(f"Loading {args.continuous_euclidian_normalizer_std} ...", flush=True)
+    continuous_std = load_json(args.continuous_euclidian_normalizer_std)
     print(f"Loading {args.transformations_hall} ...", flush=True)
     transformations_hall = load_json(args.transformations_hall)
     print(f"Loading {args.std_to_hall} ...", flush=True)
@@ -102,6 +114,7 @@ def main():
     all_ita.update(str(k) for k in barnighausen_std.keys())
     all_ita.update(str(k) for k in backward_lift_std.keys())
     all_ita.update(str(k) for k in cell_comm_std.keys())
+    all_ita.update(str(k) for k in continuous_std.keys())
     all_ita.update(str(k) for k in std_to_hall.keys())
 
     ordered_itas = _ordered_ita_keys(all_ita)
@@ -109,6 +122,7 @@ def main():
     out_barnighausen = {ita: barnighausen_std.get(ita, {}) for ita in ordered_itas}
     out_backward = {ita: backward_lift_std.get(ita, {}) for ita in ordered_itas}
     out_cell_comm = {ita: cell_comm_std.get(ita, {}) for ita in ordered_itas}
+    out_continuous = {ita: continuous_std.get(ita, {}) for ita in ordered_itas}
 
     out_affine = {}
     missing_hall = []
@@ -134,6 +148,7 @@ def main():
             "barnighausen": out_barnighausen,
             "backward_lift_criteria": out_backward,
             "cell_commensurator": out_cell_comm,
+            "continuous_normalizer": out_continuous,
             "affine_normalizer": out_affine,
         },
         pretty=args.pretty,

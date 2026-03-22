@@ -49,10 +49,10 @@ def _parse_args():
         help="Path to transformations_hall.json.gz (falls back to .json if present)",
     )
     parser.add_argument(
-        "--cell-commensurator",
+        "--transformations-std",
         type=Path,
-        default=Path("cell_commensurator_std.json.gz"),
-        help="Path to cell_commensurator_std.json.gz (falls back to .json if present)",
+        default=Path("transformations_std.json.gz"),
+        help="Path to transformations_std.json.gz (falls back to .json if present)",
     )
     parser.add_argument(
         "--ita-to-hall",
@@ -257,7 +257,8 @@ def main():
 
     normalizer_payload = load_json(args.normalizers)
     normalizer_data = _euclidian_collection(normalizer_payload)
-    comm_data = load_json(args.cell_commensurator)
+    transformations_std = load_json(args.transformations_std)
+    comm_data = transformations_std["cell_commensurator"]
     ita_to_hall = load_json(args.ita_to_hall)
 
     output = {}
