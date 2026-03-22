@@ -43,10 +43,10 @@ def _parse_args():
         )
     )
     parser.add_argument(
-        "--euclidian-normalizer",
+        "--normalizers",
         type=Path,
-        default=Path("euclidian_normalizer.json.gz"),
-        help="Path to euclidian_normalizer.json.gz (falls back to .json if present)",
+        default=Path("transformations_hall.json.gz"),
+        help="Path to transformations_hall.json.gz (falls back to .json if present)",
     )
     parser.add_argument(
         "--cell-commensurator",
@@ -57,8 +57,8 @@ def _parse_args():
     parser.add_argument(
         "--ita-to-hall",
         type=Path,
-        default=Path("ita_to_hall_entry.json.gz"),
-        help="Path to ita_to_hall_entry.json.gz (falls back to .json if present)",
+        default=Path("std_to_hall_entry.json.gz"),
+        help="Path to std_to_hall_entry.json.gz (falls back to .json if present)",
     )
     parser.add_argument(
         "--output",
@@ -215,11 +215,23 @@ def _comm_origin_shift(item: dict):
     return shift
 
 
-def _build_affine_images_for_ita(ita: int, hall_entry: str, euclidian_data: dict, comm_data: dict):
+def _euclidian_symops_for_hall(normalizer_data: dict, hall_entry: str):
+    payload = normalizer_data[hall_entry]
+    # Backward compatible with old euclidian_normalizer.json payload shape.
+    if "euclidian_normalizer" in payload:
+        return payload["euclidian_normalizer"]["symops"]
+    return payload["symops"]
+
+
+def _euclidian_collection(payload: dict) -> dict:
+    return payload["euclidian_normalizer"]
+
+
+def _build_affine_images_for_ita(ita: int, hall_entry: str, normalizer_data: dict, comm_data: dict):
     base_ops = [(_identity(), _zero())]
     base_ops.extend(
         (_qmat(symop["R"]), _qvec(symop["t"]))
-        for symop in euclidian_data[hall_entry]["euclidian_normalizer"]["symops"]
+        for symop in _euclidian_symops_for_hall(normalizer_data, hall_entry)
     )
     base_ops.extend(
         _invert((_qmat(_comm_transform_matrix(item)), _qvec(_comm_origin_shift(item))))
@@ -243,7 +255,8 @@ def _build_affine_images_for_ita(ita: int, hall_entry: str, euclidian_data: dict
 def main():
     args = _parse_args()
 
-    euclidian_data = load_json(args.euclidian_normalizer)
+    normalizer_payload = load_json(args.normalizers)
+    normalizer_data = _euclidian_collection(normalizer_payload)
     comm_data = load_json(args.cell_commensurator)
     ita_to_hall = load_json(args.ita_to_hall)
 
@@ -254,7 +267,7 @@ def main():
         output[ita_str] = _build_affine_images_for_ita(
             ita,
             hall_entry,
-            euclidian_data,
+            normalizer_data,
             comm_data,
         )
 

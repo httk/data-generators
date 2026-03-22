@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate a JSON map from ITA number to reference Hall entry.
+"""Generate a JSON map from standard ITA number to reference Hall entry.
 
 Input:
   symmetry_basics.json (Hall-entry keyed database)
@@ -23,7 +23,7 @@ from json_io import load_symmetry_basics, resolve_output_path, write_jsonld_entr
 
 def _parse_args():
     parser = argparse.ArgumentParser(
-        description="Generate ITA number -> reference Hall entry mapping."
+        description="Generate standard ITA number -> reference Hall entry mapping."
     )
     parser.add_argument(
         "--symmetry-basics",
@@ -35,7 +35,7 @@ def _parse_args():
         "--output",
         type=Path,
         default=None,
-        help="Output path (default: ita_to_hall_entry.json.gz, or .json with --pretty)",
+        help="Output path (default: std_to_hall_entry.json.gz, or .json with --pretty)",
     )
     parser.add_argument(
         "--pretty",
@@ -72,7 +72,7 @@ def main():
 
     ordered = {str(i): mapping[str(i)] for i in range(1, 231)}
 
-    out_path = resolve_output_path(args.output, "ita_to_hall_entry", args.pretty)
+    out_path = resolve_output_path(args.output, "std_to_hall_entry", args.pretty)
     write_jsonld_entries(out_path, ordered, pretty=args.pretty, ensure_ascii=False)
 
     print(f"Wrote {out_path} ({len(ordered)} ITA->Hall mappings)")

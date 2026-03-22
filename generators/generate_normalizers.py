@@ -1,0 +1,535 @@
+#!/usr/bin/env python3
+"""Generate Hall-keyed transformation datasets.
+
+This combines the previous Euclidian-normalizer dataset with a full
+deduplicated affine normalizer:
+
+{
+  "euclidian_normalizer": {
+    "<hall_entry>": { ... }
+  },
+  "affine_normalizer": {
+    "<hall_entry>": {
+      "symop_count": <int>,
+      "n_ops": <int>,
+      "symops": [
+        {
+          "xyz": "...",
+          "R": [["...", "...", "..."], ...],
+          "t": ["...", "...", "..."],
+          "compatible_systems": ["..."]
+        },
+        ...
+      ]
+    }
+  },
+  "continuous_normalizer": {
+    "<hall_entry>": { ... }
+  },
+  "cell_commensurator": {
+    "<hall_entry>": { ... }
+  },
+  "barnighausen": {
+    "<hall_entry>": { ... }
+  }
+}
+"""
+
+from __future__ import annotations
+
+import argparse
+import itertools
+import multiprocessing as mp
+import os
+import time
+from fractions import Fraction
+from math import gcd
+from pathlib import Path
+
+from cctbx import sgtbx  # must be imported before numpy
+import numpy as np
+
+from json_io import (
+    load_json,
+    load_symmetry_basics,
+    resolve_output_path,
+    write_jsonld_collections,
+)
+
+_GEN_DIR = Path(__file__).resolve().parent
+_ROOT = _GEN_DIR.parent
+_DATA_DIR = _ROOT / "data"
+
+_ROT_TYPE_LABELS = {
+    1: "1",
+    -1: "-1",
+    2: "2",
+    -2: "m",
+    3: "3",
+    -3: "-3",
+    4: "4",
+    -4: "-4",
+    6: "6",
+    -6: "-6",
+}
+
+_SYSTEM_ORDER = [
+    "triclinic",
+    "monoclinic",
+    "orthorhombic",
+    "tetragonal",
+    "trigonal",
+    "hexagonal",
+    "cubic",
+]
+
+
+def _build_signed_permutation_matrices() -> list[np.ndarray]:
+    result = []
+    for perm in itertools.permutations(range(3)):
+        for signs in itertools.product([-1, 1], repeat=3):
+            m = np.zeros((3, 3), dtype=int)
+            for i, j in enumerate(perm):
+                m[i, j] = signs[i]
+            result.append(m)
+    return result
+
+
+_SIGNED_PERMS = _build_signed_permutation_matrices()
+
+
+def _rot_type_str(r_type):
+    return _ROT_TYPE_LABELS.get(r_type, str(r_type))
+
+
+def _frac_str(num: int, den: int) -> str:
+    return str(Fraction(int(num), int(den)))
+
+
+def _frac_mod1(f: Fraction) -> Fraction:
+    return f - Fraction(int(f)) if f >= 0 else f - Fraction(int(f) - 1)
+
+
+def _lcm(a: int, b: int) -> int:
+    if a == 0 or b == 0:
+        return 0
+    return abs(a * b) // gcd(a, b)
+
+
+def _frac_matvec(R: np.ndarray, v: np.ndarray) -> np.ndarray:
+    return np.array(
+        [sum(Fraction(int(R[i, j])) * v[j] for j in range(3)) for i in range(3)]
+    )
+
+
+def _compatible_crystal_systems(R: np.ndarray) -> list[str]:
+    result = []
+
+    if np.array_equal(R, np.eye(3, dtype=int)) or np.array_equal(R, -np.eye(3, dtype=int)):
+        result.append("triclinic")
+
+    if (
+        R[1, 0] == 0
+        and R[1, 2] == 0
+        and abs(R[1, 1]) == 1
+        and R[0, 1] == 0
+        and R[2, 1] == 0
+    ):
+        sub = R[np.ix_([0, 2], [0, 2])]
+        if sub[0, 1] == 0 and sub[1, 0] == 0:
+            result.append("monoclinic")
+
+    if all(R[i, j] == 0 for i in range(3) for j in range(3) if i != j):
+        result.append("orthorhombic")
+
+    if (
+        R[2, 0] == 0
+        and R[2, 1] == 0
+        and abs(R[2, 2]) == 1
+        and R[0, 2] == 0
+        and R[1, 2] == 0
+    ):
+        sub = R[np.ix_([0, 1], [0, 1])]
+        if np.array_equal(sub.T @ sub, np.eye(2, dtype=int)):
+            result.append("tetragonal")
+
+    if (
+        R[2, 0] == 0
+        and R[2, 1] == 0
+        and abs(R[2, 2]) == 1
+        and R[0, 2] == 0
+        and R[1, 2] == 0
+    ):
+        sub = R[np.ix_([0, 1], [0, 1])].astype(float)
+        g2 = np.array([[1.0, -0.5], [-0.5, 1.0]])
+        if np.allclose(sub.T @ g2 @ sub, g2):
+            result.append("trigonal")
+            result.append("hexagonal")
+
+    if np.array_equal(R.T @ R, np.eye(3, dtype=int)):
+        result.append("cubic")
+
+    return result
+
+
+def _extract_euclidian_symop_payload(s):
+    r_mx = s.r()
+    r_den = int(r_mx.den())
+    r_num = list(r_mx.num())
+    R = [[_frac_str(r_num[3 * i + j], r_den) for j in range(3)] for i in range(3)]
+
+    t_mx = s.t()
+    t_den = int(t_mx.den())
+    t_num = list(t_mx.num())
+    t = [_frac_str(t_num[i], t_den) for i in range(3)]
+
+    ri = sgtbx.rot_mx_info(r_mx)
+    ti = sgtbx.translation_part_info(s)
+
+    return {
+        "xyz": s.as_xyz(),
+        "R": R,
+        "t": t,
+        "rot_type": _rot_type_str(ri.type()),
+        "sense": int(ri.sense()),
+        "axis": [int(v) for v in ri.ev()],
+        "screw_glide": str(ti.intrinsic_part()),
+        "origin_shift": str(ti.origin_shift()),
+    }
+
+
+def _sg_ops_from_cctbx(hall_key: str) -> list[tuple[np.ndarray, np.ndarray]]:
+    hall_symbol = hall_key.replace("_", " ")
+    sgi = sgtbx.space_group_info(symbol=f"Hall: {hall_symbol}")
+    sg = sgi.group()
+    ops = []
+    for s in sg:
+        r_vals = s.r().as_double()
+        R = np.array([int(round(v)) for v in r_vals], dtype=int).reshape(3, 3)
+        t_num = list(s.t().num())
+        t_den = int(s.t().den())
+        t = np.array([Fraction(int(t_num[i]), t_den) for i in range(3)])
+        ops.append((R, t))
+    return ops
+
+
+def _point_group_set(ops: list[tuple[np.ndarray, np.ndarray]]) -> set[tuple[int, ...]]:
+    return {tuple(R.ravel()) for R, _t in ops}
+
+
+def _ops_by_rotation(
+    ops: list[tuple[np.ndarray, np.ndarray]],
+) -> dict[tuple[int, ...], list[np.ndarray]]:
+    d: dict[tuple[int, ...], list[np.ndarray]] = {}
+    for R, t in ops:
+        d.setdefault(tuple(R.ravel()), []).append(t)
+    return d
+
+
+def _is_in_group(
+    R: np.ndarray,
+    t: np.ndarray,
+    by_rot: dict[tuple[int, ...], list[np.ndarray]],
+) -> bool:
+    ts = by_rot.get(tuple(R.ravel()))
+    if ts is None:
+        return False
+    t_mod = np.array([_frac_mod1(c) for c in t])
+    for t_g in ts:
+        if all(_frac_mod1(t_mod[i] - t_g[i]) == 0 for i in range(3)):
+            return True
+    return False
+
+
+def _affine_compose(
+    R1: np.ndarray,
+    t1: np.ndarray,
+    R2: np.ndarray,
+    t2: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    R = R1 @ R2
+    t = _frac_matvec(R1, t2) + t1
+    t = np.array([_frac_mod1(c) for c in t])
+    return R, t
+
+
+def _conjugation_check(
+    R_cand: np.ndarray,
+    t_cand: np.ndarray,
+    ops: list[tuple[np.ndarray, np.ndarray]],
+    by_rot: dict[tuple[int, ...], list[np.ndarray]],
+) -> bool:
+    R_inv = np.array(np.round(np.linalg.inv(R_cand.astype(float))), dtype=int)
+    t_inv = np.array([_frac_mod1(c) for c in -_frac_matvec(R_inv, t_cand)])
+    for R_g, t_g in ops:
+        R_mid, t_mid = _affine_compose(R_cand, t_cand, R_g, t_g)
+        R_conj, t_conj = _affine_compose(R_mid, t_mid, R_inv, t_inv)
+        if not _is_in_group(R_conj, t_conj, by_rot):
+            return False
+    return True
+
+
+def _find_all_normalizer_elements(
+    ops: list[tuple[np.ndarray, np.ndarray]],
+    pg_set: set[tuple[int, ...]],
+    by_rot: dict[tuple[int, ...], list[np.ndarray]],
+) -> list[tuple[np.ndarray, np.ndarray]]:
+    denoms = set()
+    for _R, t in ops:
+        for c in t:
+            denoms.add(c.denominator)
+    base_den = 1
+    for d in denoms:
+        base_den = _lcm(base_den, d)
+    if base_den > 12:
+        base_den = 12
+
+    out: list[tuple[np.ndarray, np.ndarray]] = []
+    for R_cand in _SIGNED_PERMS:
+        R_inv = np.array(np.round(np.linalg.inv(R_cand.astype(float))), dtype=int)
+        pg_ok = True
+        for R_g, _t_g in ops:
+            conj_R = R_cand @ R_g @ R_inv
+            if tuple(conj_R.ravel()) not in pg_set:
+                pg_ok = False
+                break
+        if not pg_ok:
+            continue
+
+        for a, b, c in itertools.product(range(base_den), repeat=3):
+            t_cand = np.array([Fraction(a, base_den), Fraction(b, base_den), Fraction(c, base_den)])
+            if _conjugation_check(R_cand, t_cand, ops, by_rot):
+                out.append((R_cand.copy(), t_cand))
+    return out
+
+
+def _xyz_str(R: np.ndarray, t: np.ndarray) -> str:
+    var_names = ["x", "y", "z"]
+    parts = []
+    for i in range(3):
+        terms = []
+        for j in range(3):
+            c = int(R[i, j])
+            if c == 0:
+                continue
+            v = var_names[j]
+            if c == 1:
+                terms.append(f"+{v}")
+            elif c == -1:
+                terms.append(f"-{v}")
+            else:
+                terms.append(f"{c:+d}*{v}")
+        ti = _frac_mod1(t[i])
+        if ti != 0:
+            terms.append(f"+{ti}" if ti > 0 else str(ti))
+        expr = "".join(terms)
+        if expr.startswith("+"):
+            expr = expr[1:]
+        parts.append(expr or "0")
+    return ",".join(parts)
+
+
+def _affine_sig(R: np.ndarray, t: np.ndarray) -> tuple[tuple[int, ...], tuple[Fraction, ...]]:
+    return tuple(R.ravel()), tuple(_frac_mod1(c) for c in t)
+
+
+def _extract_for_hall(hall_key: str) -> tuple[dict, dict]:
+    hall_symbol = hall_key.replace("_", " ")
+    sgi = sgtbx.space_group_info(symbol=f"Hall: {hall_symbol}")
+
+    eucl_sg = sgi.type().expand_addl_generators_of_euclidean_normalizer(True, True)
+    eucl_symops = [_extract_euclidian_symop_payload(s) for s in eucl_sg]
+    eucl_symops.sort(key=lambda op: op["xyz"])
+
+    ops = _sg_ops_from_cctbx(hall_key)
+    pg_set = _point_group_set(ops)
+    by_rot = _ops_by_rotation(ops)
+    all_aff = _find_all_normalizer_elements(ops, pg_set, by_rot)
+
+    dedup = {}
+    for R, t in all_aff:
+        dedup[_affine_sig(R, t)] = (R, t)
+    aff_symops = []
+    for R, t in dedup.values():
+        t_mod = np.array([_frac_mod1(c) for c in t])
+        systems = _compatible_crystal_systems(R)
+        aff_symops.append(
+            {
+                "xyz": _xyz_str(R, t_mod),
+                "R": [[str(Fraction(int(R[i, j]))) for j in range(3)] for i in range(3)],
+                "t": [str(c) for c in t_mod],
+                "compatible_systems": sorted(systems, key=_SYSTEM_ORDER.index) if systems else [],
+            }
+        )
+    aff_symops.sort(key=lambda op: op["xyz"])
+
+    euclidian_payload = {
+        "centering_translation_vector_count": int(eucl_sg.n_ltr()),
+        "pointgroup_symop_count": int(eucl_sg.n_smx()),
+        "symop_count": int(eucl_sg.order_z()),
+        "n_ops": len(eucl_symops),
+        "symops": eucl_symops,
+    }
+    affine_payload = {
+        "symop_count": len(aff_symops),
+        "n_ops": len(aff_symops),
+        "symops": aff_symops,
+    }
+    return euclidian_payload, affine_payload
+
+
+def _worker_one(hall_key: str):
+    return hall_key, _extract_for_hall(hall_key)
+
+
+def _parse_args():
+    parser = argparse.ArgumentParser(
+        description=(
+            "Generate Euclidian and full affine normalizers for Hall settings, "
+            "keyed by hall_entry."
+        )
+    )
+    parser.add_argument(
+        "--spacegroup-data",
+        type=Path,
+        default=_DATA_DIR / "symmetry_basics.json.gz",
+        help="Path to symmetry_basics.json.gz (falls back to .json if present)",
+    )
+    parser.add_argument(
+        "--continuous-euclidian-normalizer",
+        type=Path,
+        default=_DATA_DIR / "continuous_euclidian_normalizer_hall.json.gz",
+        help=(
+            "Path to continuous_euclidian_normalizer_hall.json.gz "
+            "(falls back to .json if present)"
+        ),
+    )
+    parser.add_argument(
+        "--cell-commensurator",
+        type=Path,
+        default=_DATA_DIR / "cell_commensurator_hall.json.gz",
+        help="Path to cell_commensurator_hall.json.gz (falls back to .json if present)",
+    )
+    parser.add_argument(
+        "--barnighausen",
+        type=Path,
+        default=_DATA_DIR / "barnighausen_hall.json.gz",
+        help="Path to barnighausen_hall.json.gz (falls back to .json if present)",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help=(
+            f"Output path (default: {_DATA_DIR / 'transformations_hall.json.gz'}, "
+            "or .json with --pretty)"
+        ),
+    )
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=os.cpu_count() or 1,
+        help="Worker processes to use (default: all available CPUs)",
+    )
+    parser.add_argument(
+        "--hall-key",
+        action="append",
+        default=[],
+        help="Optional Hall key filter (repeatable).",
+    )
+    parser.add_argument(
+        "--pretty",
+        action="store_true",
+        help="Pretty-print JSON output",
+    )
+    return parser.parse_args()
+
+
+def main():
+    args = _parse_args()
+
+    print(f"Loading {args.spacegroup_data} ...", flush=True)
+    sg_data = load_symmetry_basics(args.spacegroup_data)
+    print(f"Loading {args.continuous_euclidian_normalizer} ...", flush=True)
+    continuous_data = load_json(args.continuous_euclidian_normalizer)
+    print(f"Loading {args.cell_commensurator} ...", flush=True)
+    cell_comm_data = load_json(args.cell_commensurator)
+    print(f"Loading {args.barnighausen} ...", flush=True)
+    barnighausen_data = load_json(args.barnighausen)
+    if args.hall_key:
+        missing = [hk for hk in args.hall_key if hk not in sg_data]
+        if missing:
+            raise KeyError(f"Unknown hall key(s): {missing}")
+        hall_keys = list(args.hall_key)
+    else:
+        hall_keys = list(sg_data.keys())
+
+    total = len(hall_keys)
+    workers = max(1, int(args.workers))
+    print(
+        f"Computing normalizers for {total} Hall entries using {workers} worker(s) ...",
+        flush=True,
+    )
+
+    started = time.time()
+    euclidian_output = {}
+    affine_output = {}
+    if workers == 1:
+        iterator = map(_worker_one, hall_keys)
+        pool = None
+    else:
+        pool = mp.Pool(processes=workers)
+        iterator = pool.imap_unordered(_worker_one, hall_keys)
+
+    try:
+        for done, (hall_key, payload) in enumerate(iterator, 1):
+            euclidian_payload, affine_payload = payload
+            euclidian_output[hall_key] = euclidian_payload
+            affine_output[hall_key] = affine_payload
+            elapsed = time.time() - started
+            rate = done / elapsed if elapsed > 0 else 0.0
+            eta = (total - done) / rate if rate > 0 else 0.0
+            n_e = euclidian_payload["n_ops"]
+            n_a = affine_payload["n_ops"]
+            print(
+                f"  [{done:3d}/{total}] {hall_key:<28s} E={n_e:4d} A={n_a:4d} "
+                f"elapsed={elapsed:7.1f}s eta={eta:7.1f}s",
+                flush=True,
+            )
+    finally:
+        if pool is not None:
+            pool.close()
+            pool.join()
+
+    ordered_euclidian = {hk: euclidian_output[hk] for hk in hall_keys}
+    ordered_affine = {hk: affine_output[hk] for hk in hall_keys}
+    ordered_continuous = {}
+    ordered_cell_commensurator = {}
+    ordered_barnighausen = {}
+    for hk in hall_keys:
+        entry = continuous_data[hk]
+        ordered_continuous[hk] = entry["continuous_euclidian_normalizer"]
+        ordered_cell_commensurator[hk] = cell_comm_data[hk]
+        ordered_barnighausen[hk] = barnighausen_data.get(hk, {})
+
+    out_path = resolve_output_path(
+        args.output, str(_DATA_DIR / "transformations_hall"), args.pretty
+    )
+    print(f"Writing {out_path} ...", flush=True)
+    write_jsonld_collections(
+        out_path,
+        {
+            "euclidian_normalizer": ordered_euclidian,
+            "affine_normalizer": ordered_affine,
+            "continuous_normalizer": ordered_continuous,
+            "cell_commensurator": ordered_cell_commensurator,
+            "barnighausen": ordered_barnighausen,
+        },
+        pretty=args.pretty,
+        ensure_ascii=False,
+    )
+    print(f"Done in {time.time() - started:.1f}s", flush=True)
+
+
+if __name__ == "__main__":
+    main()

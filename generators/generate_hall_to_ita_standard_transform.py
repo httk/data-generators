@@ -91,8 +91,8 @@ def _parse_args():
     parser.add_argument(
         "--ita-to-hall",
         type=Path,
-        default=Path("ita_to_hall_entry.json.gz"),
-        help="Path to ita_to_hall_entry.json.gz (falls back to .json if present)",
+        default=Path("std_to_hall_entry.json.gz"),
+        help="Path to std_to_hall_entry.json.gz (falls back to .json if present)",
     )
     parser.add_argument(
         "--output",

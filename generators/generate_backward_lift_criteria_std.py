@@ -5,7 +5,7 @@ Input tables
 ------------
 - ``barnighausen_std.json.gz`` for the exact chosen subgroup->supergroup
   transforms and split affine maps.
-- ``ita_to_hall_entry.json.gz`` for the reference Hall key of each ITA number.
+- ``std_to_hall_entry.json.gz`` for the reference Hall key of each ITA number.
 - ``symmetry_basics.json.gz`` for exact ``first_orbit`` metadata in the
   reference settings.
 
@@ -90,9 +90,9 @@ def _parse_args():
     parser.add_argument(
         "--ita-to-hall",
         type=Path,
-        default=_DATA_DIR / "ita_to_hall_entry.json.gz",
+        default=_DATA_DIR / "std_to_hall_entry.json.gz",
         help=(
-            "Path to ita_to_hall_entry.json.gz "
+            "Path to std_to_hall_entry.json.gz "
             "(falls back to .json if present)"
         ),
     )

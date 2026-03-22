@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Generate aggregated standard-setting transformation data.
+
+Output: transformations_std.json(.gz)
+
+Top-level collections (all keyed by ITA number as string):
+- barnighausen
+- backward_lift_criteria
+- cell_commensurator
+- affine_normalizer
+"""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+from json_io import load_json, resolve_output_path, write_jsonld_collections
+
+
+def _parse_args():
+    parser = argparse.ArgumentParser(
+        description=(
+            "Aggregate standard-setting transformation datasets into "
+            "transformations_std.json.gz."
+        )
+    )
+    parser.add_argument(
+        "--barnighausen-std",
+        type=Path,
+        default=Path("barnighausen_std.json.gz"),
+        help="Path to barnighausen_std.json.gz (falls back to .json if present)",
+    )
+    parser.add_argument(
+        "--backward-lift-criteria-std",
+        type=Path,
+        default=Path("backward_lift_criteria_std.json.gz"),
+        help=(
+            "Path to backward_lift_criteria_std.json.gz "
+            "(falls back to .json if present)"
+        ),
+    )
+    parser.add_argument(
+        "--cell-commensurator-std",
+        type=Path,
+        default=Path("cell_commensurator_std.json.gz"),
+        help=(
+            "Path to cell_commensurator_std.json.gz "
+            "(falls back to .json if present)"
+        ),
+    )
+    parser.add_argument(
+        "--transformations-hall",
+        type=Path,
+        default=Path("transformations_hall.json.gz"),
+        help="Path to transformations_hall.json.gz (falls back to .json if present)",
+    )
+    parser.add_argument(
+        "--std-to-hall",
+        type=Path,
+        default=Path("std_to_hall_entry.json.gz"),
+        help="Path to std_to_hall_entry.json.gz (falls back to .json if present)",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help=(
+            "Output path (default: transformations_std.json.gz, "
+            "or .json with --pretty)"
+        ),
+    )
+    parser.add_argument(
+        "--pretty",
+        action="store_true",
+        help="Pretty-print JSON output",
+    )
+    return parser.parse_args()
+
+
+def _ordered_ita_keys(keys):
+    return sorted(keys, key=lambda k: int(k))
+
+
+def main():
+    args = _parse_args()
+
+    print(f"Loading {args.barnighausen_std} ...", flush=True)
+    barnighausen_std = load_json(args.barnighausen_std)
+    print(f"Loading {args.backward_lift_criteria_std} ...", flush=True)
+    backward_lift_std = load_json(args.backward_lift_criteria_std)
+    print(f"Loading {args.cell_commensurator_std} ...", flush=True)
+    cell_comm_std = load_json(args.cell_commensurator_std)
+    print(f"Loading {args.transformations_hall} ...", flush=True)
+    transformations_hall = load_json(args.transformations_hall)
+    print(f"Loading {args.std_to_hall} ...", flush=True)
+    std_to_hall = load_json(args.std_to_hall)
+
+    hall_affine = transformations_hall["affine_normalizer"]
+
+    all_ita = set()
+    all_ita.update(str(k) for k in barnighausen_std.keys())
+    all_ita.update(str(k) for k in backward_lift_std.keys())
+    all_ita.update(str(k) for k in cell_comm_std.keys())
+    all_ita.update(str(k) for k in std_to_hall.keys())
+
+    ordered_itas = _ordered_ita_keys(all_ita)
+
+    out_barnighausen = {ita: barnighausen_std.get(ita, {}) for ita in ordered_itas}
+    out_backward = {ita: backward_lift_std.get(ita, {}) for ita in ordered_itas}
+    out_cell_comm = {ita: cell_comm_std.get(ita, {}) for ita in ordered_itas}
+
+    out_affine = {}
+    missing_hall = []
+    for ita in ordered_itas:
+        hall = std_to_hall.get(ita)
+        if hall is None or hall not in hall_affine:
+            out_affine[ita] = {}
+            missing_hall.append((ita, hall))
+        else:
+            out_affine[ita] = hall_affine[hall]
+
+    if missing_hall:
+        print(
+            f"Warning: missing affine_normalizer mapping for {len(missing_hall)} ITA entries",
+            flush=True,
+        )
+
+    out_path = resolve_output_path(args.output, "transformations_std", args.pretty)
+    print(f"Writing {out_path} ...", flush=True)
+    write_jsonld_collections(
+        out_path,
+        {
+            "barnighausen": out_barnighausen,
+            "backward_lift_criteria": out_backward,
+            "cell_commensurator": out_cell_comm,
+            "affine_normalizer": out_affine,
+        },
+        pretty=args.pretty,
+        ensure_ascii=False,
+    )
+    print(f"Wrote {out_path} ({len(ordered_itas)} ITA entries)", flush=True)
+
+
+if __name__ == "__main__":
+    main()

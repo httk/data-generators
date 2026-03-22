@@ -103,14 +103,24 @@ _DATASET_METADATA = {
         "Full Euclidean normalizer operations per Hall setting.",
         ("cctbx",),
     ),
+    "transformations_hall": (
+        "Transformations (Hall)",
+        "Hall-keyed Euclidean, affine, and related transformation datasets.",
+        ("cctbx",),
+    ),
+    "transformations_std": (
+        "Transformations (Standard)",
+        "ITA standard-setting transformation datasets, including projected affine normalizers.",
+        ("cctbx",),
+    ),
     "continuous_euclidian_normalizer_hall": (
         "Continuous Euclidean Normalizer (Hall)",
         "Continuous allowed origin-shift subspace basis vectors per Hall setting.",
         ("cctbx",),
     ),
-    "ita_to_hall_entry": (
-        "ITA to Reference Hall Mapping",
-        "Mapping from ITA space-group number to chosen reference Hall entry.",
+    "std_to_hall_entry": (
+        "Standard to Reference Hall Mapping",
+        "Mapping from standard ITA space-group number to chosen reference Hall entry.",
         (),
     ),
     "spglib_settings": (
