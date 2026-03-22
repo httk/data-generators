@@ -2822,14 +2822,8 @@ def main():
     parser.add_argument(
         "--hall-aliases",
         type=Path,
-        default=Path("hall_aliases.json"),
+        default=Path(__file__).with_name("hall_aliases.json"),
         help="Path to hall_aliases.json(.gz).",
-    )
-    parser.add_argument(
-        "--pointgroup-basics",
-        type=Path,
-        default=Path("pointgroup_basics.json.gz"),
-        help="Path to pointgroup_basics.json.gz (falls back to .json if present)",
     )
     parser.add_argument(
         "--hm-symbols",
@@ -2854,9 +2848,16 @@ def main():
     args = parser.parse_args()
 
     entries = build_hall_entries()
-    pointgroups = load_json(args.pointgroup_basics)
-    hall_alias_map = load_json(args.hall_aliases)
-    hm_symbols_by_nc, hm_symbols_by_hall, hm_symbols_by_ita = _load_hm_symbols(args.hm_symbols)
+    try:
+        hall_alias_map = load_json(args.hall_aliases)
+    except FileNotFoundError:
+        hall_alias_map = {}
+    try:
+        hm_symbols_by_nc, hm_symbols_by_hall, hm_symbols_by_ita = _load_hm_symbols(
+            args.hm_symbols
+        )
+    except FileNotFoundError:
+        hm_symbols_by_nc, hm_symbols_by_hall, hm_symbols_by_ita = {}, {}, {}
     if not isinstance(hall_alias_map, dict):
         raise TypeError("hall_aliases payload must be a JSON object mapping hall keys")
 
@@ -3252,7 +3253,7 @@ def main():
     out_path = resolve_output_path(args.output, "symmetry_basics", args.pretty)
     write_jsonld_collections(
         out_path,
-        {"spacegroups": output, "pointgroups": pointgroups},
+        {"spacegroups": output},
         pretty=args.pretty,
         ensure_ascii=False,
         context=SYMMETRY_BASICS_JSONLD_CONTEXT,

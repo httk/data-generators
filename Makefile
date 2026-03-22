@@ -4,20 +4,20 @@ ITA_EDITORIAL_TARGET := generators/barnighausen_ITA_editorial_choices.json
 
 .PHONY: data clean format format-check typecheck_pyright typecheck lint
 
-data: data/symmetry_basics.json.gz data/symbols.json.gz data/maximal_subgroup_relations.json.gz data/barnighausen_std.json.gz data/backward_lift_criteria_std.json.gz data/cell_commensurator_std.json.gz data/transformations_hall.json.gz data/transformations_std.json.gz data/continuous_euclidian_normalizer_hall.json.gz data/std_to_hall_entry.json.gz data/spglib_settings.json.gz data/hall_to_ita_standard_transform.json.gz data/same_group_affine_images_std.json.gz data/pointgroup_basics.json.gz data/affine_normalizer_cosets.json.gz
+data: data/symmetry_basics.json.gz data/symbols.json.gz data/maximal_subgroup_relations.json.gz data/barnighausen_std.json.gz data/backward_lift_criteria_std.json.gz data/cell_commensurator_std.json.gz data/transformations_hall.json.gz data/transformations_std.json.gz data/continuous_euclidian_normalizer_hall.json.gz data/std_to_hall_entry.json.gz data/spglib_settings.json.gz data/hall_to_ita_standard_transform.json.gz data/same_group_affine_images_std.json.gz data/affine_normalizer_cosets.json.gz
 
 clean:
 	find . -name "*.pyc" -print0 | xargs -0 rm -f
 	find . -name "*~" -print0 | xargs -0 rm -f
 	find . -name "__pycache__" -print0 | xargs -0 rm -rf
-	rm -f */*.json*
+	rm -f data/*.json*
 
 data/spgpinfo_sitesym_orbits_affine.json.gz:
 	cd data && $(PYTHON) ../generators/cctbx_to_orbits_affine.py
 
 #echo '7ebc884a5f76eacdc511ff41573cfec15fa4f0d3a640ab16a78dca55963f19ef data/spgpinfo_sitesym_orbits_affine.json' | sha256sum -c -
 
-data/symmetry_basics.json.gz: data/pointgroup_basics.json.gz
+data/symmetry_basics.json.gz:
 	cd data && $(PYTHON) ../generators/generate_basics_hall.py
 
 data/symbols.json.gz:
@@ -61,9 +61,6 @@ data/hall_to_ita_standard_transform.json.gz: data/symmetry_basics.json.gz data/s
 
 data/same_group_affine_images_std.json.gz: data/transformations_hall.json.gz data/hall_to_ita_standard_transform.json.gz data/std_to_hall_entry.json.gz
 	cd data && $(PYTHON) ../generators/generate_same_group_affine_images_std.py
-
-data/pointgroup_basics.json.gz:
-	cd data && $(PYTHON) ../generators/generate_pointgroup_basics.py
 
 data/affine_normalizer_cosets.json.gz: data/symmetry_basics.json.gz
 	cd data && $(PYTHON) ../generators/generate_affine_normalizer_cosets.py
