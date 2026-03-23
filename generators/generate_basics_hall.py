@@ -3115,7 +3115,8 @@ def main():
         props = extract_sg_properties(sgi)
         crystal_system = str(props.get("crystal_system", "")).strip().lower()
         short_stack = False
-        full_stack = crystal_system in {"monoclinic", "orthorhombic"}
+        # Full HM uses stacked fractions only for SG 3-74 (monoclinic + orthorhombic).
+        full_stack = 3 <= int(ita) <= 74
         extended_stack = crystal_system == "monoclinic"
         conventional_alias_hall_keys[hall_key] = _enumerate_conventional_setting_hall_keys(
             sgi, hall_key
@@ -3237,28 +3238,20 @@ def main():
 
         if short_aliases:
             entry["hm_short_aliases"] = short_aliases
-            entry["hm_short_aliases_latex"] = [
-                spacegroup_symbol_to_latex(s) for s in short_aliases
+            short_alias_triplets = [
+                _hm_symbol_triplet(s, stack_fractions=False) for s in short_aliases
             ]
-            entry["hm_short_aliases_unicode"] = [
-                latex_to_unicode(s) for s in entry["hm_short_aliases_latex"]
-            ]
-            entry["hm_short_aliases_html"] = [
-                _hm_latex_to_html(s) for s in entry["hm_short_aliases_latex"]
-            ]
+            entry["hm_short_aliases_latex"] = [t for _, t, _, _ in short_alias_triplets]
+            entry["hm_short_aliases_unicode"] = [t for _, _, t, _ in short_alias_triplets]
+            entry["hm_short_aliases_html"] = [t for _, _, _, t in short_alias_triplets]
         if full_aliases:
             entry["hm_full_aliases"] = full_aliases
-            entry["hm_full_aliases_latex"] = [
-                hm_to_latex(_normalize_hm_ascii(s, apply_e_glide_rename=False))
-                for s in full_aliases
+            full_alias_triplets = [
+                _hm_symbol_triplet(s, stack_fractions=full_stack) for s in full_aliases
             ]
-            entry["hm_full_aliases_unicode"] = [
-                _compact_unicode(latex_to_unicode(s))
-                for s in entry["hm_full_aliases_latex"]
-            ]
-            entry["hm_full_aliases_html"] = [
-                _hm_latex_to_html(s) for s in entry["hm_full_aliases_latex"]
-            ]
+            entry["hm_full_aliases_latex"] = [t for _, t, _, _ in full_alias_triplets]
+            entry["hm_full_aliases_unicode"] = [t for _, _, t, _ in full_alias_triplets]
+            entry["hm_full_aliases_html"] = [t for _, _, _, t in full_alias_triplets]
         if universal_aliases:
             entry["hm_extended_aliases"] = universal_aliases
             entry["hm_extended_aliases_latex"] = [
@@ -3330,7 +3323,7 @@ def main():
 
     for hall_key, entry in output.items():
         crystal_system = str(entry.get("crystal_system", "")).strip().lower()
-        full_stack = crystal_system in {"monoclinic", "orthorhombic"}
+        full_stack = 3 <= int(entry["it_number"]) <= 74
         extended_stack = crystal_system == "monoclinic"
 
         short_alias_triplets = _alias_triplets_from_entry(
