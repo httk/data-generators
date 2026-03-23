@@ -115,7 +115,7 @@ _SCHOENFLIES_UNICODE = {
 
 def _schoenflies_latex_to_html(s: str) -> str:
     text = str(s or "")
-    text = re.sub(r"\\mathit\{([^{}]*)\}", r"\1", text)
+    text = re.sub(r"\\mathit\{([^{}]*)\}", r"<i>\1</i>", text)
     text = re.sub(
         r"_\{([^{}]*)\}",
         lambda m: "<sub>" + m.group(1) + "</sub>",

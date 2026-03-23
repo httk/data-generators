@@ -1739,8 +1739,10 @@ def _set_hm_text_triplet(entry, prefix, text, stack_fractions=True):
     entry[f"{prefix}_html"] = html_text
 
 
-def _hm_symbol_triplet(text, stack_fractions=True):
-    normalized = _normalize_hm_text(text)
+def _hm_symbol_triplet(text, stack_fractions=True, apply_e_glide_rename=False):
+    normalized = _normalize_hm_text(
+        text, apply_e_glide_rename=apply_e_glide_rename
+    )
     latex_text = _hm_text_to_latex(normalized, stack_fractions=stack_fractions)
     unicode_text = _hm_text_to_unicode(normalized, stack_fractions=stack_fractions)
     html_text = _hm_text_to_html(normalized, stack_fractions=stack_fractions)
@@ -2043,6 +2045,35 @@ def schoenflies_to_latex(s: str) -> str:
     if sup:
         latex += r"^{" + sup + r"}"
     return latex
+
+
+def schoenflies_to_html(s: str) -> str:
+    """Convert a Schoenflies symbol to HTML with italic main symbol."""
+    if not s:
+        return s
+    s = s.strip().replace(" ", "")
+    if not s:
+        return s
+
+    if "^" in s:
+        base, sup = s.split("^", 1)
+    else:
+        base, sup = s, ""
+    if not base:
+        return s
+
+    head = base[0]
+    tail = base[1:]
+    html = f"<i>{head}</i>"
+    if tail:
+        html += f"<sub><i>{tail}</i></sub>"
+    if sup:
+        html += (
+            '<sup style="position: relative; left: -0.5em; top: -0.4em;">'
+            + sup
+            + "</sup>"
+        )
+    return html
 
 
 def schoenflies_to_cif_ascii(s: str) -> str:
@@ -2933,7 +2964,7 @@ def extract_sg_properties(sgi):
     schoenflies_raw = match.schoenflies()
     schoenflies = schoenflies_to_cif_ascii(schoenflies_raw)
     schoenflies_latex = schoenflies_to_latex(schoenflies_raw)
-    schoenflies_html = latex_to_html(schoenflies_latex)
+    schoenflies_html = schoenflies_to_html(schoenflies_raw)
 
     return {
         # Labels and classification

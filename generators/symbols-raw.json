@@ -58,15 +58,15 @@
   {
     "n:c": "5:a1",
     "hm_symbol_short": "C 2",
-    "hm_symbol_full": "C 2 1 1",
-    "hm_symbol_extended": "C 2 1 1\n 21",
+    "hm_symbol_full": "B 2 1 1",
+    "hm_symbol_extended": "B 2 1 1\n 21",
     "inferred": false
   },
   {
     "n:c": "5:a2",
     "hm_symbol_short": "C 2",
-    "hm_symbol_full": "B 2 1 1",
-    "hm_symbol_extended": "B 2 1 1\n 21",
+    "hm_symbol_full": "C 2 1 1",
+    "hm_symbol_extended": "C 2 1 1\n 21",
     "inferred": false
   },
   {
@@ -79,15 +79,15 @@
   {
     "n:c": "5:b1",
     "hm_symbol_short": "C 2",
-    "hm_symbol_full": "A 1 2 1",
-    "hm_symbol_extended": "A 1 2 1\n  21",
+    "hm_symbol_full": "C 1 2 1",
+    "hm_symbol_extended": "C 1 2 1\n  21",
     "inferred": false
   },
   {
     "n:c": "5:b2",
     "hm_symbol_short": "C 2",
-    "hm_symbol_full": "C 1 2 1",
-    "hm_symbol_extended": "C 1 2 1\n  21",
+    "hm_symbol_full": "A 1 2 1",
+    "hm_symbol_extended": "A 1 2 1\n  21",
     "inferred": false
   },
   {
@@ -100,15 +100,15 @@
   {
     "n:c": "5:c1",
     "hm_symbol_short": "C 2",
-    "hm_symbol_full": "B 1 1 2",
-    "hm_symbol_extended": "B 1 1 2\n   21",
+    "hm_symbol_full": "A 1 1 2",
+    "hm_symbol_extended": "A 1 1 2\n   21",
     "inferred": false
   },
   {
     "n:c": "5:c2",
     "hm_symbol_short": "C 2",
-    "hm_symbol_full": "A 1 1 2",
-    "hm_symbol_extended": "A 1 1 2\n   21",
+    "hm_symbol_full": "B 1 1 2",
+    "hm_symbol_extended": "B 1 1 2\n   21",
     "inferred": false
   },
   {
@@ -142,8 +142,8 @@
   {
     "n:c": "7:a1",
     "hm_symbol_short": "P c",
-    "hm_symbol_full": "P c 1 1",
-    "hm_symbol_extended": "P c 1 1",
+    "hm_symbol_full": "P b 1 1",
+    "hm_symbol_extended": "P b 1 1",
     "inferred": false
   },
   {
@@ -156,15 +156,15 @@
   {
     "n:c": "7:a3",
     "hm_symbol_short": "P c",
-    "hm_symbol_full": "P b 1 1",
-    "hm_symbol_extended": "P b 1 1",
+    "hm_symbol_full": "P c 1 1",
+    "hm_symbol_extended": "P c 1 1",
     "inferred": false
   },
   {
     "n:c": "7:b1",
     "hm_symbol_short": "P c",
-    "hm_symbol_full": "P 1 a 1",
-    "hm_symbol_extended": "P 1 a 1",
+    "hm_symbol_full": "P 1 c 1",
+    "hm_symbol_extended": "P 1 c 1",
     "inferred": false
   },
   {
@@ -177,15 +177,15 @@
   {
     "n:c": "7:b3",
     "hm_symbol_short": "P c",
-    "hm_symbol_full": "P 1 c 1",
-    "hm_symbol_extended": "P 1 c 1",
+    "hm_symbol_full": "P 1 a 1",
+    "hm_symbol_extended": "P 1 a 1",
     "inferred": false
   },
   {
     "n:c": "7:c1",
     "hm_symbol_short": "P c",
-    "hm_symbol_full": "P 1 1 b",
-    "hm_symbol_extended": "P 1 1 b",
+    "hm_symbol_full": "P 1 1 a",
+    "hm_symbol_extended": "P 1 1 a",
     "inferred": false
   },
   {
@@ -198,22 +198,22 @@
   {
     "n:c": "7:c3",
     "hm_symbol_short": "P c",
-    "hm_symbol_full": "P 1 1 a",
-    "hm_symbol_extended": "P 1 1 a",
+    "hm_symbol_full": "P 1 1 b",
+    "hm_symbol_extended": "P 1 1 b",
     "inferred": false
   },
   {
     "n:c": "8:a1",
     "hm_symbol_short": "C m",
-    "hm_symbol_full": "C m 1 1",
-    "hm_symbol_extended": "C m 1 1\n b",
+    "hm_symbol_full": "B m 1 1",
+    "hm_symbol_extended": "B m 1 1\n c",
     "inferred": false
   },
   {
     "n:c": "8:a2",
     "hm_symbol_short": "C m",
-    "hm_symbol_full": "B m 1 1",
-    "hm_symbol_extended": "B m 1 1\n c",
+    "hm_symbol_full": "C m 1 1",
+    "hm_symbol_extended": "C m 1 1\n b",
     "inferred": false
   },
   {
@@ -226,15 +226,15 @@
   {
     "n:c": "8:b1",
     "hm_symbol_short": "C m",
-    "hm_symbol_full": "A 1 m 1",
-    "hm_symbol_extended": "A 1 m 1\n  c",
+    "hm_symbol_full": "C 1 m 1",
+    "hm_symbol_extended": "C 1 m 1\n  a",
     "inferred": false
   },
   {
     "n:c": "8:b2",
     "hm_symbol_short": "C m",
-    "hm_symbol_full": "C 1 m 1",
-    "hm_symbol_extended": "C 1 m 1\n  a",
+    "hm_symbol_full": "A 1 m 1",
+    "hm_symbol_extended": "A 1 m 1\n  c",
     "inferred": false
   },
   {
@@ -247,15 +247,15 @@
   {
     "n:c": "8:c1",
     "hm_symbol_short": "C m",
-    "hm_symbol_full": "B 1 1 m",
-    "hm_symbol_extended": "B 1 1 m\n   a",
+    "hm_symbol_full": "A 1 1 m",
+    "hm_symbol_extended": "A 1 1 m\n   b",
     "inferred": false
   },
   {
     "n:c": "8:c2",
     "hm_symbol_short": "C m",
-    "hm_symbol_full": "A 1 1 m",
-    "hm_symbol_extended": "A 1 1 m\n   b",
+    "hm_symbol_full": "B 1 1 m",
+    "hm_symbol_extended": "B 1 1 m\n   a",
     "inferred": false
   },
   {
@@ -436,15 +436,15 @@
   {
     "n:c": "12:a1",
     "hm_symbol_short": "C 2/m",
-    "hm_symbol_full": "C 2/m11",
-    "hm_symbol_extended": "C 2/m11\n   21/b",
+    "hm_symbol_full": "B 2/m11",
+    "hm_symbol_extended": "B 2/m11\n   21/c",
     "inferred": false
   },
   {
     "n:c": "12:a2",
     "hm_symbol_short": "C 2/m",
-    "hm_symbol_full": "B 2/m11",
-    "hm_symbol_extended": "B 2/m11\n   21/c",
+    "hm_symbol_full": "C 2/m11",
+    "hm_symbol_extended": "C 2/m11\n   21/b",
     "inferred": false
   },
   {
@@ -457,15 +457,15 @@
   {
     "n:c": "12:b1",
     "hm_symbol_short": "C 2/m",
-    "hm_symbol_full": "A 1 2/m 1",
-    "hm_symbol_extended": "A 1 2/m 1\n    21/c",
+    "hm_symbol_full": "C 1 2/m 1",
+    "hm_symbol_extended": "C 1 2/m 1\n    21/a",
     "inferred": false
   },
   {
     "n:c": "12:b2",
     "hm_symbol_short": "C 2/m",
-    "hm_symbol_full": "C 1 2/m 1",
-    "hm_symbol_extended": "C 1 2/m 1\n    21/a",
+    "hm_symbol_full": "A 1 2/m 1",
+    "hm_symbol_extended": "A 1 2/m 1\n    21/c",
     "inferred": false
   },
   {
@@ -478,15 +478,15 @@
   {
     "n:c": "12:c1",
     "hm_symbol_short": "C 2/m",
-    "hm_symbol_full": "B 1 1 2/m",
-    "hm_symbol_extended": "B 1 1 2/m\n     21/a",
+    "hm_symbol_full": "A 1 1 2/m",
+    "hm_symbol_extended": "A 1 1 2/m\n     21/b",
     "inferred": false
   },
   {
     "n:c": "12:c2",
     "hm_symbol_short": "C 2/m",
-    "hm_symbol_full": "A 1 1 2/m",
-    "hm_symbol_extended": "A 1 1 2/m\n     21/b",
+    "hm_symbol_full": "B 1 1 2/m",
+    "hm_symbol_extended": "B 1 1 2/m\n     21/a",
     "inferred": false
   },
   {
@@ -499,8 +499,8 @@
   {
     "n:c": "13:a1",
     "hm_symbol_short": "P 2/c",
-    "hm_symbol_full": "P 2/c11",
-    "hm_symbol_extended": "P 2/c11",
+    "hm_symbol_full": "P 2/b11",
+    "hm_symbol_extended": "P 2/b11",
     "inferred": false
   },
   {
@@ -513,15 +513,15 @@
   {
     "n:c": "13:a3",
     "hm_symbol_short": "P 2/c",
-    "hm_symbol_full": "P 2/b11",
-    "hm_symbol_extended": "P 2/b11",
+    "hm_symbol_full": "P 2/c11",
+    "hm_symbol_extended": "P 2/c11",
     "inferred": false
   },
   {
     "n:c": "13:b1",
     "hm_symbol_short": "P 2/c",
-    "hm_symbol_full": "P 1 2/a 1",
-    "hm_symbol_extended": "P 1 2/a 1",
+    "hm_symbol_full": "P 1 2/c 1",
+    "hm_symbol_extended": "P 1 2/c 1",
     "inferred": false
   },
   {
@@ -534,15 +534,15 @@
   {
     "n:c": "13:b3",
     "hm_symbol_short": "P 2/c",
-    "hm_symbol_full": "P 1 2/c 1",
-    "hm_symbol_extended": "P 1 2/c 1",
+    "hm_symbol_full": "P 1 2/a 1",
+    "hm_symbol_extended": "P 1 2/a 1",
     "inferred": false
   },
   {
     "n:c": "13:c1",
     "hm_symbol_short": "P 2/c",
-    "hm_symbol_full": "P 1 1 2/b",
-    "hm_symbol_extended": "P 1 1 2/b",
+    "hm_symbol_full": "P 1 1 2/a",
+    "hm_symbol_extended": "P 1 1 2/a",
     "inferred": false
   },
   {
@@ -555,15 +555,15 @@
   {
     "n:c": "13:c3",
     "hm_symbol_short": "P 2/c",
-    "hm_symbol_full": "P 1 1 2/a",
-    "hm_symbol_extended": "P 1 1 2/a",
+    "hm_symbol_full": "P 1 1 2/b",
+    "hm_symbol_extended": "P 1 1 2/b",
     "inferred": false
   },
   {
     "n:c": "14:a1",
     "hm_symbol_short": "P 21/c",
-    "hm_symbol_full": "P 21/c11",
-    "hm_symbol_extended": "P 21/c11",
+    "hm_symbol_full": "P 21/b11",
+    "hm_symbol_extended": "P 21/b11",
     "inferred": false
   },
   {
@@ -576,15 +576,15 @@
   {
     "n:c": "14:a3",
     "hm_symbol_short": "P 21/c",
-    "hm_symbol_full": "P 21/b11",
-    "hm_symbol_extended": "P 21/b11",
+    "hm_symbol_full": "P 21/c11",
+    "hm_symbol_extended": "P 21/c11",
     "inferred": false
   },
   {
     "n:c": "14:b1",
     "hm_symbol_short": "P 21/c",
-    "hm_symbol_full": "P 1 21/a 1",
-    "hm_symbol_extended": "P 1 21/a 1",
+    "hm_symbol_full": "P 1 21/c 1",
+    "hm_symbol_extended": "P 1 21/c 1",
     "inferred": false
   },
   {
@@ -597,15 +597,15 @@
   {
     "n:c": "14:b3",
     "hm_symbol_short": "P 21/c",
-    "hm_symbol_full": "P 1 21/c 1",
-    "hm_symbol_extended": "P 1 21/c 1",
+    "hm_symbol_full": "P 1 21/a 1",
+    "hm_symbol_extended": "P 1 21/a 1",
     "inferred": false
   },
   {
     "n:c": "14:c1",
     "hm_symbol_short": "P 21/c",
-    "hm_symbol_full": "P 1 1 21/b",
-    "hm_symbol_extended": "P 1 1 21/b",
+    "hm_symbol_full": "P 1 1 21/a",
+    "hm_symbol_extended": "P 1 1 21/a",
     "inferred": false
   },
   {
@@ -618,8 +618,8 @@
   {
     "n:c": "14:c3",
     "hm_symbol_short": "P 21/c",
-    "hm_symbol_full": "P 1 1 21/a",
-    "hm_symbol_extended": "P 1 1 21/a",
+    "hm_symbol_full": "P 1 1 21/b",
+    "hm_symbol_extended": "P 1 1 21/b",
     "inferred": false
   },
   {
@@ -850,7 +850,7 @@
     "n:c": "22",
     "hm_symbol_short": "F 2 2 2",
     "hm_symbol_full": "F 2 2 2",
-    "hm_symbol_extended": "F 2 2 2\n 21 2 21\n 2 21 21\n 21 21 2",
+    "hm_symbol_extended": "F 2 2 2\n 21 21 2\n 2 21 21\n 21 2 21",
     "inferred": false
   },
   {
@@ -1459,21 +1459,21 @@
     "n:c": "42",
     "hm_symbol_short": "F m m 2",
     "hm_symbol_full": "F m m 2",
-    "hm_symbol_extended": "F m m 2\n b a 2\n c n 21\n n c 21",
+    "hm_symbol_extended": "F m m 2\n b a 2\n n c 21\n c n 21",
     "inferred": false
   },
   {
     "n:c": "42:bca",
     "hm_symbol_short": "F m 2 m",
     "hm_symbol_full": "F m m 2",
-    "hm_symbol_extended": "F m 2 m\n c 2 a\n n 21 b\n b 21 n",
+    "hm_symbol_extended": "F m 2 m\n c 2 a\n b 21 n\n n 21 b",
     "inferred": false
   },
   {
     "n:c": "42:cab",
     "hm_symbol_short": "F 2 m m",
     "hm_symbol_full": "F m m 2",
-    "hm_symbol_extended": "F 2 m m\n 2 c b\n 21 a n\n 21 n a",
+    "hm_symbol_extended": "F 2 m m\n 2 c b\n 21 n a\n 21 a n",
     "inferred": false
   },
   {
@@ -2024,9 +2024,9 @@
   },
   {
     "n:c": "61",
-    "hm_symbol_short": "P c a b",
+    "hm_symbol_short": "P b c a",
     "hm_symbol_full": "P 21/b 21/c 21/a",
-    "hm_symbol_extended": "P c a b",
+    "hm_symbol_extended": "P b c a",
     "inferred": false
   },
   {
@@ -2250,49 +2250,49 @@
     "n:c": "68:1",
     "hm_symbol_short": "C c c e",
     "hm_symbol_full": "C 2/c2 /c2 /e",
-    "hm_symbol_extended": "C c c e\n n n a",
+    "hm_symbol_extended": "C c c e\n n n b",
     "inferred": true
   },
   {
     "n:c": "68:1bca",
     "hm_symbol_short": "B b e b",
     "hm_symbol_full": "C 2/c2 /c2 /e",
-    "hm_symbol_extended": "B b e b\n n c n",
+    "hm_symbol_extended": "B b e b\n n a n",
     "inferred": true
   },
   {
     "n:c": "68:1cab",
     "hm_symbol_short": "A e a a",
     "hm_symbol_full": "C 2/c2 /c2 /e",
-    "hm_symbol_extended": "A e a a\n b n n",
+    "hm_symbol_extended": "A e a a\n c n n",
     "inferred": true
   },
   {
     "n:c": "68:2",
     "hm_symbol_short": "C c c e",
     "hm_symbol_full": "C 2/c2 /c2 /e",
-    "hm_symbol_extended": "C c c e\n n n a",
+    "hm_symbol_extended": "C c c e\n n n b",
     "inferred": false
   },
   {
     "n:c": "68:2bca",
     "hm_symbol_short": "B b e b",
     "hm_symbol_full": "C 2/c2 /c2 /e",
-    "hm_symbol_extended": "B b e b\n n c n",
+    "hm_symbol_extended": "B b e b\n n a n",
     "inferred": false
   },
   {
     "n:c": "68:2cab",
     "hm_symbol_short": "A e a a",
     "hm_symbol_full": "C 2/c2 /c2 /e",
-    "hm_symbol_extended": "A e a a\n b n n",
+    "hm_symbol_extended": "A e a a\n c n n",
     "inferred": false
   },
   {
     "n:c": "69",
     "hm_symbol_short": "F m m m",
     "hm_symbol_full": "F 2/m2 /m2 /m",
-    "hm_symbol_extended": "F m m m\n c n a\n n c b\n b a n",
+    "hm_symbol_extended": "F m m m\n b a n\n n c b\n c n a",
     "inferred": false
   },
   {
@@ -2339,9 +2339,9 @@
   },
   {
     "n:c": "73",
-    "hm_symbol_short": "I c a b",
+    "hm_symbol_short": "I b c a",
     "hm_symbol_full": "I 21/b 21/c 21/a",
-    "hm_symbol_extended": "I c a b\n b c a",
+    "hm_symbol_extended": "I b c a\n c a b",
     "inferred": false
   },
   {
