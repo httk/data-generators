@@ -104,6 +104,25 @@ def _raw_hm_value(row: dict, new_key: str, legacy_key: str) -> str:
     return text
 
 
+def _optional_raw_hm_value(row: dict, new_key: str, legacy_key: str) -> str | None:
+    value = row.get(new_key)
+    if value is None:
+        value = row.get(legacy_key)
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def _first_nonempty_line(text: str | None) -> str | None:
+    if not text:
+        return None
+    for line in str(text).splitlines():
+        if line.strip():
+            return line.strip()
+    return None
+
+
 def _build_items(raw_rows: list[dict]) -> list[dict[str, object]]:
     nc_metadata = _build_nc_metadata()
     out: list[dict[str, object]] = []
@@ -116,16 +135,33 @@ def _build_items(raw_rows: list[dict]) -> list[dict[str, object]]:
         metadata = nc_metadata.get(nc.lower())
         if metadata is None:
             raise ValueError(f"No cctbx Hall metadata found for n:c={nc!r}")
-        out.append(
-            {
-                "n:c": metadata["n:c"],
-                "hall": metadata["hall"],
-                "it_number": metadata["it_number"],
-                "hm_short": _raw_hm_value(row, "hm_symbol_short", "hm_short"),
-                "hm_full": _raw_hm_value(row, "hm_symbol_full", "hm_full"),
-                "hm_extended": _raw_hm_value(row, "hm_symbol_extended", "hm_extended"),
-            }
+        item = {
+            "n:c": metadata["n:c"],
+            "hall": metadata["hall"],
+            "it_number": metadata["it_number"],
+            "hm_short": _raw_hm_value(row, "hm_symbol_short", "hm_short"),
+            "hm_full": _raw_hm_value(row, "hm_symbol_full", "hm_full"),
+            "hm_extended": _raw_hm_value(row, "hm_symbol_extended", "hm_extended"),
+        }
+
+        hm_extended_old = _optional_raw_hm_value(
+            row, "hm_symbol_extended_old", "hm_extended_old"
         )
+        if hm_extended_old is not None:
+            item["hm_extended_old"] = hm_extended_old
+            first_line_old = _first_nonempty_line(hm_extended_old)
+            hm_short_old = _optional_raw_hm_value(
+                row, "hm_symbol_short_old", "hm_short_old"
+            ) or first_line_old
+            hm_full_old = _optional_raw_hm_value(
+                row, "hm_symbol_full_old", "hm_full_old"
+            ) or first_line_old
+            if hm_short_old is not None:
+                item["hm_short_old"] = hm_short_old
+            if hm_full_old is not None:
+                item["hm_full_old"] = hm_full_old
+
+        out.append(item)
     return out
 
 

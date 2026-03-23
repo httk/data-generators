@@ -1289,7 +1289,7 @@ _SUBSCRIPT_MAP = {
     "a": "ₐ", "b": "ᵦ", "c": "꜀", "d": "ₔ", "e": "ₑ", "h": "ₕ", "i": "ᵢ", "j": "ⱼ",
     "k": "ₖ", "l": "ₗ", "m": "ₘ", "n": "ₙ", "o": "ₒ",
     "p": "ₚ", "r": "ᵣ", "s": "ₛ", "t": "ₜ", "u": "ᵤ",
-    "v": "ᵥ", "w": "ᪿ", "x": "ₓ",
+    "v": "ᵥ", "w": "ᵩ", "x": "ₓ",
 }
 
 _SUPERSCRIPT_MAP = {
@@ -1770,6 +1770,7 @@ def _load_hm_symbols(path):
         hm_short = row.get("hm_symbol_short", row.get("hm_short"))
         hm_full = row.get("hm_symbol_full", row.get("hm_full"))
         hm_extended = row.get("hm_symbol_extended", row.get("hm_extended"))
+        hm_extended_old = row.get("hm_symbol_extended_old", row.get("hm_extended_old"))
         if hm_short is None or hm_full is None or hm_extended is None:
             raise ValueError(f"HM symbols row missing HM symbol fields: {row!r}")
         normalized_row = {
@@ -1780,6 +1781,8 @@ def _load_hm_symbols(path):
             "hm_full": str(hm_full),
             "hm_extended": str(hm_extended),
         }
+        if hm_extended_old is not None:
+            normalized_row["hm_extended_old"] = str(hm_extended_old)
         by_nc[nc] = normalized_row
         by_hall[normalized_row["hall_entry"]].append(normalized_row)
         by_ita[int(nc.split(":", 1)[0])].append(normalized_row)
@@ -3390,6 +3393,13 @@ def main():
                     tabulated_row["hm_extended"], stack_fractions=extended_stack
                 )
             )
+            if tabulated_row.get("hm_extended_old"):
+                universal_alias_triplets.append(
+                    _hm_symbol_triplet(
+                        tabulated_row["hm_extended_old"],
+                        stack_fractions=extended_stack,
+                    )
+                )
 
             extended_first_line = tabulated_row["hm_extended"].splitlines()[0].strip()
             if extended_first_line:
