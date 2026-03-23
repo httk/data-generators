@@ -16,8 +16,8 @@ Output format
     "<to_ita>": [
       {
         "index": <int>,
-        "transformation_matrix": [["<frac>", ...], ...],
-        "origin_shift": ["<frac>", ...],
+        "P": [["<frac>", ...], ...],
+        "p": ["<frac>", ...],
         "criteria": {
           "<parent_wyckoff>": [
             {
@@ -170,8 +170,8 @@ def _process_from_ita(work_item):
             generated.append(
                 {
                     "index": transform["index"],
-                    "transformation_matrix": transform["transformation_matrix"],
-                    "origin_shift": transform["origin_shift"],
+                    "P": transform["P"],
+                    "p": transform["p"],
                     "criteria": convert_for_json(
                         generate_backward_criteria_for_transform(
                             supergroup_info=super_info,

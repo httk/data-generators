@@ -7,11 +7,11 @@ stored Hall entry:
     {
       "<from_hall_entry>": {
         "ita_number": <int>,
-        "to_hall_entry": "<reference_hall_entry>",
+        "to_hall": "<reference_hall_entry>",
         "to_hall_symbol": "<reference Hall symbol with spaces>",
         "index": 1,
-        "transformation_matrix": [["<frac>", ...], ...],
-        "origin_shift": ["<frac>", ...]
+        "P": [["<frac>", ...], ...],
+        "p": ["<frac>", ...]
       }
     }
 
@@ -136,11 +136,11 @@ def main():
 
         transform = {
             "ita_number": ita_number,
-            "to_hall_entry": to_hall_key,
+            "to_hall": to_hall_key,
             "to_hall_symbol": to_hall_symbol,
             "index": 1,
-            "transformation_matrix": _transform_P(identity, T_G_inv, T_H),
-            "origin_shift": _transform_p(zero, T_G_inv, t_G, identity, t_H),
+            "P": _transform_P(identity, T_G_inv, T_H),
+            "p": _transform_p(zero, T_G_inv, t_G, identity, t_H),
         }
         output[from_hall_key] = _convert(transform)
 

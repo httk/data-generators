@@ -22,11 +22,9 @@ lossless round-tripping, with the shape:
         "affine_commensurator": [
           {
             "index": <int>,
-            "transformation_matrix": [[...], [...], [...]],
-            "origin_shift": [...],
-            "wyckoff_splitting": {...},
-            "P": [[...], [...], [...]],      # legacy alias
-            "p": [...],                      # legacy alias
+            "P": [[...], [...], [...]],
+            "p": [...],
+            "wyckoff_splitting": {...}
           },
           ...
         ]
@@ -196,10 +194,7 @@ def _serialize_transform_entry(sgi, sg, index, P, p):
     splitting = _convert(_bh._wyckoff_splitting(sgi, sg, sgi, sg, P, p))
     return {
         "index": index,
-        "transformation_matrix": matrix,
-        "origin_shift": shift,
         "wyckoff_splitting": splitting,
-        # Keep legacy keys for transition compatibility.
         "P": matrix,
         "p": shift,
     }

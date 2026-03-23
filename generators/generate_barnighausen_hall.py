@@ -40,8 +40,8 @@ Output format
         "<to_hall>": [
           {
             "index": <int>,
-            "transformation_matrix": [["<frac>", ...], ...],
-            "origin_shift": ["<frac>", ...],
+            "P": [["<frac>", ...], ...],
+            "p": ["<frac>", ...],
             "wyckoff_splitting": {
               "<G-letter>": [
                 ["<H-letter>", "<first_orbit_xyz>", [["<frac>", ...], ...]]
@@ -139,6 +139,16 @@ def _convert(obj):
     return obj
 
 
+def _normalize_transform_rows(rows):
+    normalized = []
+    for row in rows:
+        row = dict(row)
+        row["P"] = row.pop("transformation_matrix")
+        row["p"] = row.pop("origin_shift")
+        normalized.append(row)
+    return normalized
+
+
 # ---------------------------------------------------------------------------
 # Worker globals (set in main before each Pool creation; inherited via fork)
 # ---------------------------------------------------------------------------
@@ -190,7 +200,7 @@ def _process_from_ita(from_ita: int) -> tuple:
                 continue
             results = barnighausen_step_hall(from_hall, to_hall)
             if results:
-                row[to_hall] = _convert(results)
+                row[to_hall] = _convert(_normalize_transform_rows(results))
         rows.append((from_hall, row))
 
     return from_ita, rows

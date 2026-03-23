@@ -10,13 +10,17 @@ deduplicated affine normalizer:
   },
   "affine_normalizer": {
     "<hall_entry>": {
+      "normalizer_kind": "affine",
       "symop_count": <int>,
       "n_ops": <int>,
+      "n_linear_parts": <int>,
       "symops": [
         {
           "xyz": "...",
-          "R": [["...", "...", "..."], ...],
-          "t": ["...", "...", "..."],
+          "P": [["...", "...", "..."], ...],
+          "p": ["...", "...", "..."],
+          "P_det": <int>,
+          "P_is_orthogonal": <bool>,
           "compatible_systems": ["..."]
         },
         ...
@@ -186,16 +190,42 @@ def _extract_euclidian_symop_payload(s):
     ri = sgtbx.rot_mx_info(r_mx)
     ti = sgtbx.translation_part_info(s)
 
-    return {
+    payload = {
         "xyz": s.as_xyz(),
-        "R": R,
-        "t": t,
+        "P": R,
+        "p": t,
+        "P_det": _det3_frac_str_matrix(R),
+        "P_is_orthogonal": True,
         "rot_type": _rot_type_str(ri.type()),
         "sense": int(ri.sense()),
         "axis": [int(v) for v in ri.ev()],
         "screw_glide": str(ti.intrinsic_part()),
         "origin_shift": str(ti.origin_shift()),
+        "operation_kind": "euclidian",
     }
+    return payload
+
+
+def _det3_int(R: np.ndarray) -> int:
+    return int(
+        R[0, 0] * (R[1, 1] * R[2, 2] - R[1, 2] * R[2, 1])
+        - R[0, 1] * (R[1, 0] * R[2, 2] - R[1, 2] * R[2, 0])
+        + R[0, 2] * (R[1, 0] * R[2, 1] - R[1, 1] * R[2, 0])
+    )
+
+
+def _det3_frac_str_matrix(M: list[list[str]]) -> int:
+    a = [[Fraction(v) for v in row] for row in M]
+    det = (
+        a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1])
+        - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0])
+        + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0])
+    )
+    return int(det)
+
+
+def _is_orthogonal_int(R: np.ndarray) -> bool:
+    return bool(np.array_equal(R.T @ R, np.eye(3, dtype=int)))
 
 
 def _sg_ops_from_cctbx(hall_key: str) -> list[tuple[np.ndarray, np.ndarray]]:
@@ -350,29 +380,42 @@ def _extract_for_hall(hall_key: str) -> tuple[dict, dict]:
     for R, t in all_aff:
         dedup[_affine_sig(R, t)] = (R, t)
     aff_symops = []
+    affine_linear_parts = set()
     for R, t in dedup.values():
         t_mod = np.array([_frac_mod1(c) for c in t])
         systems = _compatible_crystal_systems(R)
+        P = [[str(Fraction(int(R[i, j]))) for j in range(3)] for i in range(3)]
+        p = [str(c) for c in t_mod]
+        affine_linear_parts.add(tuple(tuple(row) for row in P))
         aff_symops.append(
             {
                 "xyz": _xyz_str(R, t_mod),
-                "R": [[str(Fraction(int(R[i, j]))) for j in range(3)] for i in range(3)],
-                "t": [str(c) for c in t_mod],
+                "P": P,
+                "p": p,
+                "P_det": _det3_int(R),
+                "P_is_orthogonal": _is_orthogonal_int(R),
                 "compatible_systems": sorted(systems, key=_SYSTEM_ORDER.index) if systems else [],
+                "operation_kind": "affine",
             }
         )
     aff_symops.sort(key=lambda op: op["xyz"])
 
+    eucl_linear_parts = {tuple(tuple(row) for row in op["P"]) for op in eucl_symops}
+
     euclidian_payload = {
+        "normalizer_kind": "euclidian",
         "centering_translation_vector_count": int(eucl_sg.n_ltr()),
         "pointgroup_symop_count": int(eucl_sg.n_smx()),
         "symop_count": int(eucl_sg.order_z()),
         "n_ops": len(eucl_symops),
+        "n_linear_parts": len(eucl_linear_parts),
         "symops": eucl_symops,
     }
     affine_payload = {
+        "normalizer_kind": "affine",
         "symop_count": len(aff_symops),
         "n_ops": len(aff_symops),
+        "n_linear_parts": len(affine_linear_parts),
         "symops": aff_symops,
     }
     return euclidian_payload, affine_payload

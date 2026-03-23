@@ -20,8 +20,8 @@ Output format
     "<to_ita>": [
       {
         "index": <int>,
-        "transformation_matrix": [["<frac>", ...], ...],
-        "origin_shift": ["<frac>", ...],
+        "P": [["<frac>", ...], ...],
+        "p": ["<frac>", ...],
         "wyckoff_splitting": {
           "<G-letter>": [
             ["<H-letter>", "<first_orbit_xyz>", [["<frac>", ...], ...]]
@@ -114,6 +114,16 @@ def _convert(obj):
     return obj
 
 
+def _normalize_transform_rows(rows):
+    normalized = []
+    for row in rows:
+        row = dict(row)
+        row["P"] = row.pop("transformation_matrix")
+        row["p"] = row.pop("origin_shift")
+        normalized.append(row)
+    return normalized
+
+
 def _process_from_ita(work_item):
     """Compute all stored rows for one from_ita bucket."""
     from_ita, to_itas = work_item
@@ -121,7 +131,7 @@ def _process_from_ita(work_item):
     for to_ita in to_itas:
         results = barnighausen_step(from_ita, to_ita)
         if results:
-            row[str(to_ita)] = _convert(results)
+            row[str(to_ita)] = _convert(_normalize_transform_rows(results))
     return from_ita, row
 
 

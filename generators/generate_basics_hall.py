@@ -1070,8 +1070,8 @@ def _build_hm_symbols_for_setting(hall_key, sgi, hm_entry_ascii):
     """Build short/full/extended HM symbols for one Hall setting.
 
     Returns:
-      hm_short_nonstd, hm_short_nonstd_ascii,
-      hm_full_nonstd, hm_full_nonstd_ascii, hm_extended, hm_extended_ascii
+      hm_short, hm_short_ascii,
+      hm_full, hm_full_ascii, hm_extended, hm_extended_ascii
     """
     del hall_key, hm_entry_ascii
 
@@ -1079,16 +1079,16 @@ def _build_hm_symbols_for_setting(hall_key, sgi, hm_entry_ascii):
     cctbx_setting_ascii = _normalize_hm_ascii(sgi.type().lookup_symbol())
 
     # Use cctbx setting symbol as source of full nonstandard HM.
-    hm_full_nonstd = sgi.type().lookup_symbol()
-    hm_full_nonstd_ascii = _normalize_hm_ascii(hm_full_nonstd)
-    hm_full_nonstd = hm_full_nonstd_ascii.replace("_", " ")
+    hm_full = sgi.type().lookup_symbol()
+    hm_full_ascii = _normalize_hm_ascii(hm_full)
+    hm_full = hm_full_ascii.replace("_", " ")
 
     # cctbx-derived short symbol from the setting symbol.
     hm_short_ascii = hm_extended_to_short_ascii(cctbx_setting_ascii, ita=sgi.type().number())
     special_full_ascii = _special_full_from_short_ascii(hm_short_ascii, sgi.type().number())
     if special_full_ascii is not None:
-        hm_full_nonstd_ascii = special_full_ascii
-        hm_full_nonstd = hm_full_nonstd_ascii.replace("_", " ")
+        hm_full_ascii = special_full_ascii
+        hm_full = hm_full_ascii.replace("_", " ")
     # Keep single spaces between generator tokens in hm_short (OPTIMADE style),
     # while retaining compact/no-space variants for LaTeX/Unicode fields.
     hm_short = hm_short_ascii.replace("_", " ")
@@ -1100,8 +1100,8 @@ def _build_hm_symbols_for_setting(hall_key, sgi, hm_entry_ascii):
     return (
         hm_short,
         hm_short_ascii,
-        hm_full_nonstd,
-        hm_full_nonstd_ascii,
+        hm_full,
+        hm_full_ascii,
         hm_extended,
         hm_extended_ascii,
     )
@@ -1184,9 +1184,6 @@ def hm_to_latex(hm):
     if not parts:
         return hm
 
-    lattice = parts[0]
-    rest = parts[1:]
-
     def overbar_if_needed(tok):
         m = re.fullmatch(r"-([0-9]+)", tok)
         if m:
@@ -1204,26 +1201,40 @@ def hm_to_latex(hm):
             return m.group(1) + r"_{" + m.group(2) + r"}"
         return tok
 
-    out = [r"\mathit{" + lattice + r"}"]
-    for tok in rest:
+    def token_to_latex(tok):
         tok = tok.strip()
         if not tok:
-            continue
+            return ""
 
         if "/" in tok:
             left, right = tok.split("/", 1)
             left = overbar_if_needed(left)
             right = overbar_if_needed(right)
-            out.append(screwify(left) + "/" + screwify(right))
-            continue
+            if left and right:
+                return (
+                    r"\displaystyle{"
+                    + screwify(left)
+                    + r" \over "
+                    + screwify(right)
+                    + "}"
+                )
+            return (screwify(left) if left else "") + "/" + (screwify(right) if right else "")
+        return screwify(overbar_if_needed(tok))
 
-        out.append(overbar_if_needed(tok))
+    has_lattice = bool(re.fullmatch(r"[A-Za-z]", parts[0]))
+    out = []
+    if has_lattice:
+        out.append(r"\mathit{" + parts[0] + r"}")
+        rest = parts[1:]
+    else:
+        rest = parts
 
-    final = [out[0]]
-    for tok in out[1:]:
-        final.append(screwify(tok))
+    for tok in rest:
+        rendered = token_to_latex(tok)
+        if rendered:
+            out.append(rendered)
 
-    return r"\,".join(final)
+    return r"\,".join(out)
 
 
 def universal_hm_to_latex(universal_hm):
@@ -1317,6 +1328,12 @@ def latex_to_unicode(s):
             out = out[1:-1]
 
     out = out.replace(r"\left", "").replace(r"\right", "")
+    out = out.replace(r"\displaystyle", "")
+    out = _replace_tex_over_fractions(out)
+    out = re.sub(r"\\over\b", "/", out)
+    out = re.sub(r"\\begin\{matrix\}", "", out)
+    out = re.sub(r"\\end\{matrix\}", "", out)
+    out = out.replace(r"\\", "\n")
     out = out.replace(r"\,", " ").replace(r"\ ", " ")
 
     # Flatten common wrappers used by this generator.
@@ -1411,49 +1428,89 @@ def _replace_tex_over_fractions(s):
     return out
 
 
-def _latex_token_to_html(token):
+def _strip_displaystyle_wrappers(s):
+    out = str(s)
+    token = r"\displaystyle{"
+    while True:
+        start = out.find(token)
+        if start < 0:
+            break
+        i = start + len(token)
+        depth = 1
+        while i < len(out) and depth > 0:
+            ch = out[i]
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+            i += 1
+        if depth != 0:
+            break
+        inner = out[start + len(token) : i - 1]
+        out = out[:start] + inner + out[i:]
+    return out
+
+
+def _latex_token_to_html(token, stack_fractions=True):
     tok = str(token).strip()
     if not tok:
         return tok
+    if tok.startswith("{") and tok.endswith("}") and "/" in tok:
+        tok = tok[1:-1].strip()
     tok = _latex_unwrap_fonts(tok)
+    frac_match = re.fullmatch(r"([^/]+)/([^/]+)", tok)
+    if frac_match:
+        if not stack_fractions:
+            left = _latex_token_to_html(frac_match.group(1), stack_fractions=False)
+            right = _latex_token_to_html(frac_match.group(2), stack_fractions=False)
+            return f"{left}/{right}"
+        num = _latex_token_to_html(frac_match.group(1), stack_fractions=stack_fractions)
+        den = _latex_token_to_html(frac_match.group(2), stack_fractions=stack_fractions)
+        return (
+            '<span style="display:inline-block; vertical-align:middle; '
+            'text-align:center; line-height:1;">'
+            f'<span style="display:block; border-bottom:1px solid currentColor;">{num}</span>'
+            f"<span style=\"display:block;\">{den}</span>"
+            "</span>"
+        )
     tok = _latex_overline_to_html(tok)
 
     script_re = re.compile(r"(_\{[^{}]*\}|\^\{[^{}]*\})")
-    match = script_re.search(tok)
-    if not match:
+    if not script_re.search(tok):
         return tok
-
-    base = tok[: match.start()]
-    rest = tok[match.start() :]
-    sub = None
-    sup = None
-    for m in script_re.finditer(rest):
+    out_parts = []
+    pos = 0
+    for m in script_re.finditer(tok):
+        out_parts.append(tok[pos : m.start()])
         grp = m.group(0)
-        content = grp[2:-1]
+        content = _latex_script_text(grp[2:-1])
         if grp.startswith("_"):
-            sub = _latex_script_text(content)
+            out_parts.append(f"<sub>{content}</sub>")
         else:
-            sup = _latex_script_text(content)
-
-    base_html = base
-    if sub and sup:
+            out_parts.append(f"<sup>{content}</sup>")
+        pos = m.end()
+    out_parts.append(tok[pos:])
+    base_html = "".join(out_parts)
+    # For mixed sub+sup on same token, align superscript horizontally with subscript.
+    sub_sup_match = re.fullmatch(r"(.*)<sub>(.*?)</sub><sup>(.*?)</sup>", base_html)
+    if sub_sup_match:
         return (
-            f'{base_html}<sub>{sub}</sub>'
-            f'<sup style="position: relative; left: -0.5em; top: -0.4em;">{sup}</sup>'
+            sub_sup_match.group(1)
+            + f"<sub>{sub_sup_match.group(2)}</sub>"
+            + '<sup style="position: relative; left: -0.5em; top: -0.4em;">'
+            + sub_sup_match.group(3)
+            + "</sup>"
         )
-    if sub:
-        return f"{base_html}<sub>{sub}</sub>"
-    if sup:
-        return f"{base_html}<sup>{sup}</sup>"
     return base_html
 
 
-def latex_to_html(s):
+def latex_to_html(s, stack_fractions=True):
     """Best-effort conversion of generated LaTeX symbol strings to HTML."""
     if not s:
         return s
     out = _latex_strip_math_delims(s)
     out = _replace_tex_over_fractions(out)
+    out = re.sub(r"\{\s*([^{}]*/[^{}]*)\s*\}", r"\1", out)
     out = re.sub(r"\\over\b", "/", out)
     out = out.replace(r"\left", "").replace(r"\right", "")
     out = out.replace(r"\displaystyle", "")
@@ -1477,6 +1534,8 @@ def latex_to_html(s):
         out,
     )
     out = re.sub(r"\\(?:overline|bar)\{\s*([^{}]*?)\s*\}", r"\\overline{\1}", out)
+    # Slashes in symbol tokens should render tight in HTML.
+    out = re.sub(r"\s*/\s*", "/", out)
     out = re.sub(r"\}(?=[A-Za-z0-9\\])", "} ", out)
 
     parts = re.split(r"(\s+)", out)
@@ -1487,7 +1546,7 @@ def latex_to_html(s):
         if part.isspace():
             converted.append(part)
         else:
-            converted.append(_latex_token_to_html(part))
+            converted.append(_latex_token_to_html(part, stack_fractions=stack_fractions))
     return "".join(converted).strip()
 
 
@@ -1505,8 +1564,10 @@ def _italicize_symbol_html(s):
     return "".join(out)
 
 
-def _hm_latex_to_html(s):
-    return _italicize_symbol_html(latex_to_html(s))
+def _hm_latex_to_html(s, stack_fractions=True):
+    return _italicize_symbol_html(
+        latex_to_html(s, stack_fractions=stack_fractions)
+    ).replace("{", "").replace("}", "")
 
 
 def _compact_unicode(s):
@@ -1514,20 +1575,100 @@ def _compact_unicode(s):
     return s.replace(" ", "") if s else s
 
 
-def _hm_text_to_latex(text):
+def _split_hm_compound_fraction_token(token):
+    """Split compact chained HM fractions into individual tokens.
+
+    Examples:
+      2/m2/m2/m -> [2/m, 2/m, 2/m]
+      42/b21/g1 -> [42/b, 21/g1]
+    """
+    tok = str(token).strip()
+    if "/" not in tok:
+        return [tok]
+
+    pieces = []
+    rem = tok
+    while "/" in rem:
+        i = rem.find("/")
+        left = rem[:i]
+        right = rem[i + 1 :]
+        if not left or not right:
+            break
+
+        j = 0
+        if right[0].isalpha():
+            has_more_slash = "/" in right
+            j = 1
+            while j < len(right) and right[j].isalpha():
+                j += 1
+            # If this is the final fraction in the token, keep numeric suffixes
+            # on the denominator (e.g. m1, c1, g1). If more fractions follow,
+            # digits start the next numerator (e.g. 2/m2/m -> 2/m 2/m).
+            while j < len(right) and right[j].isdigit() and not has_more_slash:
+                j += 1
+        else:
+            while j < len(right) and (right[j].isdigit() or right[j] == "-"):
+                j += 1
+            if j == 0:
+                j = 1
+
+        denom = right[:j]
+        pieces.append(f"{left}/{denom}")
+        rem = right[j:]
+        if not rem:
+            return pieces
+
+    if rem:
+        pieces.append(rem)
+    return [tok] if not pieces else pieces
+
+
+def _hm_text_to_latex(text, stack_fractions=True):
     """Convert single- or multi-line spaced HM text to LaTeX."""
-    latex_lines = []
-    for raw_line in str(text).splitlines():
-        if not raw_line.strip():
-            continue
-        indent = re.match(r"\s*", raw_line).group(0)
-        content = raw_line[len(indent):].strip()
-        ascii_line = _normalize_hm_ascii(content, apply_e_glide_rename=False)
-        latex_lines.append(indent + hm_to_latex(ascii_line))
-    return "\n".join(latex_lines).strip()
+    raw_lines = [ln for ln in str(text).splitlines() if ln.strip()]
+    multiline = len(raw_lines) > 1
+    latex_rows = []
+    for idx, raw_line in enumerate(raw_lines):
+        leading_spaces = len(re.match(r"\s*", raw_line).group(0))
+        content = raw_line[leading_spaces:].rstrip()
+        content = re.sub(r"\s*/\s*", "/", content)
+
+        indent_units = leading_spaces
+        if multiline and idx > 0:
+            indent_units = max(1, indent_units)
+        indent_tex = r"\ \," * indent_units
+
+        parts = re.split(r"(\s+)", content)
+        rendered_parts = []
+        for part in parts:
+            if not part:
+                continue
+            if part.isspace():
+                rendered_parts.append(r"\,\ \," if len(part) >= 2 else r"\,")
+                continue
+
+            sub_tokens = _split_hm_compound_fraction_token(part)
+            sub_rendered = []
+            for sub_tok in sub_tokens:
+                ascii_tok = _normalize_hm_ascii(sub_tok, apply_e_glide_rename=False)
+                tok_latex = hm_to_latex(ascii_tok)
+                if not stack_fractions:
+                    tok_latex = _replace_tex_over_fractions(tok_latex)
+                    tok_latex = re.sub(r"\\over\b", "/", tok_latex)
+                    tok_latex = _strip_displaystyle_wrappers(tok_latex)
+                sub_rendered.append(tok_latex)
+            rendered_parts.append(r"\,".join(sub_rendered))
+
+        line_latex = "".join(rendered_parts).strip()
+        latex_rows.append(indent_tex + line_latex)
+    if not latex_rows:
+        return ""
+    if len(latex_rows) == 1:
+        return latex_rows[0]
+    return r"\begin{matrix}" + r" \\ ".join(latex_rows) + r"\end{matrix}"
 
 
-def _hm_text_to_unicode(text):
+def _hm_text_to_unicode(text, stack_fractions=True):
     """Convert single- or multi-line spaced HM text to unicode."""
     unicode_lines = []
     for raw_line in str(text).splitlines():
@@ -1535,37 +1676,74 @@ def _hm_text_to_unicode(text):
             continue
         indent = re.match(r"\s*", raw_line).group(0)
         content = raw_line[len(indent):].strip()
-        unicode_lines.append(indent + _compact_unicode(latex_to_unicode(_hm_text_to_latex(content))))
+        unicode_lines.append(
+            indent
+            + _compact_unicode(
+                latex_to_unicode(_hm_text_to_latex(content, stack_fractions=stack_fractions))
+            )
+        )
     return "\n".join(unicode_lines).strip()
 
 
-def _hm_text_to_html(text):
+def _hm_text_to_html(text, stack_fractions=True):
     """Convert single- or multi-line spaced HM text to HTML."""
+    raw_lines = [ln for ln in str(text).splitlines() if ln.strip()]
+    multiline = len(raw_lines) > 1
     html_lines = []
-    for raw_line in str(text).splitlines():
-        if not raw_line.strip():
-            continue
-        indent = re.match(r"\s*", raw_line).group(0)
-        content = raw_line[len(indent):].strip()
-        html_lines.append(indent + _hm_latex_to_html(_hm_text_to_latex(content)))
-    return "\n".join(html_lines).strip()
+    for idx, raw_line in enumerate(raw_lines):
+        leading_spaces = len(re.match(r"\s*", raw_line).group(0))
+        content = raw_line[leading_spaces:].rstrip()
+        content = re.sub(r"\s*/\s*", "/", content)
+
+        # For multiline symbols, line 2+ always gets one baseline indent plus
+        # one extra non-breaking space per leading ASCII space.
+        indent_count = leading_spaces + (1 if multiline and idx > 0 else 0)
+        indent_html = "&nbsp;" * indent_count
+
+        parts = re.split(r"(\s+)", content)
+        rendered_parts = []
+        for part in parts:
+            if not part:
+                continue
+            if part.isspace():
+                rendered_parts.append(" &nbsp; " if len(part) >= 2 else " ")
+                continue
+
+            sub_tokens = _split_hm_compound_fraction_token(part)
+            sub_rendered = []
+            for sub_tok in sub_tokens:
+                ascii_tok = _normalize_hm_ascii(sub_tok, apply_e_glide_rename=False)
+                tok_latex = hm_to_latex(ascii_tok)
+                if not stack_fractions:
+                    tok_latex = _replace_tex_over_fractions(tok_latex)
+                    tok_latex = re.sub(r"\\over\b", "/", tok_latex)
+                    tok_latex = _strip_displaystyle_wrappers(tok_latex)
+                tok_latex = re.sub(r"\s*/\s*", "/", tok_latex)
+                sub_rendered.append(
+                    _hm_latex_to_html(tok_latex, stack_fractions=stack_fractions)
+                )
+            rendered_parts.append(" ".join(sub_rendered))
+
+        line_html = "".join(rendered_parts).strip()
+        html_lines.append(indent_html + line_html)
+    return "<br>".join(html_lines).strip()
 
 
-def _set_hm_text_triplet(entry, prefix, text):
-    latex_text = _hm_text_to_latex(text)
-    unicode_text = _hm_text_to_unicode(text)
-    html_text = _hm_text_to_html(text)
+def _set_hm_text_triplet(entry, prefix, text, stack_fractions=True):
+    latex_text = _hm_text_to_latex(text, stack_fractions=stack_fractions)
+    unicode_text = _hm_text_to_unicode(text, stack_fractions=stack_fractions)
+    html_text = _hm_text_to_html(text, stack_fractions=stack_fractions)
     entry[prefix] = text
     entry[f"{prefix}_latex"] = latex_text
     entry[f"{prefix}_unicode"] = unicode_text
     entry[f"{prefix}_html"] = html_text
 
 
-def _hm_symbol_triplet(text):
+def _hm_symbol_triplet(text, stack_fractions=True):
     normalized = _normalize_hm_text(text)
-    latex_text = _hm_text_to_latex(normalized)
-    unicode_text = _hm_text_to_unicode(normalized)
-    html_text = _hm_text_to_html(normalized)
+    latex_text = _hm_text_to_latex(normalized, stack_fractions=stack_fractions)
+    unicode_text = _hm_text_to_unicode(normalized, stack_fractions=stack_fractions)
+    html_text = _hm_text_to_html(normalized, stack_fractions=stack_fractions)
     return normalized, latex_text, unicode_text, html_text
 
 
@@ -1595,9 +1773,10 @@ def _load_hm_symbols(path):
         normalized_row = {
             "n:c": nc,
             "hall_entry": hall_key,
-            "hm_short": _normalize_hm_text(hm_short),
-            "hm_full": _normalize_hm_text(hm_full),
-            "hm_extended": _normalize_hm_text(hm_extended),
+            # Keep raw text exactly as provided in symbols-raw.json.
+            "hm_short": str(hm_short),
+            "hm_full": str(hm_full),
+            "hm_extended": str(hm_extended),
         }
         by_nc[nc] = normalized_row
         by_hall[normalized_row["hall_entry"]].append(normalized_row)
@@ -1744,7 +1923,7 @@ def hall_key_to_latex(hall_key):
             if token.startswith('-'):
                 parts.append('\\overline{\\mathrm{' + token[1:].upper() + '}}')
             else:
-                parts.append(token.upper())
+                parts.append('\\mathrm{' + token.upper() + '}')
 
         elif token.startswith('('):
             # Explicit origin-shift vector spanning 1–3 tokens.
@@ -2719,7 +2898,7 @@ def _it_coordinate_system_code(n_c: str) -> str:
     text = str(n_c or "").strip()
     if ":" not in text:
         return ""
-    return text.split(":", 1)[1].strip()
+    return text.split(":", 1)[1].strip().lower()
 
 
 def extract_sg_properties(sgi):
@@ -2895,10 +3074,10 @@ def main():
         spglib_hall_numbers, spglib_hall, _spglib_international_full = spglib_hall_lookup[hall_key]
         hm_entry_ascii = _hm_entry_to_ascii(hm_entry)
         (
-            hm_short_nonstd,
-            hm_short_nonstd_ascii,
-            hm_full_nonstd,
-            hm_full_nonstd_ascii,
+            hm_short,
+            hm_short_ascii,
+            hm_full,
+            hm_full_ascii,
             hm_extended,
             hm_extended_ascii,
         ) = _build_hm_symbols_for_setting(
@@ -2907,8 +3086,10 @@ def main():
             hm_entry_ascii,
         )
         if hm_symbol_row is not None:
-            hm_full_nonstd = hm_symbol_row["hm_full"]
-            hm_full_nonstd_ascii = _hm_text_first_line_ascii(hm_full_nonstd)
+            hm_short = hm_symbol_row["hm_short"]
+            hm_short_ascii = _hm_text_first_line_ascii(hm_short)
+            hm_full = hm_symbol_row["hm_full"]
+            hm_full_ascii = _hm_text_first_line_ascii(hm_full)
             hm_extended = hm_symbol_row["hm_extended"]
             hm_extended_ascii = hm_extended
         (
@@ -2920,7 +3101,7 @@ def main():
             int(ita), _build_hm_std_for_ita(ita)
         )
 
-        print(f"[{idx:3d}/{total}] {hall_key:<32s} ITA {ita:3d}  {hm_short_nonstd}",
+        print(f"[{idx:3d}/{total}] {hall_key:<32s} ITA {ita:3d}  {hm_short}",
               flush=True)
 
         wyckoff = wyckoff_for_hall(hall_key, sgi)
@@ -2932,6 +3113,10 @@ def main():
                 for grp in wsets
             ]
         props = extract_sg_properties(sgi)
+        crystal_system = str(props.get("crystal_system", "")).strip().lower()
+        short_stack = False
+        full_stack = crystal_system in {"monoclinic", "orthorhombic"}
+        extended_stack = crystal_system == "monoclinic"
         conventional_alias_hall_keys[hall_key] = _enumerate_conventional_setting_hall_keys(
             sgi, hall_key
         )
@@ -2943,8 +3128,8 @@ def main():
         raw_full_ascii = _normalize_hm_ascii(
             sgi.type().lookup_symbol(), apply_e_glide_rename=False
         )
-        legacy_short_changed = raw_short_ascii != hm_short_nonstd_ascii
-        legacy_full_changed = raw_full_ascii != hm_full_nonstd_ascii
+        legacy_short_changed = raw_short_ascii != hm_short_ascii
+        legacy_full_changed = raw_full_ascii != hm_full_ascii
 
         # Apply the same rename to the universal HM when needed, recording
         # the old form for the aliases list.
@@ -2952,27 +3137,27 @@ def main():
         if legacy_short_changed:
             new_universal_hm = _rename_universal_hm(
                 raw_short_ascii.replace("_", ""),
-                hm_short_nonstd_ascii.replace("_", ""),
+                hm_short_ascii.replace("_", ""),
                 old_universal_hm,
             )
             props["hm_cctbx_universal"] = new_universal_hm
 
-        hm_short_nonstd_latex = _hm_text_to_latex(hm_short_nonstd)
-        hm_short_std_latex = _hm_text_to_latex(hm_short_std)
-        hm_full_nonstd_latex = _hm_text_to_latex(hm_full_nonstd)
-        hm_full_std_latex = _hm_text_to_latex(hm_full_std)
-        hm_extended_latex = _hm_text_to_latex(hm_extended)
+        hm_short_latex = _hm_text_to_latex(hm_short, stack_fractions=short_stack)
+        hm_short_std_latex = _hm_text_to_latex(hm_short_std, stack_fractions=short_stack)
+        hm_full_latex = _hm_text_to_latex(hm_full, stack_fractions=full_stack)
+        hm_full_std_latex = _hm_text_to_latex(hm_full_std, stack_fractions=full_stack)
+        hm_extended_latex = _hm_text_to_latex(hm_extended, stack_fractions=extended_stack)
         hall_latex = hall_key_to_latex(hall_key)
-        hm_short_nonstd_unicode = _hm_text_to_unicode(hm_short_nonstd)
-        hm_short_std_unicode = _hm_text_to_unicode(hm_short_std)
-        hm_full_nonstd_unicode = _hm_text_to_unicode(hm_full_nonstd)
-        hm_full_std_unicode = _hm_text_to_unicode(hm_full_std)
-        hm_extended_unicode = _hm_text_to_unicode(hm_extended)
-        hm_short_nonstd_html = _hm_text_to_html(hm_short_nonstd)
-        hm_short_std_html = _hm_text_to_html(hm_short_std)
-        hm_full_nonstd_html = _hm_text_to_html(hm_full_nonstd)
-        hm_full_std_html = _hm_text_to_html(hm_full_std)
-        hm_extended_html = _hm_text_to_html(hm_extended)
+        hm_short_unicode = _hm_text_to_unicode(hm_short, stack_fractions=short_stack)
+        hm_short_std_unicode = _hm_text_to_unicode(hm_short_std, stack_fractions=short_stack)
+        hm_full_unicode = _hm_text_to_unicode(hm_full, stack_fractions=full_stack)
+        hm_full_std_unicode = _hm_text_to_unicode(hm_full_std, stack_fractions=full_stack)
+        hm_extended_unicode = _hm_text_to_unicode(hm_extended, stack_fractions=extended_stack)
+        hm_short_html = _hm_text_to_html(hm_short, stack_fractions=short_stack)
+        hm_short_std_html = _hm_text_to_html(hm_short_std, stack_fractions=short_stack)
+        hm_full_html = _hm_text_to_html(hm_full, stack_fractions=full_stack)
+        hm_full_std_html = _hm_text_to_html(hm_full_std, stack_fractions=full_stack)
+        hm_extended_html = _hm_text_to_html(hm_extended, stack_fractions=extended_stack)
         hall_ascii = hall_key_to_ascii(hall_key)
         hall_html = latex_to_html(hall_latex)
 
@@ -2992,32 +3177,22 @@ def main():
             "hm_extended_latex": hm_extended_latex,
             "hm_extended_unicode": hm_extended_unicode,
             "hm_extended_html": hm_extended_html,
-            "hm_full_nonstd": hm_full_nonstd,
-            "hm_full_nonstd_latex": hm_full_nonstd_latex,
-            "hm_full_nonstd_unicode": hm_full_nonstd_unicode,
-            "hm_full_nonstd_html": hm_full_nonstd_html,
+            "hm_full": hm_full,
+            "hm_full_latex": hm_full_latex,
+            "hm_full_unicode": hm_full_unicode,
+            "hm_full_html": hm_full_html,
             "hm_full_std": hm_full_std,
             "hm_full_std_latex": hm_full_std_latex,
             "hm_full_std_unicode": hm_full_std_unicode,
             "hm_full_std_html": hm_full_std_html,
-            # Backward-compatible aliases for existing consumers.
-            "hm_full": hm_full_nonstd,
-            "hm_full_latex": hm_full_nonstd_latex,
-            "hm_full_unicode": hm_full_nonstd_unicode,
-            "hm_full_html": hm_full_nonstd_html,
-            "hm_short_nonstd": hm_short_nonstd,
-            "hm_short_nonstd_latex": hm_short_nonstd_latex,
-            "hm_short_nonstd_unicode": hm_short_nonstd_unicode,
-            "hm_short_nonstd_html": hm_short_nonstd_html,
+            "hm_short": hm_short,
+            "hm_short_latex": hm_short_latex,
+            "hm_short_unicode": hm_short_unicode,
+            "hm_short_html": hm_short_html,
             "hm_short_std": hm_short_std,
             "hm_short_std_latex": hm_short_std_latex,
             "hm_short_std_unicode": hm_short_std_unicode,
             "hm_short_std_html": hm_short_std_html,
-            # Backward-compatible aliases for existing consumers.
-            "hm_short": hm_short_nonstd,
-            "hm_short_latex": hm_short_nonstd_latex,
-            "hm_short_unicode": hm_short_nonstd_unicode,
-            "hm_short_html": hm_short_nonstd_html,
             "hall_latex": hall_latex,
             "hall_unicode": latex_to_unicode(hall_latex),
             "hall_html": hall_html,
@@ -3057,42 +3232,33 @@ def main():
             universal_aliases.append(old_universal_hm)
         if legacy_full_changed:
             full_aliases.append(raw_full_ascii.replace("_", " "))
-        elif legacy_short_changed and hm_full_nonstd_ascii == hm_short_nonstd_ascii:
+        elif legacy_short_changed and hm_full_ascii == hm_short_ascii:
             full_aliases.append(raw_short_ascii.replace("_", " "))
 
         if short_aliases:
-            entry["hm_short_nonstd_aliases"] = short_aliases
-            entry["hm_short_nonstd_aliases_latex"] = [
+            entry["hm_short_aliases"] = short_aliases
+            entry["hm_short_aliases_latex"] = [
                 spacegroup_symbol_to_latex(s) for s in short_aliases
             ]
-            entry["hm_short_nonstd_aliases_unicode"] = [
-                latex_to_unicode(s) for s in entry["hm_short_nonstd_aliases_latex"]
+            entry["hm_short_aliases_unicode"] = [
+                latex_to_unicode(s) for s in entry["hm_short_aliases_latex"]
             ]
-            entry["hm_short_nonstd_aliases_html"] = [
-                _hm_latex_to_html(s) for s in entry["hm_short_nonstd_aliases_latex"]
+            entry["hm_short_aliases_html"] = [
+                _hm_latex_to_html(s) for s in entry["hm_short_aliases_latex"]
             ]
-            # Backward-compatible aliases for existing consumers.
-            entry["hm_short_aliases"] = entry["hm_short_nonstd_aliases"]
-            entry["hm_short_aliases_latex"] = entry["hm_short_nonstd_aliases_latex"]
-            entry["hm_short_aliases_unicode"] = entry["hm_short_nonstd_aliases_unicode"]
-            entry["hm_short_aliases_html"] = entry["hm_short_nonstd_aliases_html"]
         if full_aliases:
-            entry["hm_full_nonstd_aliases"] = full_aliases
-            entry["hm_full_nonstd_aliases_latex"] = [
+            entry["hm_full_aliases"] = full_aliases
+            entry["hm_full_aliases_latex"] = [
                 hm_to_latex(_normalize_hm_ascii(s, apply_e_glide_rename=False))
                 for s in full_aliases
             ]
-            entry["hm_full_nonstd_aliases_unicode"] = [
+            entry["hm_full_aliases_unicode"] = [
                 _compact_unicode(latex_to_unicode(s))
-                for s in entry["hm_full_nonstd_aliases_latex"]
+                for s in entry["hm_full_aliases_latex"]
             ]
-            entry["hm_full_nonstd_aliases_html"] = [
-                _hm_latex_to_html(s) for s in entry["hm_full_nonstd_aliases_latex"]
+            entry["hm_full_aliases_html"] = [
+                _hm_latex_to_html(s) for s in entry["hm_full_aliases_latex"]
             ]
-            entry["hm_full_aliases"] = entry["hm_full_nonstd_aliases"]
-            entry["hm_full_aliases_latex"] = entry["hm_full_nonstd_aliases_latex"]
-            entry["hm_full_aliases_unicode"] = entry["hm_full_nonstd_aliases_unicode"]
-            entry["hm_full_aliases_html"] = entry["hm_full_nonstd_aliases_html"]
         if universal_aliases:
             entry["hm_extended_aliases"] = universal_aliases
             entry["hm_extended_aliases_latex"] = [
@@ -3139,14 +3305,8 @@ def main():
         ita_rows = hm_symbols_by_ita.get(ita, [])
         if not ita_rows:
             continue
-        short_match = None
-        ref_short = _canonical_hm_text(entry["hm_short_nonstd"])
-        for tabulated_row in ita_rows:
-            if _canonical_hm_text(tabulated_row["hm_short"]) == ref_short:
-                short_match = tabulated_row
-                break
         tabulated_std_by_ita[ita] = {
-            "hm_short": (short_match or ita_rows[0])["hm_short"],
+            "hm_short": ita_rows[0]["hm_short"],
             "hm_full": ita_rows[0]["hm_full"],
         }
 
@@ -3154,27 +3314,38 @@ def main():
         tabulated_std = tabulated_std_by_ita.get(int(entry["it_number"]))
         if tabulated_std is None:
             continue
-        _set_hm_text_triplet(entry, "hm_short_std", tabulated_std["hm_short"])
-        _set_hm_text_triplet(entry, "hm_full_std", tabulated_std["hm_full"])
+        crystal_system = str(entry.get("crystal_system", "")).strip().lower()
+        _set_hm_text_triplet(
+            entry,
+            "hm_short_std",
+            tabulated_std["hm_short"],
+            stack_fractions=False,
+        )
+        _set_hm_text_triplet(
+            entry,
+            "hm_full_std",
+            tabulated_std["hm_full"],
+            stack_fractions=crystal_system in {"monoclinic", "orthorhombic"},
+        )
 
     for hall_key, entry in output.items():
-        transformed_alias_keys = [
-            key for key in conventional_alias_hall_keys.get(hall_key, []) if key in output
-        ]
+        crystal_system = str(entry.get("crystal_system", "")).strip().lower()
+        full_stack = crystal_system in {"monoclinic", "orthorhombic"}
+        extended_stack = crystal_system == "monoclinic"
 
         short_alias_triplets = _alias_triplets_from_entry(
             entry,
-            "hm_short_nonstd_aliases",
-            "hm_short_nonstd_aliases_latex",
-            "hm_short_nonstd_aliases_unicode",
-            "hm_short_nonstd_aliases_html",
+            "hm_short_aliases",
+            "hm_short_aliases_latex",
+            "hm_short_aliases_unicode",
+            "hm_short_aliases_html",
         )
         full_alias_triplets = _alias_triplets_from_entry(
             entry,
-            "hm_full_nonstd_aliases",
-            "hm_full_nonstd_aliases_latex",
-            "hm_full_nonstd_aliases_unicode",
-            "hm_full_nonstd_aliases_html",
+            "hm_full_aliases",
+            "hm_full_aliases_latex",
+            "hm_full_aliases_unicode",
+            "hm_full_aliases_html",
         )
         universal_alias_triplets = _alias_triplets_from_entry(
             entry,
@@ -3184,44 +3355,32 @@ def main():
             "hm_extended_aliases_html",
         )
         for tabulated_row in hm_symbols_by_hall.get(hall_key, []):
-            short_alias_triplets.append(_hm_symbol_triplet(tabulated_row["hm_short"]))
-            full_alias_triplets.append(_hm_symbol_triplet(tabulated_row["hm_full"]))
-            universal_alias_triplets.append(_hm_symbol_triplet(tabulated_row["hm_extended"]))
+            short_alias_triplets.append(
+                _hm_symbol_triplet(tabulated_row["hm_short"], stack_fractions=False)
+            )
+            full_alias_triplets.append(
+                _hm_symbol_triplet(tabulated_row["hm_full"], stack_fractions=full_stack)
+            )
+            universal_alias_triplets.append(
+                _hm_symbol_triplet(
+                    tabulated_row["hm_extended"], stack_fractions=extended_stack
+                )
+            )
 
             extended_first_line = tabulated_row["hm_extended"].splitlines()[0].strip()
             if extended_first_line:
-                short_alias_triplets.append(_hm_symbol_triplet(extended_first_line))
-                full_alias_triplets.append(_hm_symbol_triplet(extended_first_line))
+                # Only orthorhombic ITA settings (16-74) use the extended
+                # first line as an expected short-symbol alias.
+                if 16 <= int(entry["it_number"]) <= 74:
+                    short_alias_triplets.append(
+                        _hm_symbol_triplet(extended_first_line, stack_fractions=False)
+                    )
+                full_alias_triplets.append(
+                    _hm_symbol_triplet(extended_first_line, stack_fractions=full_stack)
+                )
 
-        for alias_key in transformed_alias_keys:
-            alias_entry = output[alias_key]
-            short_alias_triplets.append(
-                (
-                    alias_entry["hm_short_nonstd"],
-                    alias_entry["hm_short_nonstd_latex"],
-                    alias_entry["hm_short_nonstd_unicode"],
-                    alias_entry["hm_short_nonstd_html"],
-                )
-            )
-            full_alias_triplets.append(
-                (
-                    alias_entry["hm_full_nonstd"],
-                    alias_entry["hm_full_nonstd_latex"],
-                    alias_entry["hm_full_nonstd_unicode"],
-                    alias_entry["hm_full_nonstd_html"],
-                )
-            )
-            universal_alias_triplets.append(
-                (
-                    alias_entry["hm_extended"],
-                    alias_entry["hm_extended_latex"],
-                    alias_entry["hm_extended_unicode"],
-                    alias_entry["hm_extended_html"],
-                )
-            )
-
-        primary_short = _canonical_hm_text(entry["hm_short_nonstd"])
-        primary_full = _canonical_hm_text(entry["hm_full_nonstd"])
+        primary_short = _canonical_hm_text(entry["hm_short"])
+        primary_full = _canonical_hm_text(entry["hm_full"])
         primary_universal = _canonical_hm_text(entry["hm_extended"])
 
         short_alias_triplets = [
@@ -3241,24 +3400,16 @@ def main():
         ]
 
         if short_alias_triplets:
-            entry["hm_short_nonstd_aliases"] = [t for t, _, _, _ in short_alias_triplets]
-            entry["hm_short_nonstd_aliases_latex"] = [t for _, t, _, _ in short_alias_triplets]
-            entry["hm_short_nonstd_aliases_unicode"] = [t for _, _, t, _ in short_alias_triplets]
-            entry["hm_short_nonstd_aliases_html"] = [t for _, _, _, t in short_alias_triplets]
-            entry["hm_short_aliases"] = entry["hm_short_nonstd_aliases"]
-            entry["hm_short_aliases_latex"] = entry["hm_short_nonstd_aliases_latex"]
-            entry["hm_short_aliases_unicode"] = entry["hm_short_nonstd_aliases_unicode"]
-            entry["hm_short_aliases_html"] = entry["hm_short_nonstd_aliases_html"]
+            entry["hm_short_aliases"] = [t for t, _, _, _ in short_alias_triplets]
+            entry["hm_short_aliases_latex"] = [t for _, t, _, _ in short_alias_triplets]
+            entry["hm_short_aliases_unicode"] = [t for _, _, t, _ in short_alias_triplets]
+            entry["hm_short_aliases_html"] = [t for _, _, _, t in short_alias_triplets]
 
         if full_alias_triplets:
-            entry["hm_full_nonstd_aliases"] = [t for t, _, _, _ in full_alias_triplets]
-            entry["hm_full_nonstd_aliases_latex"] = [t for _, t, _, _ in full_alias_triplets]
-            entry["hm_full_nonstd_aliases_unicode"] = [t for _, _, t, _ in full_alias_triplets]
-            entry["hm_full_nonstd_aliases_html"] = [t for _, _, _, t in full_alias_triplets]
-            entry["hm_full_aliases"] = entry["hm_full_nonstd_aliases"]
-            entry["hm_full_aliases_latex"] = entry["hm_full_nonstd_aliases_latex"]
-            entry["hm_full_aliases_unicode"] = entry["hm_full_nonstd_aliases_unicode"]
-            entry["hm_full_aliases_html"] = entry["hm_full_nonstd_aliases_html"]
+            entry["hm_full_aliases"] = [t for t, _, _, _ in full_alias_triplets]
+            entry["hm_full_aliases_latex"] = [t for _, t, _, _ in full_alias_triplets]
+            entry["hm_full_aliases_unicode"] = [t for _, _, t, _ in full_alias_triplets]
+            entry["hm_full_aliases_html"] = [t for _, _, _, t in full_alias_triplets]
 
         if universal_alias_triplets:
             entry["hm_extended_aliases"] = [t for t, _, _, _ in universal_alias_triplets]

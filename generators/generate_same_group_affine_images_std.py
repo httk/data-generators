@@ -15,11 +15,11 @@ Output shape
 ------------
 {
   "<ita>": {
-    "hall_entry": "<reference_hall_entry>",
+    "hall": "<reference_hall_entry>",
     "affine_images": [
       {
-        "matrix": [["<frac>", ...], ...],
-        "shift": ["<frac>", ...]
+        "P": [["<frac>", ...], ...],
+        "p": ["<frac>", ...]
       },
       ...
     ]
@@ -189,49 +189,35 @@ def _serialize_fraction(value: Fraction) -> str:
 def _serialize_op(op):
     A, t = op
     return {
-        "matrix": [
+        "P": [
             [_serialize_fraction(A[i][j]) for j in range(3)]
             for i in range(3)
         ],
-        "shift": [_serialize_fraction(value) for value in t],
+        "p": [_serialize_fraction(value) for value in t],
     }
 
 
 def _comm_transform_matrix(item: dict):
-    matrix = item.get("transformation_matrix")
-    if matrix is None:
-        matrix = item.get("P")
-    if matrix is None:
-        raise KeyError("Commensurator entry missing transformation matrix (expected transformation_matrix or P)")
-    return matrix
+    return item["P"]
 
 
 def _comm_origin_shift(item: dict):
-    shift = item.get("origin_shift")
-    if shift is None:
-        shift = item.get("p")
-    if shift is None:
-        raise KeyError("Commensurator entry missing origin shift (expected origin_shift or p)")
-    return shift
+    return item["p"]
 
 
-def _euclidian_symops_for_hall(normalizer_data: dict, hall_entry: str):
-    payload = normalizer_data[hall_entry]
-    # Backward compatible with old euclidian_normalizer.json payload shape.
-    if "euclidian_normalizer" in payload:
-        return payload["euclidian_normalizer"]["symops"]
-    return payload["symops"]
+def _euclidian_symops_for_hall(normalizer_data: dict, hall: str):
+    return normalizer_data[hall]["symops"]
 
 
 def _euclidian_collection(payload: dict) -> dict:
     return payload["euclidian_normalizer"]
 
 
-def _build_affine_images_for_ita(ita: int, hall_entry: str, normalizer_data: dict, comm_data: dict):
+def _build_affine_images_for_ita(ita: int, hall: str, normalizer_data: dict, comm_data: dict):
     base_ops = [(_identity(), _zero())]
     base_ops.extend(
-        (_qmat(symop["R"]), _qvec(symop["t"]))
-        for symop in _euclidian_symops_for_hall(normalizer_data, hall_entry)
+        (_qmat(symop["P"]), _qvec(symop["p"]))
+        for symop in _euclidian_symops_for_hall(normalizer_data, hall)
     )
     base_ops.extend(
         _invert((_qmat(_comm_transform_matrix(item)), _qvec(_comm_origin_shift(item))))
@@ -247,7 +233,7 @@ def _build_affine_images_for_ita(ita: int, hall_entry: str, normalizer_data: dic
             dedup.setdefault(_op_key(op), op)
 
     return {
-        "hall_entry": hall_entry,
+        "hall": hall,
         "affine_images": [_serialize_op(op) for op in dedup.values()],
     }
 
@@ -264,10 +250,10 @@ def main():
     output = {}
     for ita in range(1, 231):
         ita_str = str(ita)
-        hall_entry = ita_to_hall[ita_str]
+        hall = ita_to_hall[ita_str]
         output[ita_str] = _build_affine_images_for_ita(
             ita,
-            hall_entry,
+            hall,
             normalizer_data,
             comm_data,
         )
