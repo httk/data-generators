@@ -891,7 +891,7 @@ def _short_hm_from_universal(universal_hm, ita):
     Like setting_hm_symbol() but operates on the iterator string rather than
     sgi, and does NOT apply E_GLIDE_RENAMES — giving the old-style a/b name.
 
-    Example: 'C c c b :1' + ita=68 → 'Cccb'
+    Example: 'C c c b :1' + ita=68 → 'C c c b'
     """
     raw = universal_hm
     if ":" in raw:
@@ -899,7 +899,7 @@ def _short_hm_from_universal(universal_hm, ita):
     parts = raw.split()
     if not (ita <= 2 or 143 <= ita <= 167):
         parts = [p for p in parts if p != "1"]
-    return "".join(parts)
+    return " ".join(parts)
 
 
 def _rename_universal_hm(old_short, new_short, old_universal):
