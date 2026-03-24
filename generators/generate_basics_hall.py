@@ -1627,17 +1627,10 @@ def _hm_text_to_latex(text, stack_fractions=True):
     """Convert single- or multi-line spaced HM text to LaTeX."""
     raw_lines = [ln for ln in str(text).splitlines() if ln.strip()]
     multiline = len(raw_lines) > 1
-    latex_rows = []
-    for idx, raw_line in enumerate(raw_lines):
-        leading_spaces = len(re.match(r"\s*", raw_line).group(0))
-        content = raw_line[leading_spaces:].rstrip()
-        content = re.sub(r"\s*/\s*", "/", content)
-
-        indent_units = leading_spaces
-        if multiline and idx > 0:
-            indent_units = max(1, indent_units)
-        indent_tex = r"\ \," * indent_units
-
+    if not raw_lines:
+        return ""
+    if not multiline:
+        content = re.sub(r"\s*/\s*", "/", raw_lines[0].strip())
         parts = re.split(r"(\s+)", content)
         rendered_parts = []
         for part in parts:
@@ -1646,25 +1639,17 @@ def _hm_text_to_latex(text, stack_fractions=True):
             if part.isspace():
                 rendered_parts.append(r"\,\ \," if len(part) >= 2 else r"\,")
                 continue
+            rendered_parts.append(_hm_token_to_latex(part, stack_fractions=stack_fractions))
+        return "".join(rendered_parts).strip()
 
-            sub_tokens = _split_hm_compound_fraction_token(part)
-            sub_rendered = []
-            for sub_tok in sub_tokens:
-                ascii_tok = _normalize_hm_ascii(sub_tok, apply_e_glide_rename=False)
-                tok_latex = hm_to_latex(ascii_tok)
-                if not stack_fractions:
-                    tok_latex = _replace_tex_over_fractions(tok_latex)
-                    tok_latex = re.sub(r"\\over\b", "/", tok_latex)
-                    tok_latex = _strip_displaystyle_wrappers(tok_latex)
-                sub_rendered.append(tok_latex)
-            rendered_parts.append(r"\,".join(sub_rendered))
-
-        line_latex = "".join(rendered_parts).strip()
-        latex_rows.append(indent_tex + line_latex)
-    if not latex_rows:
-        return ""
-    if len(latex_rows) == 1:
-        return latex_rows[0]
+    placed_rows, max_col = _layout_hm_rows(raw_lines)
+    latex_rows = []
+    for row in placed_rows:
+        cells = []
+        for col in range(1, max_col + 1):
+            token = row.get(col)
+            cells.append(_hm_token_to_latex(token, stack_fractions=stack_fractions) if token else "")
+        latex_rows.append(" & ".join(cells))
     return r"\begin{matrix}" + r" \\ ".join(latex_rows) + r"\end{matrix}"
 
 
@@ -1689,17 +1674,10 @@ def _hm_text_to_html(text, stack_fractions=True):
     """Convert single- or multi-line spaced HM text to HTML."""
     raw_lines = [ln for ln in str(text).splitlines() if ln.strip()]
     multiline = len(raw_lines) > 1
-    html_lines = []
-    for idx, raw_line in enumerate(raw_lines):
-        leading_spaces = len(re.match(r"\s*", raw_line).group(0))
-        content = raw_line[leading_spaces:].rstrip()
-        content = re.sub(r"\s*/\s*", "/", content)
-
-        # For multiline symbols, line 2+ always gets one baseline indent plus
-        # one extra non-breaking space per leading ASCII space.
-        indent_count = leading_spaces + (1 if multiline and idx > 0 else 0)
-        indent_html = "&nbsp;" * indent_count
-
+    if not raw_lines:
+        return ""
+    if not multiline:
+        content = re.sub(r"\s*/\s*", "/", raw_lines[0].strip())
         parts = re.split(r"(\s+)", content)
         rendered_parts = []
         for part in parts:
@@ -1708,25 +1686,109 @@ def _hm_text_to_html(text, stack_fractions=True):
             if part.isspace():
                 rendered_parts.append(" &nbsp; " if len(part) >= 2 else " ")
                 continue
+            rendered_parts.append(_hm_token_to_html(part, stack_fractions=stack_fractions))
+        return "".join(rendered_parts).strip()
 
-            sub_tokens = _split_hm_compound_fraction_token(part)
-            sub_rendered = []
-            for sub_tok in sub_tokens:
-                ascii_tok = _normalize_hm_ascii(sub_tok, apply_e_glide_rename=False)
-                tok_latex = hm_to_latex(ascii_tok)
-                if not stack_fractions:
-                    tok_latex = _replace_tex_over_fractions(tok_latex)
-                    tok_latex = re.sub(r"\\over\b", "/", tok_latex)
-                    tok_latex = _strip_displaystyle_wrappers(tok_latex)
-                tok_latex = re.sub(r"\s*/\s*", "/", tok_latex)
-                sub_rendered.append(
-                    _hm_latex_to_html(tok_latex, stack_fractions=stack_fractions)
+    placed_rows, max_col = _layout_hm_rows(raw_lines)
+    html_rows = []
+    for row in placed_rows:
+        tds = []
+        for col in range(1, max_col + 1):
+            token = row.get(col)
+            if token is None:
+                tds.append('<td style="padding:0 0.25em 0 0;vertical-align:top;"></td>')
+            else:
+                token_html = _hm_token_to_html(token, stack_fractions=stack_fractions)
+                tds.append(
+                    '<td style="padding:0 0.25em 0 0;vertical-align:top;">'
+                    + token_html
+                    + "</td>"
                 )
-            rendered_parts.append(" ".join(sub_rendered))
+        html_rows.append("<tr>" + "".join(tds) + "</tr>")
+    return (
+        '<table style="border-collapse:collapse;border-spacing:0;">'
+        + "".join(html_rows)
+        + "</table>"
+    )
 
-        line_html = "".join(rendered_parts).strip()
-        html_lines.append(indent_html + line_html)
-    return "<br>".join(html_lines).strip()
+
+def _hm_token_to_latex(token, stack_fractions=True):
+    sub_tokens = _split_hm_compound_fraction_token(token)
+    sub_rendered = []
+    for sub_tok in sub_tokens:
+        ascii_tok = _normalize_hm_ascii(sub_tok, apply_e_glide_rename=False)
+        tok_latex = hm_to_latex(ascii_tok)
+        if not stack_fractions:
+            tok_latex = _replace_tex_over_fractions(tok_latex)
+            tok_latex = re.sub(r"\\over\b", "/", tok_latex)
+            tok_latex = _strip_displaystyle_wrappers(tok_latex)
+        sub_rendered.append(tok_latex)
+    return r"\,".join(sub_rendered)
+
+
+def _hm_token_to_html(token, stack_fractions=True):
+    sub_tokens = _split_hm_compound_fraction_token(token)
+    sub_rendered = []
+    for sub_tok in sub_tokens:
+        ascii_tok = _normalize_hm_ascii(sub_tok, apply_e_glide_rename=False)
+        tok_latex = hm_to_latex(ascii_tok)
+        if not stack_fractions:
+            tok_latex = _replace_tex_over_fractions(tok_latex)
+            tok_latex = re.sub(r"\\over\b", "/", tok_latex)
+            tok_latex = _strip_displaystyle_wrappers(tok_latex)
+        tok_latex = re.sub(r"\s*/\s*", "/", tok_latex)
+        sub_rendered.append(_hm_latex_to_html(tok_latex, stack_fractions=stack_fractions))
+    return " ".join(sub_rendered)
+
+
+def _split_hm_tokens_and_gaps(content):
+    tokens = []
+    gaps = []
+    i = 0
+    n = len(content)
+    while i < n:
+        while i < n and content[i].isspace():
+            i += 1
+        if i >= n:
+            break
+        start = i
+        while i < n and not content[i].isspace():
+            i += 1
+        tokens.append(content[start:i])
+        if i >= n:
+            break
+        gap_start = i
+        while i < n and content[i].isspace():
+            i += 1
+        gaps.append(i - gap_start)
+    return tokens, gaps
+
+
+def _layout_hm_rows(raw_lines):
+    placed_rows = []
+    max_col = 1
+    for idx, raw_line in enumerate(raw_lines):
+        leading_spaces = len(re.match(r"\s*", raw_line).group(0))
+        content = raw_line[leading_spaces:].rstrip()
+        content = re.sub(r"\s*/\s*", "/", content)
+        tokens, gaps = _split_hm_tokens_and_gaps(content)
+        if not tokens:
+            placed_rows.append({})
+            continue
+
+        # Row 1 starts at col 1 (lattice symbol only in col 1).
+        # Rows 2+ start at col 2, shifted right by any forced leading spaces.
+        start_col = 1 if idx == 0 else 2 + leading_spaces
+        col = start_col
+        row_cells = {}
+        for tok_i, token in enumerate(tokens):
+            row_cells[col] = token
+            if tok_i < len(gaps):
+                sep = gaps[tok_i]
+                col += 1 + max(0, sep - 1)
+        max_col = max(max_col, max(row_cells.keys()))
+        placed_rows.append(row_cells)
+    return placed_rows, max_col
 
 
 def _set_hm_text_triplet(entry, prefix, text, stack_fractions=True):
@@ -3120,8 +3182,6 @@ def main():
             hm_entry_ascii,
         )
         if hm_symbol_row is not None:
-            hm_short = hm_symbol_row["hm_short"]
-            hm_short_ascii = _hm_text_first_line_ascii(hm_short)
             hm_full = hm_symbol_row["hm_full"]
             hm_full_ascii = _hm_text_first_line_ascii(hm_full)
             hm_extended = hm_symbol_row["hm_extended"]
