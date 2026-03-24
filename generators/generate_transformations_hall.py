@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Generate Hall-keyed transformation datasets.
 
-This combines the previous Euclidian-normalizer dataset with a full
-deduplicated affine normalizer:
+This combines the Euclidian-normalizer dataset with affine normalizer
+coset representatives (N_A(G)/G), filtered to keep practical entries:
+- deduplicated modulo group action (one representative per non-trivial coset),
+- metric compatibility annotated per representative,
+- bounded linear-part complexity.
 
 {
   "euclidian_normalizer": {
@@ -11,9 +14,17 @@ deduplicated affine normalizer:
   "affine_normalizer": {
     "<hall_entry>": {
       "normalizer_kind": "affine",
+      "representation": "coset_representatives",
       "symop_count": <int>,
       "n_ops": <int>,
       "n_linear_parts": <int>,
+      "n_raw_candidates": <int>,
+      "n_unique_candidates": <int>,
+      "n_coset_representatives": <int>,
+      "bounds": {
+        "max_abs_det": <int>,
+        "max_abs_linear_entry": <int>
+      },
       "symops": [
         {
           "xyz": "...",
@@ -86,6 +97,11 @@ _SYSTEM_ORDER = [
     "hexagonal",
     "cubic",
 ]
+
+# Practical bounds for affine-normalizer representatives kept in the
+# transformations table.
+_MAX_ABS_AFFINE_DET = 4
+_MAX_ABS_AFFINE_LINEAR_ENTRY = 2
 
 
 def _build_signed_permutation_matrices() -> list[np.ndarray]:
@@ -228,6 +244,10 @@ def _is_orthogonal_int(R: np.ndarray) -> bool:
     return bool(np.array_equal(R.T @ R, np.eye(3, dtype=int)))
 
 
+def _max_abs_entry(R: np.ndarray) -> int:
+    return int(np.max(np.abs(R)))
+
+
 def _sg_ops_from_cctbx(hall_key: str) -> list[tuple[np.ndarray, np.ndarray]]:
     hall_symbol = hall_key.replace("_", " ")
     sgi = sgtbx.space_group_info(symbol=f"Hall: {hall_symbol}")
@@ -333,6 +353,44 @@ def _find_all_normalizer_elements(
     return out
 
 
+def _select_coset_representatives(
+    normalizer_elements: list[tuple[np.ndarray, np.ndarray]],
+    ops: list[tuple[np.ndarray, np.ndarray]],
+    by_rot: dict[tuple[int, ...], list[np.ndarray]],
+) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Select one representative per non-trivial left coset of G in N_A(G)."""
+
+    def sig(R: np.ndarray, t: np.ndarray):
+        return tuple(R.ravel()), tuple(_frac_mod1(c) for c in t)
+
+    taken: set[tuple] = set()
+    representatives: list[tuple[np.ndarray, np.ndarray]] = []
+
+    for R_n, t_n in normalizer_elements:
+        s = sig(R_n, t_n)
+        if s in taken:
+            continue
+
+        if _is_in_group(R_n, t_n, by_rot):
+            taken.add(s)
+            continue
+
+        representatives.append((R_n, t_n))
+        for R_g, t_g in ops:
+            R_prod, t_prod = _affine_compose(R_n, t_n, R_g, t_g)
+            taken.add(sig(R_prod, t_prod))
+
+    return representatives
+
+
+def _passes_affine_bounds(R: np.ndarray, det: int) -> bool:
+    if abs(det) > _MAX_ABS_AFFINE_DET:
+        return False
+    if _max_abs_entry(R) > _MAX_ABS_AFFINE_LINEAR_ENTRY:
+        return False
+    return True
+
+
 def _xyz_str(R: np.ndarray, t: np.ndarray) -> str:
     var_names = ["x", "y", "z"]
     parts = []
@@ -379,11 +437,20 @@ def _extract_for_hall(hall_key: str) -> tuple[dict, dict]:
     dedup = {}
     for R, t in all_aff:
         dedup[_affine_sig(R, t)] = (R, t)
+    unique_aff = list(dedup.values())
+    representatives = _select_coset_representatives(unique_aff, ops, by_rot)
+
     aff_symops = []
     affine_linear_parts = set()
-    for R, t in dedup.values():
+    n_coset_pre_filter = len(representatives)
+    for R, t in representatives:
         t_mod = np.array([_frac_mod1(c) for c in t])
         systems = _compatible_crystal_systems(R)
+        if not systems:
+            continue
+        det = _det3_int(R)
+        if not _passes_affine_bounds(R, det):
+            continue
         P = [[str(Fraction(int(R[i, j]))) for j in range(3)] for i in range(3)]
         p = [str(c) for c in t_mod]
         affine_linear_parts.add(tuple(tuple(row) for row in P))
@@ -392,7 +459,7 @@ def _extract_for_hall(hall_key: str) -> tuple[dict, dict]:
                 "xyz": _xyz_str(R, t_mod),
                 "P": P,
                 "p": p,
-                "P_det": _det3_int(R),
+                "P_det": det,
                 "P_is_orthogonal": _is_orthogonal_int(R),
                 "compatible_systems": sorted(systems, key=_SYSTEM_ORDER.index) if systems else [],
                 "operation_kind": "affine",
@@ -413,9 +480,17 @@ def _extract_for_hall(hall_key: str) -> tuple[dict, dict]:
     }
     affine_payload = {
         "normalizer_kind": "affine",
+        "representation": "coset_representatives",
         "symop_count": len(aff_symops),
         "n_ops": len(aff_symops),
         "n_linear_parts": len(affine_linear_parts),
+        "n_raw_candidates": len(all_aff),
+        "n_unique_candidates": len(unique_aff),
+        "n_coset_representatives": n_coset_pre_filter,
+        "bounds": {
+            "max_abs_det": _MAX_ABS_AFFINE_DET,
+            "max_abs_linear_entry": _MAX_ABS_AFFINE_LINEAR_ENTRY,
+        },
         "symops": aff_symops,
     }
     return euclidian_payload, affine_payload

@@ -105,12 +105,23 @@ _DATASET_METADATA = {
     ),
     "transformations_hall": (
         "Transformations (Hall)",
-        "Hall-keyed Euclidean, affine, and related transformation datasets.",
+        (
+            "Hall-keyed transformation collections with top-level sections: "
+            "euclidian_normalizer (full finite Euclidean normalizer symops), "
+            "affine_normalizer (filtered affine normalizer coset representatives "
+            "N_A(G)/G with metric-compatibility annotations and bounded linear-part "
+            "complexity), continuous_normalizer (parameterized continuous origin-shift "
+            "subspaces), cell_commensurator, and barnighausen."
+        ),
         ("cctbx",),
     ),
     "transformations_std": (
         "Transformations (Standard)",
-        "ITA standard-setting transformation datasets, including projected affine normalizers.",
+        (
+            "ITA standard-setting projection of transformation collections with "
+            "top-level sections: barnighausen, backward_lift_criteria, "
+            "cell_commensurator, continuous_normalizer, and affine_normalizer."
+        ),
         ("cctbx",),
     ),
     "continuous_euclidian_normalizer_hall": (
