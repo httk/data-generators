@@ -1196,7 +1196,13 @@ def hm_to_latex(hm):
     def screwify(tok):
         if is_screw(tok):
             return tok[0] + r"_{" + tok[1:] + r"}"
+        m = re.fullmatch(r"([0-9])([0-9]+,[0-9]+)", tok)
+        if m:
+            return m.group(1) + r"_{" + m.group(2) + r"}"
         m = re.fullmatch(r"(\\bar\{\d+\})(\d+)", tok)
+        if m:
+            return m.group(1) + r"_{" + m.group(2) + r"}"
+        m = re.fullmatch(r"([A-Za-z]+)(\d+)", tok)
         if m:
             return m.group(1) + r"_{" + m.group(2) + r"}"
         return tok
@@ -1777,8 +1783,10 @@ def _layout_hm_rows(raw_lines):
             continue
 
         # Row 1 starts at col 1 (lattice symbol only in col 1).
-        # Rows 2+ start at col 2, shifted right by any forced leading spaces.
-        start_col = 1 if idx == 0 else 2 + leading_spaces
+        # Rows 2+ start at col 2 by default. A single leading space is treated
+        # as baseline multiline indent; only additional leading spaces shift
+        # the first symbol further right.
+        start_col = 1 if idx == 0 else 2 + max(0, leading_spaces - 1)
         col = start_col
         row_cells = {}
         for tok_i, token in enumerate(tokens):
