@@ -568,11 +568,11 @@
   },
   {
     "n:c": "12:a2",
-    "hm_symbol_short": "C 2/m 11",
+    "hm_symbol_short": "C 2/m",
     "hm_symbol_short_std": "C 2/m",
-    "hm_symbol_full": "C 2/m 11",
+    "hm_symbol_full": "C 2/m 1 1",
     "hm_symbol_full_std": "C 2/m",
-    "hm_symbol_extended": "C 2/m 11\n 21/b",
+    "hm_symbol_extended": "C 2/m 1 1\n 21/b",
     "inferred": false
   },
   {
