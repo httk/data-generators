@@ -3330,13 +3330,15 @@ def main():
             universal_aliases = []
         full_aliases = []
 
-        if legacy_short_changed:
-            short_aliases.append(raw_short_ascii.replace("_", " "))
-            universal_aliases.append(old_universal_hm)
-        if legacy_full_changed:
-            full_aliases.append(raw_full_ascii.replace("_", " "))
-        elif legacy_short_changed and hm_full_ascii == hm_short_ascii:
-            full_aliases.append(raw_short_ascii.replace("_", " "))
+        # Temporarily disable legacy cctbx-derived alias injection.
+        # Keep aliases sourced from table-driven/inferred paths only.
+        # if legacy_short_changed:
+        #     short_aliases.append(raw_short_ascii.replace("_", " "))
+        #     universal_aliases.append(old_universal_hm)
+        # if legacy_full_changed:
+        #     full_aliases.append(raw_full_ascii.replace("_", " "))
+        # elif legacy_short_changed and hm_full_ascii == hm_short_ascii:
+        #     full_aliases.append(raw_short_ascii.replace("_", " "))
 
         if short_aliases:
             entry["hm_short_aliases"] = short_aliases
