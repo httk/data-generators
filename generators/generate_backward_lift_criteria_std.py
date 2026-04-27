@@ -3,17 +3,17 @@
 
 Input tables
 ------------
-- ``barnighausen_std.json.gz`` for the exact chosen subgroup->supergroup
+- ``baernighausen_std.json.gz`` for the exact chosen subgroup->supergroup
   transforms and split affine maps.
-- ``std_to_hall_entry.json.gz`` for the reference Hall key of each ITA number.
+- ``std_to_hall_entry.json.gz`` for the reference Hall key of each IT number.
 - ``symmetry_basics.json.gz`` for exact ``first_orbit`` metadata in the
   reference settings.
 
 Output format
 -------------
 {
-  "<from_ita>": {
-    "<to_ita>": [
+  "<from_it>": {
+    "<to_it>": [
       {
         "index": <int>,
         "P": [["<frac>", ...], ...],
@@ -67,7 +67,7 @@ from json_io import (
 
 
 _BARNIGHAUSEN_STD = None
-_ITA_TO_HALL = None
+_STD_TO_HALL = None
 _SYMMETRY_BASICS = None
 
 
@@ -79,16 +79,17 @@ def _parse_args():
         )
     )
     parser.add_argument(
-        "--barnighausen-std",
+        "--baernighausen-std",
         type=Path,
-        default=_DATA_DIR / "barnighausen_std.json.gz",
+        default=_DATA_DIR / "baernighausen_std.json.gz",
         help=(
-            "Path to barnighausen_std.json.gz "
+            "Path to baernighausen_std.json.gz "
             "(falls back to .json if present)"
         ),
     )
     parser.add_argument(
-        "--ita-to-hall",
+        "--std-to-hall",
+        dest="std_to_hall",
         type=Path,
         default=_DATA_DIR / "std_to_hall_entry.json.gz",
         help=(
@@ -121,11 +122,12 @@ def _parse_args():
         help="Worker processes to use (default: all available CPUs)",
     )
     parser.add_argument(
-        "--from-ita",
+        "--from-it",
+        dest="from_it",
         action="append",
         type=int,
         default=[],
-        help="Optional supergroup ITA number filter (repeatable)",
+        help="Optional supergroup IT number filter (repeatable)",
     )
     parser.add_argument(
         "--pretty",
@@ -135,36 +137,36 @@ def _parse_args():
     return parser.parse_args()
 
 
-def _init_worker(barnighausen_std, ita_to_hall, symmetry_basics):
-    global _BARNIGHAUSEN_STD, _ITA_TO_HALL, _SYMMETRY_BASICS
-    _BARNIGHAUSEN_STD = barnighausen_std
-    _ITA_TO_HALL = ita_to_hall
+def _init_worker(baernighausen_std, std_to_hall, symmetry_basics):
+    global _BARNIGHAUSEN_STD, _STD_TO_HALL, _SYMMETRY_BASICS
+    _BARNIGHAUSEN_STD = baernighausen_std
+    _STD_TO_HALL = std_to_hall
     _SYMMETRY_BASICS = symmetry_basics
 
 
-def _ordered_pair_work(barnighausen_std, from_filter):
+def _ordered_pair_work(baernighausen_std, from_filter):
     work = []
-    for from_key in sorted(barnighausen_std, key=int):
-        from_ita = int(from_key)
-        if from_filter and from_ita not in from_filter:
+    for from_key in sorted(baernighausen_std, key=int):
+        from_it = int(from_key)
+        if from_filter and from_it not in from_filter:
             continue
-        to_itas = sorted(int(value) for value in barnighausen_std[from_key])
-        if to_itas:
-            work.append((from_ita, to_itas, len(to_itas)))
+        to_its = sorted(int(value) for value in baernighausen_std[from_key])
+        if to_its:
+            work.append((from_it, to_its, len(to_its)))
     return work
 
 
-def _process_from_ita(work_item):
-    from_ita, to_itas, pair_count = work_item
+def _process_from_it(work_item):
+    from_it, to_its, pair_count = work_item
     row = {}
 
-    super_hall = resolve_reference_hall(from_ita, _ITA_TO_HALL, _SYMMETRY_BASICS)
+    super_hall = resolve_reference_hall(from_it, _STD_TO_HALL, _SYMMETRY_BASICS)
     super_info = _SYMMETRY_BASICS[super_hall]
 
-    for to_ita in to_itas:
-        sub_hall = resolve_reference_hall(to_ita, _ITA_TO_HALL, _SYMMETRY_BASICS)
+    for to_it in to_its:
+        sub_hall = resolve_reference_hall(to_it, _STD_TO_HALL, _SYMMETRY_BASICS)
         subgroup_info = _SYMMETRY_BASICS[sub_hall]
-        transforms = _BARNIGHAUSEN_STD[str(from_ita)][str(to_ita)]
+        transforms = _BARNIGHAUSEN_STD[str(from_it)][str(to_it)]
         generated = []
         for transform_idx, transform in enumerate(transforms):
             generated.append(
@@ -181,31 +183,31 @@ def _process_from_ita(work_item):
                     ),
                 }
             )
-        row[str(to_ita)] = generated
+        row[str(to_it)] = generated
 
-    return from_ita, row, pair_count
+    return from_it, row, pair_count
 
 
 def main():
     args = _parse_args()
 
-    print(f"Loading {args.barnighausen_std} ...", flush=True)
-    barnighausen_std = load_json(args.barnighausen_std)
+    print(f"Loading {args.baernighausen_std} ...", flush=True)
+    baernighausen_std = load_json(args.baernighausen_std)
 
-    print(f"Loading {args.ita_to_hall} ...", flush=True)
-    ita_to_hall = load_json(args.ita_to_hall)
+    print(f"Loading {args.std_to_hall} ...", flush=True)
+    std_to_hall = load_json(args.std_to_hall)
 
     print(f"Loading {args.symmetry_basics} ...", flush=True)
     symmetry_basics = load_symmetry_basics(args.symmetry_basics)
 
-    from_filter = set(args.from_ita)
-    work = _ordered_pair_work(barnighausen_std, from_filter)
+    from_filter = set(args.from_it)
+    work = _ordered_pair_work(baernighausen_std, from_filter)
     total = len(work)
-    total_pairs = sum(pair_count for _from_ita, _to_itas, pair_count in work)
+    total_pairs = sum(pair_count for _from_it, _to_its, pair_count in work)
     workers = max(1, int(args.workers))
 
     print(
-        f"Computing backward-lift criteria for {total} from_ita buckets "
+        f"Computing backward-lift criteria for {total} from_it buckets "
         f"({total_pairs} subgroup-pair buckets) using {workers} worker(s) ...",
         flush=True,
     )
@@ -214,28 +216,28 @@ def main():
     output = {}
 
     if workers == 1:
-        _init_worker(barnighausen_std, ita_to_hall, symmetry_basics)
-        iterator = map(_process_from_ita, work)
+        _init_worker(baernighausen_std, std_to_hall, symmetry_basics)
+        iterator = map(_process_from_it, work)
         pool = None
     else:
         pool = mp.Pool(
             processes=workers,
             initializer=_init_worker,
-            initargs=(barnighausen_std, ita_to_hall, symmetry_basics),
+            initargs=(baernighausen_std, std_to_hall, symmetry_basics),
         )
-        iterator = pool.imap_unordered(_process_from_ita, work)
+        iterator = pool.imap_unordered(_process_from_it, work)
 
     try:
         processed_pairs = 0
-        for done, (from_ita, row, pair_count) in enumerate(iterator, 1):
+        for done, (from_it, row, pair_count) in enumerate(iterator, 1):
             if row:
-                output[str(from_ita)] = row
+                output[str(from_it)] = row
             processed_pairs += pair_count
             elapsed = time.time() - started
             rate = done / elapsed if elapsed > 0 else 0.0
             eta = (total - done) / rate if rate > 0 else 0.0
             print(
-                f"  processed {done}/{total} from_ita={from_ita} "
+                f"  processed {done}/{total} from_it={from_it} "
                 f"to_pairs={pair_count} total_pairs={processed_pairs}/{total_pairs} "
                 f"elapsed={elapsed:.1f}s eta={eta:.1f}s",
                 flush=True,

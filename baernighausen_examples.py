@@ -1,13 +1,13 @@
-"""barnighausen_examples.py
+"""baernighausen_examples.py
 
-Simple demonstration of barnighausen_step().
+Simple demonstration of baernighausen_step().
 
 Usage:
     source .venv/bin/activate
-    python barnighausen_examples.py
+    python baernighausen_examples.py
 """
 
-from generators.barnighausen import barnighausen_step
+from generators.baernighausen import baernighausen_step
 
 
 def show(from_sg, to_sg, label=""):
@@ -15,7 +15,7 @@ def show(from_sg, to_sg, label=""):
     print(f"  G = SG {from_sg}  →  H = SG {to_sg}  {label}")
     print(f"{'='*60}")
 
-    results = barnighausen_step(from_sg, to_sg)
+    results = baernighausen_step(from_sg, to_sg)
 
     if not results:
         print("  (no subgroup relationship found)")

@@ -1,28 +1,28 @@
-"""barnighausen_hall.py
+"""baernighausen_hall.py
 
-Hall-setting wrapper around :func:`generators.barnighausen.barnighausen_step`.
+Hall-setting wrapper around :func:`generators.baernighausen.baernighausen_step`.
 
-``barnighausen.py`` does the expensive subgroup search in the ITA reference
+``baernighausen.py`` does the expensive subgroup search in the ITA reference
 setting for each space group.  This module does *not* redo that search.
 Instead, it:
 
 1. resolves the requested Hall keys from ``symmetry_basics.json``
 2. obtains the cctbx change-of-basis operator from each Hall setting to the
    ITA reference setting
-3. runs ``barnighausen_step(from_ita, to_ita)`` once in the standard setting
+3. runs ``baernighausen_step(from_ita, to_ita)`` once in the standard setting
 4. transports every returned object back into the requested Hall settings:
    - the basis matrix ``P``
    - the origin shift ``p``
    - each stored 3x4 affine map in the Wyckoff splitting
    - the Wyckoff letters and first-orbit strings
 
-The main entry point is :func:`barnighausen_step_hall`.  Its output has the
-same shape as ``barnighausen_step()``, but all coordinates and Wyckoff labels
+The main entry point is :func:`baernighausen_step_hall`.  Its output has the
+same shape as ``baernighausen_step()``, but all coordinates and Wyckoff labels
 are expressed in the requested Hall settings rather than the ITA reference
 setting.
 
 The API itself still allows identical Hall keys as input. The generated
-``barnighausen_hall.json`` dataset does not store those exact self-pairs,
+``baernighausen_hall.json`` dataset does not store those exact self-pairs,
 because same-Hall equivalences are meant to be covered by the commensurator
 and Euclidean-normalizer data instead of by Bärnighausen edges.
 
@@ -38,10 +38,10 @@ from pathlib import Path
 
 from cctbx import sgtbx, uctbx
 
-# Import from the core barnighausen module (no numpy needed here)
+# Import from the core baernighausen module (no numpy needed here)
 from .json_io import load_symmetry_basics
-from .barnighausen import (
-    barnighausen_step,
+from .baernighausen import (
+    baernighausen_step,
     affine_to_xyz_str,          # re-exported for convenience
     _det3, _mul3, _mv3, _frac_mat,
     _find_wyckoff,
@@ -60,7 +60,7 @@ def _get_sg_data():
     """Load and cache ``symmetry_basics.json`` from the generators directory.
 
     The cache allows repeated Hall-key resolution and Wyckoff lookups without
-    rereading the JSON file.  ``generate_barnighausen_hall.py`` may also inject
+    rereading the JSON file.  ``generate_baernighausen_hall.py`` may also inject
     already-loaded data into ``_SG_DATA`` so worker processes can reuse the same
     object without path-dependent reloads.
     """
@@ -298,7 +298,7 @@ def _transform_splitting(splitting_std, g_label_map, h_label_map,
     Parameters
     ----------
     splitting_std  : dict
-        barnighausen_step output:
+        baernighausen_step output:
         G_std_letter → [(H_std_letter, first_orbit_std, affine_std), ...]
     g_label_map    : dict   std → hall letter mapping for G
     h_label_map    : dict   std → hall letter mapping for H
@@ -339,7 +339,7 @@ def _transform_splitting(splitting_std, g_label_map, h_label_map,
 # Main API
 # ---------------------------------------------------------------------------
 
-def barnighausen_step_hall(from_hall_key, to_hall_key):
+def baernighausen_step_hall(from_hall_key, to_hall_key):
     """Compute a Bärnighausen step between arbitrary Hall settings.
 
     Parameters
@@ -354,14 +354,14 @@ def barnighausen_step_hall(from_hall_key, to_hall_key):
     -------
     list of dict, each with:
         index                 : int
-        transformation_matrix : list[list[Fraction]]  — may be non-integer for
+        P                     : list[list[Fraction]]  — may be non-integer for
                                 non-standard settings; use float() to display
-        origin_shift          : list[Fraction]
+        p                     : list[Fraction]
         wyckoff_splitting     : dict
             G_hall_letter → [(H_hall_letter, first_orbit_hall, affine_3x4), ...]
 
     No subgroup search is repeated here.  The expensive work is delegated to
-    ``barnighausen_step(from_ita, to_ita)``, and this wrapper only performs the
+    ``baernighausen_step(from_ita, to_ita)``, and this wrapper only performs the
     exact coordinate transport described in the module docstring.
 
     Returns an empty list if the standard-setting computation finds no subgroup
@@ -380,8 +380,8 @@ def barnighausen_step_hall(from_hall_key, to_hall_key):
     T_G,   t_G,   T_G_inv, t_G_inv = _cb_op_matrices(from_hall_symbol)
     T_H,   t_H,   T_H_inv, t_H_inv = _cb_op_matrices(to_hall_symbol)
 
-    # Core computation in ITA standard settings (untouched)
-    std_results = barnighausen_step(from_ita, to_ita)
+    # Core computation in IT std settings (untouched)
+    std_results = baernighausen_step(from_ita, to_ita)
     if not std_results:
         return []
 
@@ -399,8 +399,8 @@ def barnighausen_step_hall(from_hall_key, to_hall_key):
 
     results = []
     for r in std_results:
-        P_std = r['transformation_matrix']
-        p_std = r['origin_shift']
+        P_std = r['P']
+        p_std = r['p']
 
         P_hall = _transform_P(P_std, T_G_inv, T_H)
         p_hall = _transform_p(p_std, T_G_inv, t_G, P_std, t_H)
@@ -414,8 +414,8 @@ def barnighausen_step_hall(from_hall_key, to_hall_key):
 
         results.append({
             'index':                r['index'],
-            'transformation_matrix': P_hall,
-            'origin_shift':          p_hall,
+            'P': P_hall,
+            'p': p_hall,
             'wyckoff_splitting':     splitting_hall,
         })
 

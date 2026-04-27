@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Generate chosen Bärnighausen steps in ITA standard settings.
 
-This script is the standard-setting analogue of ``generate_barnighausen_hall.py``:
-it expands maximal subgroup ITA-number relations and stores the chosen
-representative transform list returned by ``barnighausen_step(from_ita, to_ita)``.
+This script is the standard-setting analogue of ``generate_baernighausen_hall.py``:
+it expands maximal subgroup IT-number relations and stores the chosen
+representative transform list returned by ``baernighausen_step(from_it, to_it)``.
 
-Unlike ``generate_barnighausen_std_all.py``, this writes only the normal output
+Unlike ``generate_baernighausen_std_all.py``, this writes only the normal output
 (one chosen representative per successful searched index), not the full exact
 candidate corpus.
 
@@ -16,8 +16,8 @@ number to itself, the result is still stored here.
 Output format
 -------------
 {
-  "<from_ita>": {
-    "<to_ita>": [
+  "<from_it>": {
+    "<to_it>": [
       {
         "index": <int>,
         "P": [["<frac>", ...], ...],
@@ -53,7 +53,7 @@ _DATA_DIR = _ROOT / "data"
 
 sys.path.insert(0, str(_ROOT))
 
-from generators.barnighausen import barnighausen_step
+from generators.baernighausen import baernighausen_step
 from json_io import load_json, resolve_output_path, write_jsonld_entries
 
 
@@ -61,7 +61,7 @@ def _parse_args():
     parser = argparse.ArgumentParser(
         description=(
             "Generate chosen Bärnighausen subgroup transforms in ITA standard "
-            "settings for maximal subgroup ITA pairs."
+            "settings for maximal subgroup IT pairs."
         )
     )
     parser.add_argument(
@@ -79,7 +79,7 @@ def _parse_args():
         default=None,
         help=(
             "Output path for chosen standard-setting results "
-            f"(default: {_DATA_DIR / 'barnighausen_std.json.gz'}, or .json with --pretty)"
+            f"(default: {_DATA_DIR / 'baernighausen_std.json.gz'}, or .json with --pretty)"
         ),
     )
     parser.add_argument(
@@ -89,11 +89,11 @@ def _parse_args():
         help="Worker processes to use (default: all available CPUs)",
     )
     parser.add_argument(
-        "--from-ita",
+        "--from-it",
         action="append",
         type=int,
         default=[],
-        help="Optional supergroup ITA number filter (repeatable)",
+        help="Optional supergroup IT number filter (repeatable)",
     )
     parser.add_argument(
         "--pretty",
@@ -114,37 +114,27 @@ def _convert(obj):
     return obj
 
 
-def _normalize_transform_rows(rows):
-    normalized = []
-    for row in rows:
-        row = dict(row)
-        row["P"] = row.pop("transformation_matrix")
-        row["p"] = row.pop("origin_shift")
-        normalized.append(row)
-    return normalized
-
-
-def _process_from_ita(work_item):
-    """Compute all stored rows for one from_ita bucket."""
-    from_ita, to_itas = work_item
+def _process_from_it(work_item):
+    """Compute all stored rows for one from_it bucket."""
+    from_it, to_its = work_item
     row = {}
-    for to_ita in to_itas:
-        results = barnighausen_step(from_ita, to_ita)
+    for to_it in to_its:
+        results = baernighausen_step(from_it, to_it)
         if results:
-            row[str(to_ita)] = _convert(_normalize_transform_rows(results))
-    return from_ita, row
+            row[str(to_it)] = _convert(results)
+    return from_it, row
 
 
 def _ordered_pair_work(relations, from_filter):
-    """Build sorted work list: (from_ita, [to_itas...])."""
+    """Build sorted work list: (from_it, [to_its...])."""
     work = []
     for from_key in sorted(relations, key=int):
-        from_ita = int(from_key)
-        if from_filter and from_ita not in from_filter:
+        from_it = int(from_key)
+        if from_filter and from_it not in from_filter:
             continue
-        to_itas = sorted(int(v) for v in relations[from_key])
-        if to_itas:
-            work.append((from_ita, to_itas))
+        to_its = sorted(int(v) for v in relations[from_key])
+        if to_its:
+            work.append((from_it, to_its))
     return work
 
 
@@ -154,14 +144,14 @@ def main():
     print(f"Loading {args.relations} ...", flush=True)
     relations = load_json(args.relations)
 
-    from_filter = set(args.from_ita)
+    from_filter = set(args.from_it)
     work = _ordered_pair_work(relations, from_filter)
     total = len(work)
     workers = max(1, int(args.workers))
 
     print(
         f"Computing chosen standard-setting transforms for {total} "
-        f"from_ita buckets using {workers} worker(s) ...",
+        f"from_it buckets using {workers} worker(s) ...",
         flush=True,
     )
 
@@ -169,21 +159,21 @@ def main():
     output = {}
 
     if workers == 1:
-        iterator = map(_process_from_ita, work)
+        iterator = map(_process_from_it, work)
         pool = None
     else:
         pool = mp.Pool(processes=workers)
-        iterator = pool.imap_unordered(_process_from_ita, work)
+        iterator = pool.imap_unordered(_process_from_it, work)
 
     try:
-        for done, (from_ita, row) in enumerate(iterator, 1):
+        for done, (from_it, row) in enumerate(iterator, 1):
             if row:
-                output[str(from_ita)] = row
+                output[str(from_it)] = row
             elapsed = time.time() - started
             rate = done / elapsed if elapsed > 0 else 0.0
             eta = (total - done) / rate if rate > 0 else 0.0
             print(
-                f"  processed {done}/{total} from_ita={from_ita} "
+                f"  processed {done}/{total} from_it={from_it} "
                 f"elapsed={elapsed:.1f}s eta={eta:.1f}s",
                 flush=True,
             )
@@ -195,7 +185,7 @@ def main():
     payload = {k: output[k] for k in sorted(output, key=int)}
 
     out_path = resolve_output_path(
-        args.output, str(_DATA_DIR / "barnighausen_std"), args.pretty
+        args.output, str(_DATA_DIR / "baernighausen_std"), args.pretty
     )
     print(f"Writing {out_path} ...", flush=True)
     write_jsonld_entries(out_path, payload, pretty=args.pretty, ensure_ascii=False)

@@ -575,11 +575,11 @@ def convert_for_json(obj):
 
 
 def resolve_reference_hall(ita: int | str,
-                           ita_to_hall: dict[str, str],
+                           std_to_hall: dict[str, str],
                            symmetry_basics: dict[str, dict]) -> str:
-    """Resolve the reference Hall key for an ITA number from project tables."""
+    """Resolve the reference Hall key for an IT number from project tables."""
     ita_str = str(int(ita))
-    hall = ita_to_hall.get(ita_str)
+    hall = std_to_hall.get(ita_str)
     if hall is not None:
         return hall
 
@@ -590,4 +590,4 @@ def resolve_reference_hall(ita: int | str,
         ):
             return hall_key
 
-    raise KeyError(f"Missing reference Hall entry for ITA {ita_str}")
+    raise KeyError(f"Missing reference Hall entry for IT {ita_str}")

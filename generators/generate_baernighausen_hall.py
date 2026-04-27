@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""generate_barnighausen_hall.py
+"""generate_baernighausen_hall.py
 
-Generate ``barnighausen_hall.json`` for every maximal subgroup relation in the
+Generate ``baernighausen_hall.json`` for every maximal subgroup relation in the
 Hall-setting database.
 
 The script combines three data sources:
     - ``symmetry_basics.json`` for the full list of Hall settings
     - ``maximal_subgroup_relations.json`` for the allowed ITA-level G -> H pairs
-    - ``barnighausen_step_hall()`` for the actual subgroup transforms
+    - ``baernighausen_step_hall()`` for the actual subgroup transforms
 
 Only Hall pairs whose ITA numbers form a maximal subgroup relation are tried.
 Only non-empty results are written. Exact self-pairs ``from_hall == to_hall``
@@ -19,21 +19,21 @@ Performance strategy
 This generator is dominated by repeated calls into the standard-setting search.
 The important implementation choices are therefore documented explicitly:
 
-1. ``barnighausen_step(from_ita, to_ita)`` is wrapped in an unbounded
+1. ``baernighausen_step(from_ita, to_ita)`` is wrapped in an unbounded
    ``lru_cache``.
-2. ``_cb_op_matrices(hall_symbol)`` inside ``barnighausen_hall.py`` is also
+2. ``_cb_op_matrices(hall_symbol)`` inside ``baernighausen_hall.py`` is also
    wrapped in an ``lru_cache``.
 3. Work is partitioned by ``from_ita``, not by individual ``from_hall``.
    That is deliberate: many Hall settings share the same ITA number, so
    grouping them in the same worker allows the per-process caches to be reused
    heavily instead of recomputing the same ITA-pair search in multiple workers.
 4. The parent process injects the already-loaded ``symmetry_basics.json`` into
-   ``generators.barnighausen_hall`` before the worker pool is created so the
+   ``generators.baernighausen_hall`` before the worker pool is created so the
    forked workers inherit the in-memory object instead of reloading it.
 
 Output format
 -------------
-``barnighausen_hall.json`` is a nested dictionary:
+``baernighausen_hall.json`` is a nested dictionary:
 
     {
       "<from_hall>": {
@@ -78,15 +78,15 @@ sys.path.insert(0, str(_ROOT))
 # Module imports (after path setup)
 # ---------------------------------------------------------------------------
 
-import generators.barnighausen_hall as _bnh_mod
-from generators.barnighausen      import barnighausen_step as _orig_std_step
-from generators.barnighausen_hall import barnighausen_step_hall
+import generators.baernighausen_hall as _bnh_mod
+from generators.baernighausen      import baernighausen_step as _orig_std_step
+from generators.baernighausen_hall import baernighausen_step_hall
 from json_io import load_json, load_symmetry_basics, resolve_output_path, write_jsonld_entries
 
 # ---------------------------------------------------------------------------
-# Performance: cache barnighausen_step and _cb_op_matrices.
+# Performance: cache baernighausen_step and _cb_op_matrices.
 #
-# barnighausen_step(from_ita, to_ita) is called once per (from_ita, to_ita)
+# baernighausen_step(from_ita, to_ita) is called once per (from_ita, to_ita)
 # pair.  Many Hall entries share the same ITA number (axis choices, origin
 # choices), so within each worker process the same ITA pair is encountered
 # many times and the lru_cache avoids recomputing it.
@@ -94,26 +94,26 @@ from json_io import load_json, load_symmetry_basics, resolve_output_path, write_
 # _cb_op_matrices(hall_symbol) is called once per Hall symbol encountered
 # by a worker; the lru_cache avoids repeated cctbx lookups.
 #
-# Both are patched into generators.barnighausen_hall so that
-# barnighausen_step_hall() transparently benefits from the cache.
+# Both are patched into generators.baernighausen_hall so that
+# baernighausen_step_hall() transparently benefits from the cache.
 # ---------------------------------------------------------------------------
 
 @functools.lru_cache(maxsize=None)
 def _std_step_cached(from_ita, to_ita):
     """Cache the expensive standard-setting subgroup search by ITA pair.
 
-    ``barnighausen_step_hall()`` ultimately delegates to
-    ``barnighausen_step(from_ita, to_ita)``.  Many Hall pairs collapse to the
+    ``baernighausen_step_hall()`` ultimately delegates to
+    ``baernighausen_step(from_ita, to_ita)``.  Many Hall pairs collapse to the
     same ITA pair, so caching at this boundary removes the dominant duplicate
     work inside each worker process.
     """
     return _orig_std_step(from_ita, to_ita)
 
 
-# Patch cached versions into the barnighausen_hall module namespace.
-# barnighausen_step_hall() resolves both names through its module globals,
+# Patch cached versions into the baernighausen_hall module namespace.
+# baernighausen_step_hall() resolves both names through its module globals,
 # so replacing them here is sufficient.
-_bnh_mod.barnighausen_step   = _std_step_cached
+_bnh_mod.baernighausen_step   = _std_step_cached
 _bnh_mod._cb_op_matrices     = functools.lru_cache(maxsize=None)(
     _bnh_mod._cb_op_matrices
 )
@@ -137,16 +137,6 @@ def _convert(obj):
     if isinstance(obj, (list, tuple)):
         return [_convert(item) for item in obj]
     return obj
-
-
-def _normalize_transform_rows(rows):
-    normalized = []
-    for row in rows:
-        row = dict(row)
-        row["P"] = row.pop("transformation_matrix")
-        row["p"] = row.pop("origin_shift")
-        normalized.append(row)
-    return normalized
 
 
 # ---------------------------------------------------------------------------
@@ -198,9 +188,9 @@ def _process_from_ita(from_ita: int) -> tuple:
         for to_hall in to_halls:
             if from_hall == to_hall:
                 continue
-            results = barnighausen_step_hall(from_hall, to_hall)
+            results = baernighausen_step_hall(from_hall, to_hall)
             if results:
-                row[to_hall] = _convert(_normalize_transform_rows(results))
+                row[to_hall] = _convert(results)
         rows.append((from_hall, row))
 
     return from_ita, rows
@@ -251,7 +241,7 @@ def main():
         "--output",
         type=Path,
         default=None,
-        help="Output path (default: barnighausen_hall.json.gz, or .json with --pretty)",
+        help="Output path (default: baernighausen_hall.json.gz, or .json with --pretty)",
     )
     parser.add_argument(
         "--workers",
@@ -268,12 +258,12 @@ def main():
 
     sg_json_path = args.symmetry_basics
     sub_json_path = args.relations
-    out_path = resolve_output_path(args.output, "barnighausen_hall", args.pretty)
+    out_path = resolve_output_path(args.output, "baernighausen_hall", args.pretty)
 
     print(f"Loading {sg_json_path} ...", flush=True)
     sg_data = load_symmetry_basics(sg_json_path)
 
-    # Inject the already-loaded data so barnighausen_hall doesn't try to
+    # Inject the already-loaded data so baernighausen_hall doesn't try to
     # resolve it from a path relative to the generators/ source directory.
     _bnh_mod._SG_DATA = sg_data
 

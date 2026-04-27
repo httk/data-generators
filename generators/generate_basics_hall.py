@@ -8,7 +8,7 @@ yields 530 iterator rows. The 3 SG 68 origin-choice-1 pairs that share an
 identical Hall symbol (Ccca/Cccb, Abaa/Acaa, Bbcb/Bbab) collapse by Hall key,
 so the output contains 527 Hall-keyed space-group entries.
 
-HM symbols are primarily sourced from generators/symbols-raw.json, which is
+HM symbols are primarily sourced from generators/symbols_source.json, which is
 derived from the ITA 1.5.4.4 reference table. Modern e-glide spellings are
 handled in the symbol pipeline. Duplicate SG 68 iterator names are still kept
 as aliases when cctbx exposes multiple names for the same Hall key; the older
@@ -124,6 +124,7 @@ SYMMETRY_BASICS_JSONLD_CONTEXT = [
             "https://schemas.optimade.org/defs/v1.2/properties/optimade/structures/"
             "space_group_it_number"
         ),
+        "setting_it_nc": "urn:data-generators:setting_it_nc",
         "it_coordinate_system_code": (
             "https://www.iucr.org/__data/iucr/cifdic_html/2/cif_sym.dic/"
             "Ispace_group.IT_coordinate_system_code.html"
@@ -1846,7 +1847,7 @@ def _load_hm_symbols(path):
         normalized_row = {
             "n:c": nc,
             "hall_entry": hall_key,
-            # Keep raw text exactly as provided in symbols-raw.json.
+            # Keep raw text exactly as provided in symbols_source.json.
             "hm_short": str(hm_short),
             "hm_full": str(hm_full),
             "hm_extended": str(hm_extended),
@@ -2502,8 +2503,8 @@ def _choose_asu_first_orbit(wp_entry, direct_space_asu):
 # the normalizer (represented as a space group by cctbx).
 #
 # Note: _wp_pos_key / _wp_orbit / _wp_find_wyckoff mirror the identically-
-# named helpers in barnighausen.py.  They are duplicated here because
-# barnighausen.py already imports simplify_wyckoff from this module, making
+# named helpers in baernighausen.py.  They are duplicated here because
+# baernighausen.py already imports simplify_wyckoff from this module, making
 # a reverse import circular.
 # ---------------------------------------------------------------------------
 
@@ -2512,7 +2513,7 @@ _WP_GEN = [0.12345678, 0.23456789, 0.34567891]
 
 
 def _wp_pos_key(pos):
-    """Round position to 5 dp for deduplication (same tolerance as barnighausen)."""
+    """Round position to 5 dp for deduplication (same tolerance as baernighausen)."""
     return tuple(round((x % 1.0) * 100000) for x in pos)
 
 
@@ -2572,7 +2573,7 @@ def wyckoff_sets_for_sg(sgi):
     ---------
     1. Build a representative point for each WP by applying its special_op
        projector to _WP_GEN (same method as _build_wp_label_map in
-       barnighausen_hall.py).
+       baernighausen_hall.py).
     2. Apply every operation of the Euclidean normalizer (returned by
        expand_addl_generators_of_euclidean_normalizer) to each representative.
     3. Determine which WP the image belongs to via _wp_find_wyckoff.
@@ -2668,7 +2669,7 @@ def _rot_type_str(r_type):
 
 
 def _extract_symops(sg):
-    """Full symmetry operations (symop_count ops via full group iteration).
+    """Full symmetry operations (n_symops operations via full group iteration).
 
     Returns list of dicts with keys: xyz, rot_type, sense, axis,
     screw_glide, origin_shift.
@@ -2703,7 +2704,7 @@ def _split_symops_xyz(ops):
 
 
 def _extract_symops_representative(sg):
-    """Representative symmetry operations (pointgroup_symop_count ops via sg.smx())."""
+    """Representative symmetry operations (pointgroup_n_symops operations via sg.smx())."""
     ops = []
     for s in sg.smx():
         ri = sgtbx.rot_mx_info(s.r())
@@ -3051,9 +3052,9 @@ def extract_sg_properties(sgi):
         "laue_class":        laue_class,
         "crystal_system":    LAUE_CLASS_TO_CRYSTAL_SYSTEM.get(laue_class, "unknown"),
         # Counts
-        "centering_translation_vector_count": sg.n_ltr(),
-        "pointgroup_symop_count":            sg.n_smx(),
-        "symop_count":               sg.order_z(),
+        "n_centering_translations": sg.n_ltr(),
+        "n_pointgroup_symops":       sg.n_smx(),
+        "n_symops":                  sg.order_z(),
         # Flags
         "is_centric":        bool(sg.is_centric()),
         "is_chiral":         bool(sg.is_chiral()),
@@ -3111,14 +3112,15 @@ def main():
     parser.add_argument(
         "--hm-symbols",
         type=Path,
-        default=Path(__file__).with_name("symbols-raw.json"),
+        default=Path(__file__).with_name("symbols_source.json"),
         help="Path to HM symbols JSON.",
     )
     parser.add_argument(
-        "--pointgroup-basics",
+        "--point-group-basics",
+        dest="point_group_basics",
         type=Path,
-        default=Path("pointgroup_basics.json.gz"),
-        help="Path to pointgroup_basics.json.gz (falls back to .json if present)",
+        default=Path("point_group_basics.json.gz"),
+        help="Path to point_group_basics.json.gz (falls back to .json if present)",
     )
     parser.add_argument(
         "--output",
@@ -3141,7 +3143,7 @@ def main():
     hm_symbols_by_nc, hm_symbols_by_hall, hm_symbols_by_ita = _load_hm_symbols(
         args.hm_symbols
     )
-    pointgroups = load_json(args.pointgroup_basics)
+    pointgroups = load_json(args.point_group_basics)
     if not isinstance(hall_alias_map, dict):
         raise TypeError("hall_aliases payload must be a JSON object mapping hall keys")
 
@@ -3265,7 +3267,7 @@ def main():
         hall_html = latex_to_html(hall_latex)
 
         entry = {
-            "n_c": n_c,
+            "setting_it_nc": n_c,
             "it_coordinate_system_code": _it_coordinate_system_code(n_c),
             "setting_plaintext": _n_c_to_setting_plaintext(n_c, props["crystal_system"]),
             "it_number": ita,
@@ -3322,7 +3324,7 @@ def main():
 
         if n_c_aliases:
             # SG 68 duplicate-Hall entries: iterator gives us all old names.
-            entry["n_c_aliases"] = n_c_aliases
+            entry["setting_it_nc_aliases"] = n_c_aliases
             short_aliases = [_short_hm_from_universal(h, ita) for h in all_iter_hms]
             universal_aliases = list(all_iter_hms)
         else:

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Generate continuous Euclidian normalizer data for Hall settings.
+"""Generate continuous Euclidean normalizer data for Hall settings.
 
-For each Hall entry, the continuous Euclidian normalizer (continuous allowed
+For each Hall entry, the continuous Euclidean normalizer (continuous allowed
 origin shifts) is the common fixed subspace of all rotation parts:
 
     (R - I) p = 0
@@ -15,7 +15,7 @@ Output shape
 ------------
 {
   "<hall_entry>": {
-    "continuous_euclidian_normalizer": {
+    "continuous_euclidean_normalizer": {
       "dimension": <0..3>,
       "coordinate_system": "fractional",
       "basis_vectors": [["0", "1", "0"], ...]
@@ -52,7 +52,7 @@ from json_io import load_symmetry_basics, resolve_output_path, write_jsonld_entr
 def _parse_args():
     parser = argparse.ArgumentParser(
         description=(
-            "Generate continuous Euclidian normalizer data for Hall settings "
+            "Generate continuous Euclidean normalizer data for Hall settings "
             "from symmetry_basics.json."
         )
     )
@@ -71,7 +71,7 @@ def _parse_args():
         default=None,
         help=(
             "Output JSON path "
-            f"(default: {_DATA_DIR / 'continuous_euclidian_normalizer_hall.json.gz'}, or .json with --pretty)"
+            f"(default: {_DATA_DIR / 'continuous_euclidean_normalizer_hall.json.gz'}, or .json with --pretty)"
         ),
     )
     parser.add_argument(
@@ -270,7 +270,7 @@ def _continuous_normalizer_payload(hall_key: str, entry: dict) -> dict:
     basis_vectors = [[str(Fraction(x)) for x in vec] for vec in basis_int]
 
     return {
-        "continuous_euclidian_normalizer": {
+        "continuous_euclidean_normalizer": {
             "dimension": len(basis_vectors),
             "coordinate_system": "fractional",
             "basis_vectors": basis_vectors,
@@ -307,7 +307,7 @@ def main():
     total = len(hall_keys)
     workers = max(1, int(args.workers))
     print(
-        f"Computing continuous Euclidian normalizers for {total} Hall entries "
+        f"Computing continuous Euclidean normalizers for {total} Hall entries "
         f"using {workers} worker(s) ...",
         flush=True,
     )
@@ -343,7 +343,7 @@ def main():
 
     out_path = resolve_output_path(
         args.output,
-        str(_DATA_DIR / "continuous_euclidian_normalizer_hall"),
+        str(_DATA_DIR / "continuous_euclidean_normalizer_hall"),
         args.pretty,
     )
     print(f"Writing {out_path} ...", flush=True)

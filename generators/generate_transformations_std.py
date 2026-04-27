@@ -3,8 +3,8 @@
 
 Output: transformations_std.json(.gz)
 
-Top-level collections (all keyed by ITA number as string):
-- barnighausen
+Top-level collections (all keyed by IT number as string):
+- baernighausen
 - backward_lift_criteria
 - cell_commensurator
 - continuous_normalizer
@@ -28,10 +28,10 @@ def _parse_args():
         )
     )
     parser.add_argument(
-        "--barnighausen-std",
+        "--baernighausen-std",
         type=Path,
-        default=Path("barnighausen_std.json.gz"),
-        help="Path to barnighausen_std.json.gz (falls back to .json if present)",
+        default=Path("baernighausen_std.json.gz"),
+        help="Path to baernighausen_std.json.gz (falls back to .json if present)",
     )
     parser.add_argument(
         "--backward-lift-criteria-std",
@@ -52,11 +52,11 @@ def _parse_args():
         ),
     )
     parser.add_argument(
-        "--continuous-euclidian-normalizer-std",
+        "--continuous-euclidean-normalizer-std",
         type=Path,
-        default=Path("continuous_euclidian_normalizer_std.json.gz"),
+        default=Path("continuous_euclidean_normalizer_std.json.gz"),
         help=(
-            "Path to continuous_euclidian_normalizer_std.json.gz "
+            "Path to continuous_euclidean_normalizer_std.json.gz "
             "(falls back to .json if present)"
         ),
     )
@@ -96,14 +96,14 @@ def _ordered_ita_keys(keys):
 def main():
     args = _parse_args()
 
-    print(f"Loading {args.barnighausen_std} ...", flush=True)
-    barnighausen_std = load_json(args.barnighausen_std)
+    print(f"Loading {args.baernighausen_std} ...", flush=True)
+    baernighausen_std = load_json(args.baernighausen_std)
     print(f"Loading {args.backward_lift_criteria_std} ...", flush=True)
     backward_lift_std = load_json(args.backward_lift_criteria_std)
     print(f"Loading {args.cell_commensurator_std} ...", flush=True)
     cell_comm_std = load_json(args.cell_commensurator_std)
-    print(f"Loading {args.continuous_euclidian_normalizer_std} ...", flush=True)
-    continuous_std = load_json(args.continuous_euclidian_normalizer_std)
+    print(f"Loading {args.continuous_euclidean_normalizer_std} ...", flush=True)
+    continuous_std = load_json(args.continuous_euclidean_normalizer_std)
     print(f"Loading {args.transformations_hall} ...", flush=True)
     transformations_hall = load_json(args.transformations_hall)
     print(f"Loading {args.std_to_hall} ...", flush=True)
@@ -112,16 +112,16 @@ def main():
     hall_orthogonal_affine = transformations_hall["orthogonal_affine_normalizer"]
     hall_affine = transformations_hall["affine_normalizer"]
 
-    all_ita = set()
-    all_ita.update(str(k) for k in barnighausen_std.keys())
-    all_ita.update(str(k) for k in backward_lift_std.keys())
-    all_ita.update(str(k) for k in cell_comm_std.keys())
-    all_ita.update(str(k) for k in continuous_std.keys())
-    all_ita.update(str(k) for k in std_to_hall.keys())
+    all_it = set()
+    all_it.update(str(k) for k in baernighausen_std.keys())
+    all_it.update(str(k) for k in backward_lift_std.keys())
+    all_it.update(str(k) for k in cell_comm_std.keys())
+    all_it.update(str(k) for k in continuous_std.keys())
+    all_it.update(str(k) for k in std_to_hall.keys())
 
-    ordered_itas = _ordered_ita_keys(all_ita)
+    ordered_itas = _ordered_ita_keys(all_it)
 
-    out_barnighausen = {ita: barnighausen_std.get(ita, {}) for ita in ordered_itas}
+    out_baernighausen = {ita: baernighausen_std.get(ita, {}) for ita in ordered_itas}
     out_backward = {ita: backward_lift_std.get(ita, {}) for ita in ordered_itas}
     out_cell_comm = {ita: cell_comm_std.get(ita, {}) for ita in ordered_itas}
     out_continuous = {ita: continuous_std.get(ita, {}) for ita in ordered_itas}
@@ -154,7 +154,7 @@ def main():
     write_jsonld_collections(
         out_path,
         {
-            "barnighausen": out_barnighausen,
+            "baernighausen": out_baernighausen,
             "backward_lift_criteria": out_backward,
             "cell_commensurator": out_cell_comm,
             "continuous_normalizer": out_continuous,
@@ -164,7 +164,7 @@ def main():
         pretty=args.pretty,
         ensure_ascii=False,
     )
-    print(f"Wrote {out_path} ({len(ordered_itas)} ITA entries)", flush=True)
+    print(f"Wrote {out_path} ({len(ordered_itas)} IT entries)", flush=True)
 
 
 if __name__ == "__main__":

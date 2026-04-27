@@ -1,4 +1,4 @@
-"""generate_pointgroup_basics.py
+"""generate_point_group_basics.py
 
 Extracts comprehensive point group data for all 32 crystallographic point
 groups, including symmetry operations, conjugacy classes, and character tables
@@ -11,7 +11,7 @@ Data sources:
 Note: cctbx and spgrep segfault when imported together, so cctbx is run
 in a subprocess and its output is passed to the main process via JSON.
 
-Keys in pointgroup_basics.json are the Hermann-Mauguin point group symbols
+Keys in point_group_basics.json are the Hermann-Mauguin point group symbols
 as returned by cctbx (e.g. '1', '-1', '2/m', '4mm', 'm-3m').
 """
 
@@ -1079,11 +1079,11 @@ def _build_entry(
 
 def _parse_args():
     parser = argparse.ArgumentParser(
-        description="Generate pointgroup_basics.json.gz with character tables."
+        description="Generate point_group_basics.json.gz with character tables."
     )
     parser.add_argument(
         "--output", type=Path, default=None,
-        help="Output path (default: pointgroup_basics.json.gz)",
+        help="Output path (default: point_group_basics.json.gz)",
     )
     parser.add_argument(
         "--pretty", action="store_true",
@@ -1107,7 +1107,7 @@ def main():
         entry = _build_entry(hm, schoenflies, crystal_system, cctbx_data[hm])
         result[hm] = entry
 
-    out_path = resolve_output_path(args.output, "pointgroup_basics", args.pretty)
+    out_path = resolve_output_path(args.output, "point_group_basics", args.pretty)
     write_jsonld_entries(out_path, result, pretty=args.pretty, ensure_ascii=False)
     print(f"Wrote {out_path} ({len(result)} point groups)")
 

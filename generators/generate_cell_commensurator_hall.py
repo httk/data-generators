@@ -53,7 +53,7 @@ _DATA_DIR = _ROOT / "data"
 
 sys.path.insert(0, str(_ROOT))
 
-from generators import barnighausen as _bh
+from generators import baernighausen as _bh
 from json_io import load_symmetry_basics, resolve_output_path, write_jsonld_entries
 
 

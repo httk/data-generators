@@ -1,8 +1,8 @@
-# barnighausen.py — API reference
+# baernighausen.py — API reference
 
 ## Overview
 
-`barnighausen_step(from_sg, to_sg)` computes one step of a Bärnighausen tree:
+`baernighausen_step(from_sg, to_sg)` computes one step of a Bärnighausen tree:
 given two ITA space group numbers (G = supergroup, H = subgroup), it returns all
 **minimal** affine transformations that embed H as a subgroup of G, together with
 the Wyckoff position splitting table and coordinate-mapping affine matrices for
@@ -12,9 +12,9 @@ each transformation.
 embedding exists.  The function searches indices 1, 2, 3, 4, 6, 8.
 
 ```python
-from barnighausen import barnighausen_step, affine_to_xyz_str
+from baernighausen import baernighausen_step, affine_to_xyz_str
 
-results = barnighausen_step(from_sg, to_sg)   # list of dicts, or []
+results = baernighausen_step(from_sg, to_sg)   # list of dicts, or []
 ```
 
 ---
@@ -25,7 +25,7 @@ Returns a `list[dict]`.  Returns `[]` if H is not a subgroup of G.  Returns a
 single dict with the identity transform when `from_sg == to_sg`.
 
 This is the low-level mathematical API. The generated Hall-keyed dataset
-`barnighausen_hall.json` intentionally omits exact self-pairs
+`baernighausen_hall.json` intentionally omits exact self-pairs
 (`from_hall == to_hall`); those same-Hall equivalences are meant to be covered
 by the commensurator and Euclidean-normalizer datasets instead.
 
@@ -34,8 +34,8 @@ Each dict has four keys:
 ```
 {
     "index"               : int,
-    "transformation_matrix": list[list[int]],   # 3×3 integer P
-    "origin_shift"        : list[Fraction],     # 3-vector p
+    "P": list[list[int]],   # 3×3 integer linear part
+    "p": list[Fraction],  # 3-vector translation
     "wyckoff_splitting"   : dict,
 }
 ```
@@ -46,7 +46,7 @@ Each dict has four keys:
 G-orbit splits into (for t-subgroups, this equals the ratio of point-group
 orders; for k-subgroups, it equals the ratio of unit-cell volumes).
 
-### `transformation_matrix`  (P)
+### `P`
 
 A 3×3 integer matrix.  Converts H basis vectors to G basis vectors:
 
@@ -59,7 +59,7 @@ c_H = ...
 For t-subgroups P is typically a signed permutation matrix (det = 1).
 For k-subgroups det(P) = index > 1 (the H cell is larger than G).
 
-### `origin_shift`  (p)
+### `p`
 
 A list of three `fractions.Fraction` values giving the origin of the H setting
 expressed in G fractional coordinates.  The coordinate transformation is:
@@ -140,7 +140,7 @@ Formats the 3×4 affine matrix as a human-readable `"expr_x,expr_y,expr_z"`
 string using the given variable names.
 
 ```python
-from barnighausen import affine_to_xyz_str
+from baernighausen import affine_to_xyz_str
 
 affine_to_xyz_str(affine)
 # e.g. '-y+1/2,x+1/2,z+1/2'
@@ -159,12 +159,12 @@ read off the free-parameter mapping.
 y = 0.83, z = 0.23.  Bärnighausen step to P4/mmm (SG 123).
 
 ```python
-results = barnighausen_step(139, 123)
+results = baernighausen_step(139, 123)
 r = results[0]
 
 print(r['index'])                        # 2
-print(r['transformation_matrix'])        # [[1,0,0],[0,1,0],[0,0,1]]
-print([str(v) for v in r['origin_shift']])  # ['0', '0', '0']
+print(r['P'])        # [[1,0,0],[0,1,0],[0,0,1]]
+print([str(v) for v in r['p']])  # ['0', '0', '0']
 
 for h_letter, expr, affine in r['wyckoff_splitting']['n']:
     print(h_letter, expr, affine_to_xyz_str(affine))
@@ -208,7 +208,7 @@ gets its own distinct affine matrix:
 # Pm-3m (221) → P4/mmm (123), index 3
 # G general position 'n' (mult 48) → 3 × H general position 'u' (mult 16)
 
-r = barnighausen_step(221, 123)[0]
+r = baernighausen_step(221, 123)[0]
 for h_letter, expr, affine in r['wyckoff_splitting']['n']:
     print(affine_to_xyz_str(affine))
 # x,y,z

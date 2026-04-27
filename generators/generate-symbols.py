@@ -38,7 +38,7 @@ SYMBOLS_JSONLD_CONTEXT = [
             "https://www.iucr.org/__data/iucr/cifdic_html/2/cif_sym.dic/"
             "Ispace_group.name_H-M_full.html"
         ),
-        "n:c": "urn:data-generators:n_c",
+        "setting_it_nc": "urn:data-generators:setting_it_nc",
         "items": "urn:data-generators:symbols_items",
     },
 ]
@@ -87,7 +87,7 @@ def _build_nc_metadata() -> dict[str, dict[str, object]]:
         nc = _iterator_n_c(symbol)
         hall_key = symbol.hall().strip().replace(" ", "_").lower()
         out[nc.lower()] = {
-            "n:c": nc,
+            "setting_it_nc": nc,
             "hall": _hall_key_to_ascii(hall_key),
             "it_number": int(symbol.number()),
         }
@@ -136,7 +136,7 @@ def _build_items(raw_rows: list[dict]) -> list[dict[str, object]]:
         if metadata is None:
             raise ValueError(f"No cctbx Hall metadata found for n:c={nc!r}")
         item = {
-            "n:c": metadata["n:c"],
+            "setting_it_nc": metadata["setting_it_nc"],
             "hall": metadata["hall"],
             "it_number": metadata["it_number"],
             "hm_short": _raw_hm_value(row, "hm_symbol_short", "hm_short"),
@@ -170,7 +170,7 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--input",
         type=Path,
-        default=Path(__file__).with_name("symbols-raw.json"),
+        default=Path(__file__).with_name("symbols_source.json"),
         help="Input raw HM symbols JSON.",
     )
     parser.add_argument(

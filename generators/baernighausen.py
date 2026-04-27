@@ -1,4 +1,4 @@
-"""barnighausen.py
+"""baernighausen.py
 
 Core search engine for a single step in a Bärnighausen tree.
 
@@ -7,12 +7,12 @@ enumerates subgroup embeddings of H inside G expressed in G's conventional
 setting.  Each returned embedding consists of an exact affine transformation
 (P, p) together with the induced Wyckoff-position splitting.
 
-The public entry point is :func:`barnighausen_step`.  Its return value is a list
+The public entry point is :func:`baernighausen_step`.  Its return value is a list
 of dictionaries, one chosen representative per ITA subgroup index, with:
 
     index                 ITA subgroup index
-    transformation_matrix exact 3x3 basis-change matrix P
-    origin_shift          exact origin shift p in G fractional coordinates
+    P                      exact 3x3 basis-change matrix
+    p                      exact origin shift in G fractional coordinates
     wyckoff_splitting     G-letter -> [(H-letter, first_orbit, affine_3x4), ...]
 
 Algorithm overview
@@ -74,11 +74,11 @@ deterministically with a context-aware score:
 
 Some ITA tables intentionally choose a different but equivalent representative.
 Those editorial overrides are handled in two stages:
-    - ``_ITA_EDITORIAL_CHOICE_RANKS`` can choose a specific zero-based entry
+    - ``_IT_EDITORIAL_CHOICE_RANKS`` can choose a specific zero-based entry
       from the fully ordered exact candidate list
-    - ``_ITA_EDITORIAL_HINTS`` stores the smaller set of triples that still
+    - ``_IT_EDITORIAL_HINTS`` stores the smaller set of triples that still
       need an explicit exact ``(P, p)`` rather than a rank
-Both tables are loaded from ``barnighausen_ITA_editorial_choices.json``.
+Both tables are loaded from ``baernighausen_IT_editorial_choices.json``.
 Both forms are still verified against the exact subgroup constraints before the
 result is emitted.
 
@@ -348,7 +348,7 @@ def _is_signed_perm(P):
 
 
 @lru_cache(maxsize=None)
-def _crystal_system_from_ita(sg_number):
+def _crystal_system_from_it(sg_number):
     """Return a coarse crystal-system label from an ITA space-group number."""
     if sg_number <= 2:
         return 'triclinic'
@@ -436,7 +436,7 @@ def _target_metric_penalty(to_sg, basis_metric):
     The result is a lexicographic tuple of exact non-negative ``Fraction``
     values.  Smaller is better.
     """
-    sys = _crystal_system_from_ita(to_sg)
+    sys = _crystal_system_from_it(to_sg)
     m00, m01, m02 = basis_metric[0]
     m10, m11, m12 = basis_metric[1]
     m20, m21, m22 = basis_metric[2]
@@ -533,7 +533,7 @@ def _candidate_P_score(from_sg, to_sg, P):
     """
     basis_metric = _basis_metric(
         P,
-        _ideal_metric_for_system(_crystal_system_from_ita(from_sg)),
+        _ideal_metric_for_system(_crystal_system_from_it(from_sg)),
     )
     return (
         _target_metric_penalty(to_sg, basis_metric),
@@ -1559,7 +1559,7 @@ def affine_to_xyz_str(affine_3x4, var_names=('x', 'y', 'z')):
     """Format a 3*4 Fraction affine matrix as an 'expr_x,expr_y,expr_z' string.
 
     This is a public helper for displaying the affine matrices stored in the
-    wyckoff_splitting entries returned by barnighausen_step().
+    wyckoff_splitting entries returned by baernighausen_step().
 
     Parameters
     ----------
@@ -1797,16 +1797,16 @@ def _origin_shifts_nontrivial():
 # Lookup table of editorial disambiguation choices in ITA tables that are
 # underivable by canonicalization.
 #
-# Maps (from_ita, to_ita, index) → (P_3x3, p_3vec).
+# Maps (from_it, to_it, index) → (P_3x3, p_3vec).
 # These are group–subgroup–index triples where ITA's chosen conjugacy class
 # representative cannot be selected by the canonicalization scoring rule;
 # the choice is an editorial convention in the International Tables.
 # ---------------------------------------------------------------------------
-# Editorial ITA representative choices are data, not algorithm.  They live in
-# ``barnighausen_ITA_editorial_choices.json`` next to this module so the search
+# Editorial IT representative choices are data, not algorithm.  They live in
+# ``baernighausen_IT_editorial_choices.json`` next to this module so the search
 # code remains separate from the evolving set of ITA-specific conventions.
-_ITA_EDITORIAL_CHOICES_PATH = Path(__file__).with_name(
-    'barnighausen_ITA_editorial_choices.json'
+_IT_EDITORIAL_CHOICES_PATH = Path(__file__).with_name(
+    'baernighausen_IT_editorial_choices.json'
 )
 
 
@@ -1814,24 +1814,24 @@ def _parse_ita_editorial_key(key_str):
     """Parse a compact JSON key ``"from,to,index"`` into an integer triple."""
     parts = key_str.split(',')
     if len(parts) != 3:
-        raise ValueError(f'Invalid ITA editorial key: {key_str!r}')
+        raise ValueError(f'Invalid IT editorial key: {key_str!r}')
     return tuple(int(part) for part in parts)
 
 
 def _load_ita_editorial_choices():
-    """Load ITA editorial rank and explicit-hint data from JSON.
+    """Load IT editorial rank and explicit-hint data from JSON.
 
     The external file stores every exact rational entry as a string so this
     loader can reconstruct the full ``Fraction`` data without any float
     round-tripping.
     """
-    with _ITA_EDITORIAL_CHOICES_PATH.open(encoding='utf-8') as f:
+    with _IT_EDITORIAL_CHOICES_PATH.open(encoding='utf-8') as f:
         raw = json.load(f)
 
     version = raw.get('format_version')
     if version != 1:
         raise ValueError(
-            f'Unsupported ITA editorial choice file version: {version!r}'
+            f'Unsupported IT editorial choice file version: {version!r}'
         )
 
     choice_ranks = {}
@@ -1843,9 +1843,9 @@ def _load_ita_editorial_choices():
         key = _parse_ita_editorial_key(key_str)
         P = [
             [Fraction(value) for value in row]
-            for row in payload['transformation_matrix']
+            for row in payload['P']
         ]
-        p = [Fraction(value) for value in payload['origin_shift']]
+        p = [Fraction(value) for value in payload['p']]
         explicit_hints[key] = (P, p)
 
     return choice_ranks, explicit_hints
@@ -1858,9 +1858,9 @@ def _load_ita_editorial_choices():
 # The stored ranks are therefore coupled to the current deterministic search and
 # scoring order; if that ordering changes, the JSON data must be regenerated.
 #
-# Maps (from_ita, to_ita, index) → zero-based rank in the sorted exact choice
+# Maps (from_it, to_it, index) → zero-based rank in the sorted exact choice
 # list for that triple.
-_ITA_EDITORIAL_CHOICE_RANKS, _ITA_EDITORIAL_HINTS = _load_ita_editorial_choices()
+_IT_EDITORIAL_CHOICE_RANKS, _IT_EDITORIAL_HINTS = _load_ita_editorial_choices()
 
 # ---------------------------------------------------------------------------
 # Wyckoff label corrections
@@ -1900,7 +1900,7 @@ def _relabel_splitting(splitting, from_sg, to_sg):
 # Main API
 # ---------------------------------------------------------------------------
 
-def barnighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
+def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
     """Compute the chosen subgroup representatives for ``from_sg -> to_sg``.
 
     The routine searches every ITA index level supported by this generator and,
@@ -1914,12 +1914,12 @@ def barnighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
     - unless an editorial override applies
 
     Editorial overrides are supported in two forms:
-    - ``_ITA_EDITORIAL_CHOICE_RANKS`` selects a zero-based entry from the full
+    - ``_IT_EDITORIAL_CHOICE_RANKS`` selects a zero-based entry from the full
       deterministically sorted exact candidate list for that triple
-    - ``_ITA_EDITORIAL_HINTS`` injects the smaller set of explicit ITA
+    - ``_IT_EDITORIAL_HINTS`` injects the smaller set of explicit ITA
       ``(P, p)`` choices that are still not representable as a rank alone
 
-    Both tables are loaded from ``barnighausen_ITA_editorial_choices.json``.
+    Both tables are loaded from ``baernighausen_IT_editorial_choices.json``.
 
     Search structure per index:
     - integer path:
@@ -1939,7 +1939,7 @@ def barnighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
     deduplication class and always chooses from that full deterministically
     sorted exact candidate list.  This keeps normal generation aligned with the
     editorial-rank tooling: rank ``0`` means "take the first exact candidate"
-    in exactly the same list exported by ``generate_barnighausen_std_all.py``.
+    in exactly the same list exported by ``generate_baernighausen_std_all.py``.
 
     Parameters
     ----------
@@ -1958,7 +1958,7 @@ def barnighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
     list[dict]
         One dictionary per successful searched index.  The list is ordered by
         increasing index.  Each dictionary contains:
-        ``index``, ``transformation_matrix``, ``origin_shift``, and
+        ``index``, ``P``, ``p``, and
         ``wyckoff_splitting``.
     tuple[list[dict], dict[int, list[tuple[list[list[Fraction]], list[Fraction]]]]]
         Only when ``_return_choice_pairs`` is true.  The first item is the
@@ -2057,9 +2057,9 @@ def barnighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
         # - rank-based: select from the full sorted exact candidate list
         # - explicit: inject the exact ITA (P, p) for the small set of
         #   remaining non-rankable editorial choices
-        choice_rank = _ITA_EDITORIAL_CHOICE_RANKS.get((from_sg, to_sg, index))
+        choice_rank = _IT_EDITORIAL_CHOICE_RANKS.get((from_sg, to_sg, index))
         if choice_rank is None:
-            hint = _ITA_EDITORIAL_HINTS.get((from_sg, to_sg, index))
+            hint = _IT_EDITORIAL_HINTS.get((from_sg, to_sg, index))
         else:
             hint = None
 
@@ -2087,8 +2087,8 @@ def barnighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
             splitting = _relabel_splitting(splitting, from_sg, to_sg)
             results.append({
                 "index": index,
-                "transformation_matrix": [list(row) for row in hint_P],
-                "origin_shift": list(hint_p),
+                "P": [list(row) for row in hint_P],
+                "p": list(hint_p),
                 "wyckoff_splitting": splitting,
             })
             if choice_pairs_by_index is not None:
@@ -2360,8 +2360,8 @@ def barnighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
             splitting = _relabel_splitting(splitting, from_sg, to_sg)
             results.append({
                 "index": index,
-                "transformation_matrix": [list(row) for row in best_P],
-                "origin_shift": list(best_p),
+                "P": [list(row) for row in best_P],
+                "p": list(best_p),
                 "wyckoff_splitting": splitting,
             })
 
@@ -2370,7 +2370,7 @@ def barnighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
     return results
 
 
-def barnighausen_choice_pairs(from_sg, to_sg):
+def baernighausen_choice_pairs(from_sg, to_sg):
     """Return the full exact candidate ordering for each successful index.
 
     This helper is the stable export surface for editorial-choice maintenance.
@@ -2391,18 +2391,18 @@ def barnighausen_choice_pairs(from_sg, to_sg):
         Mapping from searched ITA index to the full exact candidate list in the
         same order that the editorial rank table indexes.
     """
-    global _ITA_EDITORIAL_CHOICE_RANKS, _ITA_EDITORIAL_HINTS
+    global _IT_EDITORIAL_CHOICE_RANKS, _IT_EDITORIAL_HINTS
 
-    saved_ranks = _ITA_EDITORIAL_CHOICE_RANKS
-    saved_hints = _ITA_EDITORIAL_HINTS
+    saved_ranks = _IT_EDITORIAL_CHOICE_RANKS
+    saved_hints = _IT_EDITORIAL_HINTS
     try:
-        _ITA_EDITORIAL_CHOICE_RANKS = {}
-        _ITA_EDITORIAL_HINTS = {}
-        _results, choice_map = barnighausen_step(
+        _IT_EDITORIAL_CHOICE_RANKS = {}
+        _IT_EDITORIAL_HINTS = {}
+        _results, choice_map = baernighausen_step(
             from_sg, to_sg, _return_choice_pairs=True
         )
     finally:
-        _ITA_EDITORIAL_CHOICE_RANKS = saved_ranks
-        _ITA_EDITORIAL_HINTS = saved_hints
+        _IT_EDITORIAL_CHOICE_RANKS = saved_ranks
+        _IT_EDITORIAL_HINTS = saved_hints
 
     return choice_map

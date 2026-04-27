@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate Hall-keyed transformation datasets.
 
-This combines the Euclidian-normalizer dataset with two affine-normalizer
+This combines the Euclidean-normalizer dataset with two affine-normalizer
 coset-representative datasets (N_A(G)/G), filtered to keep practical entries:
 - orthogonal affine representatives from signed-permutation linear parts;
 - bounded affine representatives from small unimodular integer linear parts;
@@ -9,7 +9,7 @@ coset-representative datasets (N_A(G)/G), filtered to keep practical entries:
 - metric compatibility annotated per representative.
 
 {
-  "euclidian_normalizer": {
+  "euclidean_normalizer": {
     "<hall_entry>": { ... }
   },
   "orthogonal_affine_normalizer": {
@@ -25,8 +25,7 @@ coset-representative datasets (N_A(G)/G), filtered to keep practical entries:
       "normalizer_kind": "affine",
       "representation": "bounded_coset_representatives",
       "candidate_set": "bounded_unimodular_integer_matrices",
-      "symop_count": <int>,
-      "n_ops": <int>,
+      "n_symops": <int>,
       "n_linear_parts": <int>,
       "n_raw_candidates": <int>,
       "n_unique_candidates": <int>,
@@ -51,7 +50,7 @@ coset-representative datasets (N_A(G)/G), filtered to keep practical entries:
   "cell_commensurator": {
     "<hall_entry>": { ... }
   },
-  "barnighausen": {
+  "baernighausen": {
     "<hall_entry>": { ... }
   }
 }
@@ -210,7 +209,7 @@ def _compatible_crystal_systems(R: np.ndarray) -> list[str]:
     return result
 
 
-def _extract_euclidian_symop_payload(s):
+def _extract_euclidean_symop_payload(s):
     r_mx = s.r()
     r_den = int(r_mx.den())
     r_num = list(r_mx.num())
@@ -235,7 +234,7 @@ def _extract_euclidian_symop_payload(s):
         "axis": [int(v) for v in ri.ev()],
         "screw_glide": str(ti.intrinsic_part()),
         "origin_shift": str(ti.origin_shift()),
-        "operation_kind": "euclidian",
+        "operation_kind": "euclidean",
     }
     return payload
 
@@ -503,8 +502,7 @@ def _affine_payload_from_candidates(
         "normalizer_kind": normalizer_kind,
         "representation": representation,
         "candidate_set": candidate_set,
-        "symop_count": len(aff_symops),
-        "n_ops": len(aff_symops),
+        "n_symops": len(aff_symops),
         "n_linear_parts": len(affine_linear_parts),
         "n_raw_candidates": len(all_aff),
         "n_unique_candidates": len(unique_aff),
@@ -524,7 +522,7 @@ def _extract_for_hall(hall_key: str) -> tuple[dict, dict, dict]:
     sgi = sgtbx.space_group_info(symbol=f"Hall: {hall_symbol}")
 
     eucl_sg = sgi.type().expand_addl_generators_of_euclidean_normalizer(True, True)
-    eucl_symops = [_extract_euclidian_symop_payload(s) for s in eucl_sg]
+    eucl_symops = [_extract_euclidean_symop_payload(s) for s in eucl_sg]
     eucl_symops.sort(key=lambda op: op["xyz"])
 
     ops = _sg_ops_from_cctbx(hall_key)
@@ -533,12 +531,11 @@ def _extract_for_hall(hall_key: str) -> tuple[dict, dict, dict]:
 
     eucl_linear_parts = {tuple(tuple(row) for row in op["P"]) for op in eucl_symops}
 
-    euclidian_payload = {
-        "normalizer_kind": "euclidian",
-        "centering_translation_vector_count": int(eucl_sg.n_ltr()),
-        "pointgroup_symop_count": int(eucl_sg.n_smx()),
-        "symop_count": int(eucl_sg.order_z()),
-        "n_ops": len(eucl_symops),
+    euclidean_payload = {
+        "normalizer_kind": "euclidean",
+        "n_centering_translations": int(eucl_sg.n_ltr()),
+        "n_pointgroup_symops": int(eucl_sg.n_smx()),
+        "n_symops": len(eucl_symops),
         "n_linear_parts": len(eucl_linear_parts),
         "symops": eucl_symops,
     }
@@ -560,7 +557,7 @@ def _extract_for_hall(hall_key: str) -> tuple[dict, dict, dict]:
         representation="bounded_coset_representatives",
         candidate_set="bounded_unimodular_integer_matrices",
     )
-    return euclidian_payload, orthogonal_payload, affine_payload
+    return euclidean_payload, orthogonal_payload, affine_payload
 
 
 def _worker_one(hall_key: str):
@@ -570,7 +567,7 @@ def _worker_one(hall_key: str):
 def _parse_args():
     parser = argparse.ArgumentParser(
         description=(
-            "Generate Euclidian, orthogonal affine, and bounded affine "
+            "Generate Euclidean, orthogonal affine, and bounded affine "
             "normalizers for Hall settings, "
             "keyed by hall_entry."
         )
@@ -582,11 +579,11 @@ def _parse_args():
         help="Path to symmetry_basics.json.gz (falls back to .json if present)",
     )
     parser.add_argument(
-        "--continuous-euclidian-normalizer",
+        "--continuous-euclidean-normalizer",
         type=Path,
-        default=_DATA_DIR / "continuous_euclidian_normalizer_hall.json.gz",
+        default=_DATA_DIR / "continuous_euclidean_normalizer_hall.json.gz",
         help=(
-            "Path to continuous_euclidian_normalizer_hall.json.gz "
+            "Path to continuous_euclidean_normalizer_hall.json.gz "
             "(falls back to .json if present)"
         ),
     )
@@ -597,10 +594,10 @@ def _parse_args():
         help="Path to cell_commensurator_hall.json.gz (falls back to .json if present)",
     )
     parser.add_argument(
-        "--barnighausen",
+        "--baernighausen",
         type=Path,
-        default=_DATA_DIR / "barnighausen_hall.json.gz",
-        help="Path to barnighausen_hall.json.gz (falls back to .json if present)",
+        default=_DATA_DIR / "baernighausen_hall.json.gz",
+        help="Path to baernighausen_hall.json.gz (falls back to .json if present)",
     )
     parser.add_argument(
         "--output",
@@ -636,12 +633,12 @@ def main():
 
     print(f"Loading {args.spacegroup_data} ...", flush=True)
     sg_data = load_symmetry_basics(args.spacegroup_data)
-    print(f"Loading {args.continuous_euclidian_normalizer} ...", flush=True)
-    continuous_data = load_json(args.continuous_euclidian_normalizer)
+    print(f"Loading {args.continuous_euclidean_normalizer} ...", flush=True)
+    continuous_data = load_json(args.continuous_euclidean_normalizer)
     print(f"Loading {args.cell_commensurator} ...", flush=True)
     cell_comm_data = load_json(args.cell_commensurator)
-    print(f"Loading {args.barnighausen} ...", flush=True)
-    barnighausen_data = load_json(args.barnighausen)
+    print(f"Loading {args.baernighausen} ...", flush=True)
+    baernighausen_data = load_json(args.baernighausen)
     if args.hall_key:
         missing = [hk for hk in args.hall_key if hk not in sg_data]
         if missing:
@@ -658,7 +655,7 @@ def main():
     )
 
     started = time.time()
-    euclidian_output = {}
+    euclidean_output = {}
     orthogonal_affine_output = {}
     affine_output = {}
     if workers == 1:
@@ -670,16 +667,16 @@ def main():
 
     try:
         for done, (hall_key, payload) in enumerate(iterator, 1):
-            euclidian_payload, orthogonal_payload, affine_payload = payload
-            euclidian_output[hall_key] = euclidian_payload
+            euclidean_payload, orthogonal_payload, affine_payload = payload
+            euclidean_output[hall_key] = euclidean_payload
             orthogonal_affine_output[hall_key] = orthogonal_payload
             affine_output[hall_key] = affine_payload
             elapsed = time.time() - started
             rate = done / elapsed if elapsed > 0 else 0.0
             eta = (total - done) / rate if rate > 0 else 0.0
-            n_e = euclidian_payload["n_ops"]
-            n_o = orthogonal_payload["n_ops"]
-            n_a = affine_payload["n_ops"]
+            n_e = euclidean_payload["n_symops"]
+            n_o = orthogonal_payload["n_symops"]
+            n_a = affine_payload["n_symops"]
             print(
                 f"  [{done:3d}/{total}] {hall_key:<28s} "
                 f"E={n_e:4d} OA={n_o:4d} A={n_a:4d} "
@@ -691,19 +688,19 @@ def main():
             pool.close()
             pool.join()
 
-    ordered_euclidian = {hk: euclidian_output[hk] for hk in hall_keys}
+    ordered_euclidean = {hk: euclidean_output[hk] for hk in hall_keys}
     ordered_orthogonal_affine = {
         hk: orthogonal_affine_output[hk] for hk in hall_keys
     }
     ordered_affine = {hk: affine_output[hk] for hk in hall_keys}
     ordered_continuous = {}
     ordered_cell_commensurator = {}
-    ordered_barnighausen = {}
+    ordered_baernighausen = {}
     for hk in hall_keys:
         entry = continuous_data[hk]
-        ordered_continuous[hk] = entry["continuous_euclidian_normalizer"]
+        ordered_continuous[hk] = entry["continuous_euclidean_normalizer"]
         ordered_cell_commensurator[hk] = cell_comm_data[hk]
-        ordered_barnighausen[hk] = barnighausen_data.get(hk, {})
+        ordered_baernighausen[hk] = baernighausen_data.get(hk, {})
 
     out_path = resolve_output_path(
         args.output, str(_DATA_DIR / "transformations_hall"), args.pretty
@@ -712,12 +709,12 @@ def main():
     write_jsonld_collections(
         out_path,
         {
-            "euclidian_normalizer": ordered_euclidian,
+            "euclidean_normalizer": ordered_euclidean,
             "orthogonal_affine_normalizer": ordered_orthogonal_affine,
             "affine_normalizer": ordered_affine,
             "continuous_normalizer": ordered_continuous,
             "cell_commensurator": ordered_cell_commensurator,
-            "barnighausen": ordered_barnighausen,
+            "baernighausen": ordered_baernighausen,
         },
         pretty=args.pretty,
         ensure_ascii=False,

@@ -75,22 +75,22 @@ _DATASET_METADATA = {
     ),
     "maximal_subgroup_relations": (
         "Maximal Subgroup Relations",
-        "ITA-number keyed maximal subgroup adjacency list used to bound subgroup searches.",
+        "IT-number keyed maximal subgroup adjacency list used to bound subgroup searches.",
         ("cctbx",),
     ),
-    "barnighausen_std": (
-        "Bärnighausen Standard Transforms",
-        "Chosen standard-setting subgroup transforms and Wyckoff splittings keyed by ITA number pairs.",
+    "baernighausen_std": (
+        "Bärnighausen Std Transforms",
+        "Chosen std-setting subgroup transforms and Wyckoff splittings keyed by IT number pairs.",
         ("cctbx",),
     ),
     "backward_lift_criteria_std": (
-        "Backward Lift Criteria (Standard)",
-        "Constraint systems derived from standard Bärnighausen transforms for fast backward-lift solving.",
+        "Backward Lift Criteria (Std)",
+        "Constraint systems derived from std Bärnighausen transforms for fast backward-lift solving.",
         (),
     ),
     "cell_commensurator_std": (
-        "Cell Commensurator (Standard)",
-        "Standard-setting affine commensurator transforms grouped by ITA number.",
+        "Cell Commensurator (Std)",
+        "Std-setting affine commensurator transforms grouped by IT number.",
         ("cctbx",),
     ),
     "cell_commensurator_hall": (
@@ -98,7 +98,7 @@ _DATASET_METADATA = {
         "Hall-keyed affine commensurator transforms for same-setting commensurate embeddings.",
         ("cctbx",),
     ),
-    "euclidian_normalizer": (
+    "euclidean_normalizer": (
         "Euclidean Normalizer (Hall)",
         "Full Euclidean normalizer operations per Hall setting.",
         ("cctbx",),
@@ -107,52 +107,52 @@ _DATASET_METADATA = {
         "Transformations (Hall)",
         (
             "Hall-keyed transformation collections with top-level sections: "
-            "euclidian_normalizer (full finite Euclidean normalizer symops), "
+            "euclidean_normalizer (full finite Euclidean normalizer symops), "
             "orthogonal_affine_normalizer (signed-permutation affine normalizer "
             "coset representatives N_A(G)/G), affine_normalizer (bounded "
             "unimodular-integer affine normalizer coset representatives N_A(G)/G "
             "with metric-compatibility annotations), continuous_normalizer "
             "(parameterized continuous origin-shift "
-            "subspaces), cell_commensurator, and barnighausen."
+            "subspaces), cell_commensurator, and baernighausen."
         ),
         ("cctbx",),
     ),
     "transformations_std": (
-        "Transformations (Standard)",
+        "Transformations (Std)",
         (
-            "ITA standard-setting projection of transformation collections with "
-            "top-level sections: barnighausen, backward_lift_criteria, "
+            "IT std-setting projection of transformation collections with "
+            "top-level sections: baernighausen, backward_lift_criteria, "
             "cell_commensurator, continuous_normalizer, "
             "orthogonal_affine_normalizer, and affine_normalizer."
         ),
         ("cctbx",),
     ),
-    "continuous_euclidian_normalizer_hall": (
+    "continuous_euclidean_normalizer_hall": (
         "Continuous Euclidean Normalizer (Hall)",
         "Continuous allowed origin-shift subspace basis vectors per Hall setting.",
         ("cctbx",),
     ),
-    "continuous_euclidian_normalizer_std": (
-        "Continuous Euclidean Normalizer (Standard)",
-        "Continuous allowed origin-shift subspace basis vectors per standard ITA setting.",
+    "continuous_euclidean_normalizer_std": (
+        "Continuous Euclidean Normalizer (Std)",
+        "Continuous allowed origin-shift subspace basis vectors per IT std setting.",
         ("cctbx",),
     ),
     "std_to_hall_entry": (
-        "Standard to Reference Hall Mapping",
-        "Mapping from standard ITA space-group number to chosen reference Hall entry.",
+        "Std to Reference Hall Mapping",
+        "Mapping from std IT space-group number to chosen reference Hall entry.",
         (),
     ),
-    "spglib_settings": (
+    "spglib_default_settings": (
         "spglib Default Hall Settings",
-        "Mapping from ITA space-group number to the default Hall entry selected by spglib.",
+        "Mapping from IT space-group number to the default Hall entry selected by spglib.",
         ("spglib",),
     ),
-    "hall_to_ita_standard_transform": (
-        "Hall to ITA Standard Transform",
-        "Exact Hall-setting change-of-basis transform to the ITA reference Hall setting.",
+    "hall_to_it_std_transform": (
+        "Hall to IT Std Transform",
+        "Exact Hall-setting change-of-basis transform to the IT reference Hall setting.",
         ("cctbx",),
     ),
-    "pointgroup_basics": (
+    "point_group_basics": (
         "Point Group Basics",
         "Point-group symbol, operation, and classification metadata derived from cctbx.",
         ("cctbx", "spgrep"),
@@ -166,9 +166,14 @@ _DATASET_METADATA = {
         ),
         ("cctbx",),
     ),
-    "barnighausen_hall": (
+    "same_space_group_affine_images_std": (
+        "Same Space Group Affine Images (Std)",
+        "Std-setting same-space-group affine images from Euclidean normalizers and commensurators.",
+        ("cctbx",),
+    ),
+    "baernighausen_hall": (
         "Bärnighausen Hall Transforms",
-        "Hall-keyed subgroup transforms and Wyckoff splittings for maximal subgroup ITA relations.",
+        "Hall-keyed subgroup transforms and Wyckoff splittings for maximal subgroup IT relations.",
         ("cctbx",),
     ),
 }

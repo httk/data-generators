@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate standard-setting continuous Euclidian normalizer data.
+"""Generate standard-setting continuous Euclidean normalizer data.
 
 Projects Hall-keyed continuous normalizer entries to ITA standard settings via
 std_to_hall mapping.
@@ -16,7 +16,7 @@ from json_io import load_json, resolve_output_path, write_jsonld_entries
 def _parse_args():
     parser = argparse.ArgumentParser(
         description=(
-            "Project Hall-keyed continuous Euclidian normalizers to "
+            "Project Hall-keyed continuous Euclidean normalizers to "
             "standard ITA settings."
         )
     )
@@ -37,7 +37,7 @@ def _parse_args():
         type=Path,
         default=None,
         help=(
-            "Output path (default: continuous_euclidian_normalizer_std.json.gz, "
+            "Output path (default: continuous_euclidean_normalizer_std.json.gz, "
             "or .json with --pretty)"
         ),
     )
@@ -63,7 +63,7 @@ def main():
         out[ita] = hall_cont[hall]
 
     out_path = resolve_output_path(
-        args.output, "continuous_euclidian_normalizer_std", args.pretty
+        args.output, "continuous_euclidean_normalizer_std", args.pretty
     )
     write_jsonld_entries(out_path, out, pretty=args.pretty, ensure_ascii=False)
     print(f"Wrote {out_path} ({len(out)} ITA entries)")

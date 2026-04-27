@@ -5,7 +5,7 @@ For each ITA number, this generator builds the exact affine transforms used by
 the symmetry-finder runtime when it explores same-group images:
 
 - identity
-- all Euclidian-normalizer operations in the reference Hall setting
+- all Euclidean-normalizer operations in the reference Hall setting
 - inverses of all cell-commensurator transforms in the ITA standard setting
 - all pairwise compositions over that full pool
 
@@ -55,7 +55,8 @@ def _parse_args():
         help="Path to transformations_std.json.gz (falls back to .json if present)",
     )
     parser.add_argument(
-        "--ita-to-hall",
+        "--std-to-hall",
+        dest="std_to_hall",
         type=Path,
         default=Path("std_to_hall_entry.json.gz"),
         help="Path to std_to_hall_entry.json.gz (falls back to .json if present)",
@@ -65,7 +66,7 @@ def _parse_args():
         type=Path,
         default=None,
         help=(
-            "Output path (default: same_group_affine_images_std.json.gz, "
+            "Output path (default: same_space_group_affine_images_std.json.gz, "
             "or .json with --pretty)"
         ),
     )
@@ -205,19 +206,19 @@ def _comm_origin_shift(item: dict):
     return item["p"]
 
 
-def _euclidian_symops_for_hall(normalizer_data: dict, hall: str):
+def _euclidean_symops_for_hall(normalizer_data: dict, hall: str):
     return normalizer_data[hall]["symops"]
 
 
-def _euclidian_collection(payload: dict) -> dict:
-    return payload["euclidian_normalizer"]
+def _euclidean_collection(payload: dict) -> dict:
+    return payload["euclidean_normalizer"]
 
 
 def _build_affine_images_for_ita(ita: int, hall: str, normalizer_data: dict, comm_data: dict):
     base_ops = [(_identity(), _zero())]
     base_ops.extend(
         (_qmat(symop["P"]), _qvec(symop["p"]))
-        for symop in _euclidian_symops_for_hall(normalizer_data, hall)
+        for symop in _euclidean_symops_for_hall(normalizer_data, hall)
     )
     base_ops.extend(
         _invert((_qmat(_comm_transform_matrix(item)), _qvec(_comm_origin_shift(item))))
@@ -242,15 +243,15 @@ def main():
     args = _parse_args()
 
     normalizer_payload = load_json(args.normalizers)
-    normalizer_data = _euclidian_collection(normalizer_payload)
+    normalizer_data = _euclidean_collection(normalizer_payload)
     transformations_std = load_json(args.transformations_std)
     comm_data = transformations_std["cell_commensurator"]
-    ita_to_hall = load_json(args.ita_to_hall)
+    std_to_hall = load_json(args.std_to_hall)
 
     output = {}
     for ita in range(1, 231):
         ita_str = str(ita)
-        hall = ita_to_hall[ita_str]
+        hall = std_to_hall[ita_str]
         output[ita_str] = _build_affine_images_for_ita(
             ita,
             hall,
@@ -260,11 +261,11 @@ def main():
 
     out_path = resolve_output_path(
         args.output,
-        "same_group_affine_images_std",
+        "same_space_group_affine_images_std",
         args.pretty,
     )
     write_json(out_path, output, pretty=args.pretty, ensure_ascii=False)
-    print(f"Wrote {out_path} ({len(output)} ITA entries)")
+    print(f"Wrote {out_path} ({len(output)} IT entries)")
 
 
 if __name__ == "__main__":

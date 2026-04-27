@@ -21,6 +21,130 @@ make data
 ```
 This generates a set of JSON database files.
 
+## Generated output files
+
+Public generated files are written under `data/` as deterministic `*.json.gz`
+files. Some are JSON-LD collection documents, while compact lookup tables use
+plain JSON maps. Intermediate build products are written under `build-data/`
+and are not part of the public output contract.
+
+### `data/symmetry_basics.json.gz`
+
+Hall-entry keyed crystallographic setting data. The file has two public
+top-level data maps:
+
+- `spacegroups`: Hall-keyed space-group setting entries.
+- `pointgroups`: point-group basics and character-table data.
+
+Important `spacegroups` fields:
+
+- `setting_it_nc`: International Tables setting key in `n:c` notation.
+- `setting_it_nc_aliases`: duplicate/alternate `n:c` setting keys, when present.
+- `it_coordinate_system_code`: IUCr IT coordinate-system code extracted from
+  `setting_it_nc`.
+- `it_number`: International Tables space-group number.
+- `it_number_enantiomorphic`: enantiomorphic partner IT number, when present.
+- `bravais_type`, `centring_type`, `crystal_system`, `point_group`,
+  `laue_class`: crystallographic classifications.
+- `hall_entry`: normalized Hall-table entry key.
+- `hall`: ASCII Hall symbol.
+- `hall_latex`, `hall_unicode`, `hall_html`: formatted Hall renderings.
+- `hm_short`, `hm_full`, `hm_extended`: setting-specific Hermann-Mauguin
+  symbols.
+- `hm_short_std`, `hm_full_std`: IT-standard Hermann-Mauguin symbols for the
+  space-group type.
+- `*_latex`, `*_unicode`, `*_html`: formatted variants for symbol fields.
+- `schoenflies`, `schoenflies_latex`, `schoenflies_unicode`,
+  `schoenflies_html`: Schoenflies symbol variants.
+- `n_centering_translations`, `n_pointgroup_symops`, `n_symops`: operation
+  counts.
+- `symops`, `symops_xyz`: full symmetry operations.
+- `symops_representative`, `symops_representative_xyz`: representatives modulo
+  centring translations.
+- `symops_generators`, `symops_generators_xyz`: generator subset.
+- `asu`, `asu_ascii`, `asu_latex`, `asu_unicode`: asymmetric-unit data.
+- `wyckoff`, `wyckoff_sets`: Wyckoff positions and normalizer-related sets.
+
+The `pointgroups` map is keyed by Hermann-Mauguin point-group symbol and
+contains point-group classification, operations, conjugacy classes, and
+character-table data generated from cctbx/spgrep.
+
+### `data/symbols.json.gz`
+
+Compact symbol table derived from the ITA symbol source data. The public list is
+under `items`. Each item contains:
+
+- `setting_it_nc`
+- `hall`
+- `it_number`
+- `hm_short`
+- `hm_full`
+- `hm_extended`
+- optional `hm_short_old`, `hm_full_old`, `hm_extended_old`
+
+The generator input for this file is `generators/symbols_source.json`.
+
+### `data/maximal_subgroup_relations.json.gz`
+
+IT-number keyed maximal-subgroup adjacency data. Entries are keyed by
+supergroup IT number and list subgroup IT numbers with subgroup index metadata.
+
+### `data/transformations_hall.json.gz`
+
+Hall-keyed transformation collections. Top-level data maps:
+
+- `euclidean_normalizer`: finite Euclidean normalizer symops from cctbx.
+- `continuous_normalizer`: parameterized continuous origin-shift normalizer
+  subspaces.
+- `orthogonal_affine_normalizer`: affine normalizer coset representatives from
+  signed-permutation linear parts.
+- `affine_normalizer`: affine normalizer coset representatives from bounded
+  unimodular integer linear parts.
+- `cell_commensurator`: Hall-keyed commensurator transforms.
+- `baernighausen`: Hall-keyed Bärnighausen subgroup transforms.
+
+Normalizer entries use `P` for the linear part and `p` for the translation
+part, following International Tables notation. Operation-count fields use the
+`n_<plural>` convention, for example `n_symops`.
+
+Important limitation: the discrete `affine_normalizer` section is a bounded
+representative table, not a complete infinite affine normalizer. Current
+generation enumerates unimodular integer linear parts with entries in
+`{-1, 0, 1}`, deduplicates modulo the space group, and annotates metric-system
+compatibility. The `orthogonal_affine_normalizer` section preserves the older
+signed-permutation subset explicitly.
+
+### `data/transformations_std.json.gz`
+
+Std-setting projection and aggregation of transformation data. Top-level maps:
+
+- `baernighausen`
+- `backward_lift_criteria`
+- `cell_commensurator`
+- `continuous_normalizer`
+- `orthogonal_affine_normalizer`
+- `affine_normalizer`
+
+All maps are keyed by IT number as a string.
+
+### Other public outputs
+
+- `data/std_to_hall_entry.json.gz`: mapping from std IT number to reference
+  Hall entry.
+- `data/spglib_default_settings.json.gz`: mapping from IT number to the default
+  Hall setting selected by spglib.
+- `data/hall_to_it_std_transform.json.gz`: Hall-entry keyed transform from each
+  Hall setting to the IT std reference setting.
+- `data/same_space_group_affine_images_std.json.gz`: same-space-group affine
+  images for std settings, built from Euclidean normalizers and
+  commensurators.
+- `data/affine_normalizer_cosets.json.gz`: Hall-keyed normalizer-coset table
+  used by runtime search code. Each entry contains both
+  `orthogonal_affine_normalizer_cosets` and `affine_normalizer_cosets`.
+
+The legacy file `spgpinfo_sitesym_orbits_affine.json.gz`, when present, is not
+part of this schema cleanup and is intentionally left unchanged.
+
 ## Output attribution and citation
 
 If the output JSON database files are redistributed, that redistribution MUST include attribution similar to:

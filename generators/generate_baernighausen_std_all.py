@@ -2,15 +2,15 @@
 """Generate the full exact standard-setting candidate lists for Bärnighausen.
 
 This tool is the stable source of truth for rebuilding
-``barnighausen_ITA_editorial_choices.json`` after the search algorithm changes.
-Unlike ``generate_barnighausen_hall.py``, it stays entirely in the standard
+``baernighausen_IT_editorial_choices.json`` after the search algorithm changes.
+Unlike ``generate_baernighausen_hall.py``, it stays entirely in the standard
 ITA settings and exports *every* exact ``(P, p)`` candidate, in deterministic
 order, for every successful searched ITA index level of every maximal-subgroup
 pair.
 
 The output intentionally contains more data than the normal generator:
-``barnighausen_step()`` emits only the single chosen representative per index,
-while ``barnighausen_choice_pairs()`` emits the full exact choice list that the
+``baernighausen_step()`` emits only the single chosen representative per index,
+while ``baernighausen_choice_pairs()`` emits the full exact choice list that the
 editorial rank table indexes into.
 
 Because the raw exact candidate corpus is very large, the file is written in a
@@ -18,7 +18,7 @@ pooled format:
 - one global matrix pool
 - one global origin-shift pool
 - one global exact ``(P, p)`` pair pool referencing those two pools
-- per-``(from_ita, to_ita, index)`` lists that store only integer indices into
+- per-``(from_it, to_it, index)`` lists that store only integer indices into
   that exact-pair pool
 
 This avoids repeating the same exact rational strings millions of times.
@@ -34,8 +34,8 @@ The generated JSON has the shape
       "choice_pairs": [[<matrix_idx>, <shift_idx>], ...],
       "choice_lists": [[<choice_pair_idx>, ...], ...],
       "pairs": {
-        "<from_ita>": {
-          "<to_ita>": {
+        "<from_it>": {
+          "<to_it>": {
             "<index>": <choice_list_idx>
           }
         }
@@ -63,7 +63,7 @@ _DATA_DIR = _ROOT / "data"
 
 sys.path.insert(0, str(_ROOT))
 
-from generators.barnighausen import barnighausen_choice_pairs
+from generators.baernighausen import baernighausen_choice_pairs
 from json_io import load_json, resolve_output_path, write_json
 
 
@@ -90,7 +90,7 @@ def _parse_args():
         default=None,
         help=(
             "Output path for the exact candidate export "
-            f"(default: {_DATA_DIR / 'barnighausen_std_all.json.gz'}, or .json with --pretty)"
+            f"(default: {_DATA_DIR / 'baernighausen_std_all.json.gz'}, or .json with --pretty)"
         ),
     )
     parser.add_argument(
@@ -175,28 +175,28 @@ def _intern_choice_list(choice_pair_indices, choice_list_ids, choice_list_pool):
     return choice_list_idx
 
 
-def _process_from_ita(work_item):
-    """Compute all exact standard-setting candidate lists for one ``from_ita``."""
-    from_ita, to_itas = work_item
+def _process_from_it(work_item):
+    """Compute all exact standard-setting candidate lists for one ``from_it``."""
+    from_it, to_its = work_item
     row = {}
-    for to_ita in to_itas:
-        choice_map = barnighausen_choice_pairs(from_ita, to_ita)
+    for to_it in to_its:
+        choice_map = baernighausen_choice_pairs(from_it, to_it)
         if not choice_map:
             continue
-        row[str(to_ita)] = {
+        row[str(to_it)] = {
             str(index): _normalize_choice_pairs(choice_map[index])
             for index in sorted(choice_map)
         }
-    return from_ita, row
+    return from_it, row
 
 
 def _ordered_pair_work(relations):
-    """Return sorted ``(from_ita, [to_itas...])`` work items."""
+    """Return sorted ``(from_it, [to_its...])`` work items."""
     work = []
     for from_key in sorted(relations, key=int):
-        to_itas = sorted(int(value) for value in relations[from_key])
-        if to_itas:
-            work.append((int(from_key), to_itas))
+        to_its = sorted(int(value) for value in relations[from_key])
+        if to_its:
+            work.append((int(from_key), to_its))
     return work
 
 
@@ -228,17 +228,17 @@ def main():
     choice_list_pool = []
 
     if workers == 1:
-        iterator = map(_process_from_ita, work)
+        iterator = map(_process_from_it, work)
     else:
         pool = mp.Pool(processes=workers)
-        iterator = pool.imap_unordered(_process_from_ita, work)
+        iterator = pool.imap_unordered(_process_from_it, work)
 
     try:
-        for done, (from_ita, row) in enumerate(iterator, 1):
+        for done, (from_it, row) in enumerate(iterator, 1):
             if row:
                 compressed_row = {}
-                for to_ita, index_map in row.items():
-                    compressed_row[to_ita] = {
+                for to_it, index_map in row.items():
+                    compressed_row[to_it] = {
                         index: _intern_choice_list(
                             tuple(
                                 _intern_choice_pair(
@@ -254,13 +254,13 @@ def main():
                         )
                         for index, choice_pairs in index_map.items()
                     }
-                pairs[str(from_ita)] = compressed_row
+                pairs[str(from_it)] = compressed_row
             elapsed = time.time() - started
             rate = done / elapsed if elapsed > 0 else 0.0
             remaining = total - done
             eta = remaining / rate if rate > 0 else float("inf")
             print(
-                f"  processed {done}/{total} from_ita={from_ita} "
+                f"  processed {done}/{total} from_it={from_it} "
                 f"elapsed={elapsed:.1f}s eta={eta:.1f}s",
                 flush=True,
             )
@@ -282,7 +282,7 @@ def main():
     }
 
     out_path = resolve_output_path(
-        args.output, str(_DATA_DIR / "barnighausen_std_all"), args.pretty
+        args.output, str(_DATA_DIR / "baernighausen_std_all"), args.pretty
     )
     print(f"Writing {out_path} ...", flush=True)
     write_json(out_path, payload, pretty=args.pretty)

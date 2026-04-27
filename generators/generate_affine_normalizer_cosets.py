@@ -14,13 +14,13 @@ Output shape
 ------------
 {
   "<hall_entry>": {
-    "ita_number": <int>,
+    "it_number": <int>,
     "crystal_system": "<str>",
     "orthogonal_affine_normalizer_cosets": [...],
     "affine_normalizer_cosets": [
       {
-        "R": [["0", "1", "0"], ["1", "0", "0"], ["0", "0", "1"]],
-        "t": ["0", "1/2", "0"],
+            "P": [["0", "1", "0"], ["1", "0", "0"], ["0", "0", "1"]],
+            "p": ["0", "1/2", "0"],
         "xyz": "y,x+1/2,z",
         "compatible_systems": ["tetragonal", "hexagonal", "cubic"]
       },
@@ -455,11 +455,11 @@ def _coset_payload_for_candidates(
         if not systems:
             continue
         coset_reps.append({
-            "R": [
+            "P": [
                 [_frac_str(Fraction(int(R[i, j]))) for j in range(3)]
                 for i in range(3)
             ],
-            "t": [_frac_str(c) for c in t_mod],
+            "p": [_frac_str(c) for c in t_mod],
             "xyz": _xyz_str(R, t_mod),
             "P_det": _det3_int(R),
             "P_is_orthogonal": bool(np.array_equal(R.T @ R, np.eye(3, dtype=int))),
@@ -487,7 +487,7 @@ def _compute_cosets_for_hall(hall_key: str, entry: dict) -> dict:
     )
 
     return {
-        "ita_number": int(entry.get("it_number", 0)),
+        "it_number": int(entry.get("it_number", 0)),
         "crystal_system": crystal_system,
         "orthogonal_affine_normalizer_cosets": orthogonal_reps,
         "affine_normalizer_cosets": coset_reps,

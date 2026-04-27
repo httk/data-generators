@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Generate cell commensurator transforms for ITA standard settings.
+"""Generate cell commensurator transforms for IT std settings.
 
-For each ITA space-group number, this script searches transformation matrices
+For each IT space-group number, this script searches transformation matrices
 ``P`` with ``det(P) = 1..max_index`` (default 9) such that there exists at
 least one origin shift ``p`` for which the transformed group is a commensurate
 subgroup of the same standard setting.
@@ -53,7 +53,7 @@ _DATA_DIR = _ROOT / "data"
 
 sys.path.insert(0, str(_ROOT))
 
-from generators import barnighausen as _bh
+from generators import baernighausen as _bh
 from json_io import resolve_output_path, write_jsonld_entries
 
 
@@ -63,7 +63,7 @@ _G_MAX_INDEX = 9
 def _parse_args():
     parser = argparse.ArgumentParser(
         description=(
-            "Generate cell commensurator transforms for ITA standard settings "
+            "Generate cell commensurator transforms for IT std settings "
             "up to a maximum index, deduplicated under normalizer equivalence."
         )
     )
@@ -89,11 +89,11 @@ def _parse_args():
         help="Worker processes to use (default: all available CPUs)",
     )
     parser.add_argument(
-        "--from-ita",
+        "--from-it",
         action="append",
         type=int,
         default=[],
-        help="Optional ITA number to process (repeatable). If omitted, 1..230.",
+        help="Optional IT number to process (repeatable). If omitted, 1..230.",
     )
     parser.add_argument(
         "--pretty",
@@ -271,20 +271,20 @@ def main():
         raise ValueError("--max-index must be >= 1")
     _G_MAX_INDEX = int(args.max_index)
 
-    if args.from_ita:
-        ita_numbers = sorted(set(args.from_ita))
+    if args.from_it:
+        ita_numbers = sorted(set(args.from_it))
     else:
         ita_numbers = list(range(1, 231))
 
     invalid = [n for n in ita_numbers if n < 1 or n > 230]
     if invalid:
-        raise ValueError(f"ITA numbers out of range 1..230: {invalid}")
+        raise ValueError(f"IT numbers out of range 1..230: {invalid}")
 
     workers = max(1, int(args.workers))
     total = len(ita_numbers)
 
     print(
-        f"Computing commensurator transforms for {total} ITA settings "
+        f"Computing commensurator transforms for {total} IT settings "
         f"(max index {args.max_index}) using {workers} worker(s) ...",
         flush=True,
     )
@@ -310,7 +310,7 @@ def main():
             rate = done / elapsed if elapsed > 0 else 0.0
             eta = (total - done) / rate if rate > 0 else 0.0
             print(
-                f"  [{done:3d}/{total}] ITA {ita_key:>3s} "
+                f"  [{done:3d}/{total}] IT {ita_key:>3s} "
                 f"elapsed={elapsed:7.1f}s eta={eta:7.1f}s",
                 flush=True,
             )

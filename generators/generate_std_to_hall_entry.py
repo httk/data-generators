@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate a JSON map from standard ITA number to reference Hall entry.
+"""Generate a JSON map from std IT number to reference Hall entry.
 
 Input:
   symmetry_basics.json (Hall-entry keyed database)
@@ -23,7 +23,7 @@ from json_io import load_symmetry_basics, resolve_output_path, write_jsonld_entr
 
 def _parse_args():
     parser = argparse.ArgumentParser(
-        description="Generate standard ITA number -> reference Hall entry mapping."
+        description="Generate std IT number -> reference Hall entry mapping."
     )
     parser.add_argument(
         "--symmetry-basics",
@@ -58,14 +58,14 @@ def main():
         prev = mapping.get(ita)
         if prev is not None and prev != hall_key:
             raise RuntimeError(
-                f"Multiple reference settings for ITA {ita}: {prev!r}, {hall_key!r}"
+                f"Multiple reference settings for IT {ita}: {prev!r}, {hall_key!r}"
             )
         mapping[ita] = hall_key
 
     missing = [str(i) for i in range(1, 231) if str(i) not in mapping]
     if missing:
         raise RuntimeError(
-            "Missing reference settings for ITA numbers: "
+            "Missing reference settings for IT numbers: "
             + ", ".join(missing[:20])
             + (" ..." if len(missing) > 20 else "")
         )
@@ -75,7 +75,7 @@ def main():
     out_path = resolve_output_path(args.output, "std_to_hall_entry", args.pretty)
     write_jsonld_entries(out_path, ordered, pretty=args.pretty, ensure_ascii=False)
 
-    print(f"Wrote {out_path} ({len(ordered)} ITA->Hall mappings)")
+    print(f"Wrote {out_path} ({len(ordered)} IT->Hall mappings)")
 
 
 if __name__ == "__main__":

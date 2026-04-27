@@ -6,7 +6,7 @@ stored Hall entry:
 
     {
       "<from_hall_entry>": {
-        "ita_number": <int>,
+        "it_number": <int>,
         "to_hall": "<reference_hall_entry>",
         "to_hall_symbol": "<reference Hall symbol with spaces>",
         "index": 1,
@@ -22,8 +22,8 @@ The matrix/shift convention matches the Bärnighausen generators:
 For same-space-group ITA tables the chosen representative is the trivial
 identity transform in the ITA reference setting.  Transporting that identity
 through the exact Hall-setting change-of-basis machinery in
-``barnighausen_hall.py`` therefore yields the same highest-priority transform
-that ``barnighausen_step_hall(from_hall, ref_hall)`` would expose, without
+``baernighausen_hall.py`` therefore yields the same highest-priority transform
+that ``baernighausen_step_hall(from_hall, ref_hall)`` would expose, without
 rerunning the full subgroup search for every Hall entry.
 """
 
@@ -40,8 +40,8 @@ _GEN_DIR = Path(__file__).resolve().parent
 _ROOT = _GEN_DIR.parent
 sys.path.insert(0, str(_ROOT))
 
-import generators.barnighausen_hall as _bnh_mod
-from generators.barnighausen_hall import _resolve_hall_key, _transform_P, _transform_p
+import generators.baernighausen_hall as _bnh_mod
+from generators.baernighausen_hall import _resolve_hall_key, _transform_P, _transform_p
 from json_io import (
     load_json,
     load_symmetry_basics,
@@ -89,7 +89,8 @@ def _parse_args():
         help="Path to symmetry_basics.json.gz (falls back to .json if present)",
     )
     parser.add_argument(
-        "--ita-to-hall",
+        "--std-to-hall",
+        dest="std_to_hall",
         type=Path,
         default=Path("std_to_hall_entry.json.gz"),
         help="Path to std_to_hall_entry.json.gz (falls back to .json if present)",
@@ -99,7 +100,7 @@ def _parse_args():
         type=Path,
         default=None,
         help=(
-            "Output path (default: hall_to_ita_standard_transform.json.gz, "
+            "Output path (default: hall_to_it_std_transform.json.gz, "
             "or .json with --pretty)"
         ),
     )
@@ -115,9 +116,9 @@ def main():
     args = _parse_args()
 
     symmetry_basics = load_symmetry_basics(args.symmetry_basics)
-    ita_to_hall = load_json(args.ita_to_hall)
+    std_to_hall = load_json(args.std_to_hall)
 
-    # Share the already-loaded symmetry_basics object with barnighausen_hall so
+    # Share the already-loaded symmetry_basics object with baernighausen_hall so
     # its Hall-resolution helpers use the same in-memory data.
     _bnh_mod._SG_DATA = symmetry_basics
 
@@ -126,8 +127,8 @@ def main():
     output = {}
 
     for from_hall_key, payload in symmetry_basics.items():
-        ita_number = int(payload["it_number"])
-        to_hall_key = ita_to_hall[str(ita_number)]
+        it_number = int(payload["it_number"])
+        to_hall_key = std_to_hall[str(it_number)]
         _from_ita, from_hall_symbol = _resolve_hall_key(from_hall_key)
         _to_ita, to_hall_symbol = _resolve_hall_key(to_hall_key)
 
@@ -135,7 +136,7 @@ def main():
         T_H, t_H, _T_H_inv, _t_H_inv = _bnh_mod._cb_op_matrices(to_hall_symbol)
 
         transform = {
-            "ita_number": ita_number,
+            "it_number": it_number,
             "to_hall": to_hall_key,
             "to_hall_symbol": to_hall_symbol,
             "index": 1,
@@ -146,7 +147,7 @@ def main():
 
     out_path = resolve_output_path(
         args.output,
-        "hall_to_ita_standard_transform",
+        "hall_to_it_std_transform",
         args.pretty,
     )
     write_jsonld_entries(out_path, output, pretty=args.pretty, ensure_ascii=False)

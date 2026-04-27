@@ -250,14 +250,14 @@ SPGLIB_SETTINGS = {
 def _parse_args():
     parser = argparse.ArgumentParser(
         description=(
-            "Generate ITA number -> default spglib Hall entry mapping."
+            "Generate IT number -> default spglib Hall entry mapping."
         )
     )
     parser.add_argument(
         "--output",
         type=Path,
         default=None,
-        help="Output path (default: spglib_settings.json.gz, or .json with --pretty)",
+        help="Output path (default: spglib_default_settings.json.gz, or .json with --pretty)",
     )
     parser.add_argument(
         "--pretty",
@@ -273,14 +273,14 @@ def main():
     missing = [str(i) for i in range(1, 231) if str(i) not in SPGLIB_SETTINGS]
     if missing:
         raise RuntimeError(
-            "Missing ITA numbers in SPGLIB_SETTINGS: "
+            "Missing IT numbers in SPGLIB_SETTINGS: "
             + ", ".join(missing[:20])
             + (" ..." if len(missing) > 20 else "")
         )
 
     ordered = {str(i): SPGLIB_SETTINGS[str(i)] for i in range(1, 231)}
 
-    out_path = resolve_output_path(args.output, "spglib_settings", args.pretty)
+    out_path = resolve_output_path(args.output, "spglib_default_settings", args.pretty)
     write_jsonld_entries(out_path, ordered, pretty=args.pretty, ensure_ascii=False)
     print(f"Wrote {out_path} ({len(ordered)} ITA->spglib Hall mappings)")
 
