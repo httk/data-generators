@@ -108,9 +108,11 @@ _DATASET_METADATA = {
         (
             "Hall-keyed transformation collections with top-level sections: "
             "euclidian_normalizer (full finite Euclidean normalizer symops), "
-            "affine_normalizer (filtered affine normalizer coset representatives "
-            "N_A(G)/G with metric-compatibility annotations and bounded linear-part "
-            "complexity), continuous_normalizer (parameterized continuous origin-shift "
+            "orthogonal_affine_normalizer (signed-permutation affine normalizer "
+            "coset representatives N_A(G)/G), affine_normalizer (bounded "
+            "unimodular-integer affine normalizer coset representatives N_A(G)/G "
+            "with metric-compatibility annotations), continuous_normalizer "
+            "(parameterized continuous origin-shift "
             "subspaces), cell_commensurator, and barnighausen."
         ),
         ("cctbx",),
@@ -120,7 +122,8 @@ _DATASET_METADATA = {
         (
             "ITA standard-setting projection of transformation collections with "
             "top-level sections: barnighausen, backward_lift_criteria, "
-            "cell_commensurator, continuous_normalizer, and affine_normalizer."
+            "cell_commensurator, continuous_normalizer, "
+            "orthogonal_affine_normalizer, and affine_normalizer."
         ),
         ("cctbx",),
     ),
@@ -156,7 +159,11 @@ _DATASET_METADATA = {
     ),
     "affine_normalizer_cosets": (
         "Affine Normalizer Cosets",
-        "Affine normalizer coset representatives modulo the space group for each Hall setting.",
+        (
+            "Affine normalizer coset representatives modulo the space group for "
+            "each Hall setting, including orthogonal signed-permutation "
+            "representatives and bounded unimodular-integer representatives."
+        ),
         ("cctbx",),
     ),
     "barnighausen_hall": (

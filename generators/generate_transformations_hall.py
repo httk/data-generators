@@ -1,30 +1,37 @@
 #!/usr/bin/env python3
 """Generate Hall-keyed transformation datasets.
 
-This combines the Euclidian-normalizer dataset with affine normalizer
-coset representatives (N_A(G)/G), filtered to keep practical entries:
+This combines the Euclidian-normalizer dataset with two affine-normalizer
+coset-representative datasets (N_A(G)/G), filtered to keep practical entries:
+- orthogonal affine representatives from signed-permutation linear parts;
+- bounded affine representatives from small unimodular integer linear parts;
 - deduplicated modulo group action (one representative per non-trivial coset),
-- metric compatibility annotated per representative,
-- bounded linear-part complexity.
+- metric compatibility annotated per representative.
 
 {
   "euclidian_normalizer": {
     "<hall_entry>": { ... }
   },
+  "orthogonal_affine_normalizer": {
+    "<hall_entry>": {
+      "normalizer_kind": "orthogonal_affine",
+      "representation": "orthogonal_coset_representatives",
+      "candidate_set": "signed_permutation_matrices",
+      ...
+    }
+  },
   "affine_normalizer": {
     "<hall_entry>": {
       "normalizer_kind": "affine",
-      "representation": "coset_representatives",
+      "representation": "bounded_coset_representatives",
+      "candidate_set": "bounded_unimodular_integer_matrices",
       "symop_count": <int>,
       "n_ops": <int>,
       "n_linear_parts": <int>,
       "n_raw_candidates": <int>,
       "n_unique_candidates": <int>,
       "n_coset_representatives": <int>,
-      "bounds": {
-        "max_abs_det": <int>,
-        "max_abs_linear_entry": <int>
-      },
+      "bounds": {"max_abs_linear_entry": <int>, "det_abs": 1},
       "symops": [
         {
           "xyz": "...",
@@ -98,10 +105,10 @@ _SYSTEM_ORDER = [
     "cubic",
 ]
 
-# Practical bounds for affine-normalizer representatives kept in the
-# transformations table.
-_MAX_ABS_AFFINE_DET = 4
-_MAX_ABS_AFFINE_LINEAR_ENTRY = 2
+# Practical bound for non-orthogonal affine-normalizer representatives kept in
+# the transformations table.  Bound 1 enumerates 6960 unimodular integer linear
+# parts including the 48 signed permutations; bound 2 would be 135408.
+_MAX_ABS_AFFINE_LINEAR_ENTRY = 1
 
 
 def _build_signed_permutation_matrices() -> list[np.ndarray]:
@@ -116,6 +123,17 @@ def _build_signed_permutation_matrices() -> list[np.ndarray]:
 
 
 _SIGNED_PERMS = _build_signed_permutation_matrices()
+
+
+def _build_bounded_unimodular_matrices(max_abs_entry: int) -> list[np.ndarray]:
+    result = []
+    values = range(-max_abs_entry, max_abs_entry + 1)
+    for entries in itertools.product(values, repeat=9):
+        R = np.array(entries, dtype=int).reshape(3, 3)
+        if abs(_det3_int(R)) == 1:
+            result.append(R)
+    result.sort(key=lambda R: tuple(int(v) for v in R.ravel()))
+    return result
 
 
 def _rot_type_str(r_type):
@@ -230,6 +248,28 @@ def _det3_int(R: np.ndarray) -> int:
     )
 
 
+_BOUNDED_AFFINE_LINEAR_PARTS = _build_bounded_unimodular_matrices(
+    _MAX_ABS_AFFINE_LINEAR_ENTRY
+)
+
+
+def _inverse_unimodular_int(R: np.ndarray) -> np.ndarray:
+    det = _det3_int(R)
+    if abs(det) != 1:
+        raise ValueError(f"Expected unimodular matrix, got det={det}")
+    inv = np.empty((3, 3), dtype=int)
+    inv[0, 0] = R[1, 1] * R[2, 2] - R[1, 2] * R[2, 1]
+    inv[0, 1] = R[0, 2] * R[2, 1] - R[0, 1] * R[2, 2]
+    inv[0, 2] = R[0, 1] * R[1, 2] - R[0, 2] * R[1, 1]
+    inv[1, 0] = R[1, 2] * R[2, 0] - R[1, 0] * R[2, 2]
+    inv[1, 1] = R[0, 0] * R[2, 2] - R[0, 2] * R[2, 0]
+    inv[1, 2] = R[0, 2] * R[1, 0] - R[0, 0] * R[1, 2]
+    inv[2, 0] = R[1, 0] * R[2, 1] - R[1, 1] * R[2, 0]
+    inv[2, 1] = R[0, 1] * R[2, 0] - R[0, 0] * R[2, 1]
+    inv[2, 2] = R[0, 0] * R[1, 1] - R[0, 1] * R[1, 0]
+    return det * inv
+
+
 def _det3_frac_str_matrix(M: list[list[str]]) -> int:
     a = [[Fraction(v) for v in row] for row in M]
     det = (
@@ -309,7 +349,7 @@ def _conjugation_check(
     ops: list[tuple[np.ndarray, np.ndarray]],
     by_rot: dict[tuple[int, ...], list[np.ndarray]],
 ) -> bool:
-    R_inv = np.array(np.round(np.linalg.inv(R_cand.astype(float))), dtype=int)
+    R_inv = _inverse_unimodular_int(R_cand)
     t_inv = np.array([_frac_mod1(c) for c in -_frac_matvec(R_inv, t_cand)])
     for R_g, t_g in ops:
         R_mid, t_mid = _affine_compose(R_cand, t_cand, R_g, t_g)
@@ -323,6 +363,7 @@ def _find_all_normalizer_elements(
     ops: list[tuple[np.ndarray, np.ndarray]],
     pg_set: set[tuple[int, ...]],
     by_rot: dict[tuple[int, ...], list[np.ndarray]],
+    candidate_linear_parts: list[np.ndarray],
 ) -> list[tuple[np.ndarray, np.ndarray]]:
     denoms = set()
     for _R, t in ops:
@@ -335,8 +376,8 @@ def _find_all_normalizer_elements(
         base_den = 12
 
     out: list[tuple[np.ndarray, np.ndarray]] = []
-    for R_cand in _SIGNED_PERMS:
-        R_inv = np.array(np.round(np.linalg.inv(R_cand.astype(float))), dtype=int)
+    for R_cand in candidate_linear_parts:
+        R_inv = _inverse_unimodular_int(R_cand)
         pg_ok = True
         for R_g, _t_g in ops:
             conj_R = R_cand @ R_g @ R_inv
@@ -383,14 +424,6 @@ def _select_coset_representatives(
     return representatives
 
 
-def _passes_affine_bounds(R: np.ndarray, det: int) -> bool:
-    if abs(det) > _MAX_ABS_AFFINE_DET:
-        return False
-    if _max_abs_entry(R) > _MAX_ABS_AFFINE_LINEAR_ENTRY:
-        return False
-    return True
-
-
 def _xyz_str(R: np.ndarray, t: np.ndarray) -> str:
     var_names = ["x", "y", "z"]
     parts = []
@@ -421,18 +454,19 @@ def _affine_sig(R: np.ndarray, t: np.ndarray) -> tuple[tuple[int, ...], tuple[Fr
     return tuple(R.ravel()), tuple(_frac_mod1(c) for c in t)
 
 
-def _extract_for_hall(hall_key: str) -> tuple[dict, dict]:
-    hall_symbol = hall_key.replace("_", " ")
-    sgi = sgtbx.space_group_info(symbol=f"Hall: {hall_symbol}")
-
-    eucl_sg = sgi.type().expand_addl_generators_of_euclidean_normalizer(True, True)
-    eucl_symops = [_extract_euclidian_symop_payload(s) for s in eucl_sg]
-    eucl_symops.sort(key=lambda op: op["xyz"])
-
-    ops = _sg_ops_from_cctbx(hall_key)
-    pg_set = _point_group_set(ops)
-    by_rot = _ops_by_rotation(ops)
-    all_aff = _find_all_normalizer_elements(ops, pg_set, by_rot)
+def _affine_payload_from_candidates(
+    *,
+    ops: list[tuple[np.ndarray, np.ndarray]],
+    pg_set: set[tuple[int, ...]],
+    by_rot: dict[tuple[int, ...], list[np.ndarray]],
+    candidate_linear_parts: list[np.ndarray],
+    normalizer_kind: str,
+    representation: str,
+    candidate_set: str,
+) -> dict:
+    all_aff = _find_all_normalizer_elements(
+        ops, pg_set, by_rot, candidate_linear_parts
+    )
 
     dedup = {}
     for R, t in all_aff:
@@ -449,8 +483,6 @@ def _extract_for_hall(hall_key: str) -> tuple[dict, dict]:
         if not systems:
             continue
         det = _det3_int(R)
-        if not _passes_affine_bounds(R, det):
-            continue
         P = [[str(Fraction(int(R[i, j]))) for j in range(3)] for i in range(3)]
         p = [str(c) for c in t_mod]
         affine_linear_parts.add(tuple(tuple(row) for row in P))
@@ -461,11 +493,43 @@ def _extract_for_hall(hall_key: str) -> tuple[dict, dict]:
                 "p": p,
                 "P_det": det,
                 "P_is_orthogonal": _is_orthogonal_int(R),
-                "compatible_systems": sorted(systems, key=_SYSTEM_ORDER.index) if systems else [],
-                "operation_kind": "affine",
+                "compatible_systems": sorted(systems, key=_SYSTEM_ORDER.index),
+                "operation_kind": normalizer_kind,
             }
         )
     aff_symops.sort(key=lambda op: op["xyz"])
+
+    return {
+        "normalizer_kind": normalizer_kind,
+        "representation": representation,
+        "candidate_set": candidate_set,
+        "symop_count": len(aff_symops),
+        "n_ops": len(aff_symops),
+        "n_linear_parts": len(affine_linear_parts),
+        "n_raw_candidates": len(all_aff),
+        "n_unique_candidates": len(unique_aff),
+        "n_coset_representatives": n_coset_pre_filter,
+        "bounds": {
+            "det_abs": 1,
+            "max_abs_linear_entry": int(
+                max(_max_abs_entry(R) for R in candidate_linear_parts)
+            ),
+        },
+        "symops": aff_symops,
+    }
+
+
+def _extract_for_hall(hall_key: str) -> tuple[dict, dict, dict]:
+    hall_symbol = hall_key.replace("_", " ")
+    sgi = sgtbx.space_group_info(symbol=f"Hall: {hall_symbol}")
+
+    eucl_sg = sgi.type().expand_addl_generators_of_euclidean_normalizer(True, True)
+    eucl_symops = [_extract_euclidian_symop_payload(s) for s in eucl_sg]
+    eucl_symops.sort(key=lambda op: op["xyz"])
+
+    ops = _sg_ops_from_cctbx(hall_key)
+    pg_set = _point_group_set(ops)
+    by_rot = _ops_by_rotation(ops)
 
     eucl_linear_parts = {tuple(tuple(row) for row in op["P"]) for op in eucl_symops}
 
@@ -478,22 +542,25 @@ def _extract_for_hall(hall_key: str) -> tuple[dict, dict]:
         "n_linear_parts": len(eucl_linear_parts),
         "symops": eucl_symops,
     }
-    affine_payload = {
-        "normalizer_kind": "affine",
-        "representation": "coset_representatives",
-        "symop_count": len(aff_symops),
-        "n_ops": len(aff_symops),
-        "n_linear_parts": len(affine_linear_parts),
-        "n_raw_candidates": len(all_aff),
-        "n_unique_candidates": len(unique_aff),
-        "n_coset_representatives": n_coset_pre_filter,
-        "bounds": {
-            "max_abs_det": _MAX_ABS_AFFINE_DET,
-            "max_abs_linear_entry": _MAX_ABS_AFFINE_LINEAR_ENTRY,
-        },
-        "symops": aff_symops,
-    }
-    return euclidian_payload, affine_payload
+    orthogonal_payload = _affine_payload_from_candidates(
+        ops=ops,
+        pg_set=pg_set,
+        by_rot=by_rot,
+        candidate_linear_parts=_SIGNED_PERMS,
+        normalizer_kind="orthogonal_affine",
+        representation="orthogonal_coset_representatives",
+        candidate_set="signed_permutation_matrices",
+    )
+    affine_payload = _affine_payload_from_candidates(
+        ops=ops,
+        pg_set=pg_set,
+        by_rot=by_rot,
+        candidate_linear_parts=_BOUNDED_AFFINE_LINEAR_PARTS,
+        normalizer_kind="affine",
+        representation="bounded_coset_representatives",
+        candidate_set="bounded_unimodular_integer_matrices",
+    )
+    return euclidian_payload, orthogonal_payload, affine_payload
 
 
 def _worker_one(hall_key: str):
@@ -503,7 +570,8 @@ def _worker_one(hall_key: str):
 def _parse_args():
     parser = argparse.ArgumentParser(
         description=(
-            "Generate Euclidian and full affine normalizers for Hall settings, "
+            "Generate Euclidian, orthogonal affine, and bounded affine "
+            "normalizers for Hall settings, "
             "keyed by hall_entry."
         )
     )
@@ -591,6 +659,7 @@ def main():
 
     started = time.time()
     euclidian_output = {}
+    orthogonal_affine_output = {}
     affine_output = {}
     if workers == 1:
         iterator = map(_worker_one, hall_keys)
@@ -601,16 +670,19 @@ def main():
 
     try:
         for done, (hall_key, payload) in enumerate(iterator, 1):
-            euclidian_payload, affine_payload = payload
+            euclidian_payload, orthogonal_payload, affine_payload = payload
             euclidian_output[hall_key] = euclidian_payload
+            orthogonal_affine_output[hall_key] = orthogonal_payload
             affine_output[hall_key] = affine_payload
             elapsed = time.time() - started
             rate = done / elapsed if elapsed > 0 else 0.0
             eta = (total - done) / rate if rate > 0 else 0.0
             n_e = euclidian_payload["n_ops"]
+            n_o = orthogonal_payload["n_ops"]
             n_a = affine_payload["n_ops"]
             print(
-                f"  [{done:3d}/{total}] {hall_key:<28s} E={n_e:4d} A={n_a:4d} "
+                f"  [{done:3d}/{total}] {hall_key:<28s} "
+                f"E={n_e:4d} OA={n_o:4d} A={n_a:4d} "
                 f"elapsed={elapsed:7.1f}s eta={eta:7.1f}s",
                 flush=True,
             )
@@ -620,6 +692,9 @@ def main():
             pool.join()
 
     ordered_euclidian = {hk: euclidian_output[hk] for hk in hall_keys}
+    ordered_orthogonal_affine = {
+        hk: orthogonal_affine_output[hk] for hk in hall_keys
+    }
     ordered_affine = {hk: affine_output[hk] for hk in hall_keys}
     ordered_continuous = {}
     ordered_cell_commensurator = {}
@@ -638,6 +713,7 @@ def main():
         out_path,
         {
             "euclidian_normalizer": ordered_euclidian,
+            "orthogonal_affine_normalizer": ordered_orthogonal_affine,
             "affine_normalizer": ordered_affine,
             "continuous_normalizer": ordered_continuous,
             "cell_commensurator": ordered_cell_commensurator,

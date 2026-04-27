@@ -8,6 +8,7 @@ Top-level collections (all keyed by ITA number as string):
 - backward_lift_criteria
 - cell_commensurator
 - continuous_normalizer
+- orthogonal_affine_normalizer
 - affine_normalizer
 """
 
@@ -108,6 +109,7 @@ def main():
     print(f"Loading {args.std_to_hall} ...", flush=True)
     std_to_hall = load_json(args.std_to_hall)
 
+    hall_orthogonal_affine = transformations_hall["orthogonal_affine_normalizer"]
     hall_affine = transformations_hall["affine_normalizer"]
 
     all_ita = set()
@@ -124,14 +126,21 @@ def main():
     out_cell_comm = {ita: cell_comm_std.get(ita, {}) for ita in ordered_itas}
     out_continuous = {ita: continuous_std.get(ita, {}) for ita in ordered_itas}
 
+    out_orthogonal_affine = {}
     out_affine = {}
     missing_hall = []
     for ita in ordered_itas:
         hall = std_to_hall.get(ita)
-        if hall is None or hall not in hall_affine:
+        if (
+            hall is None
+            or hall not in hall_orthogonal_affine
+            or hall not in hall_affine
+        ):
+            out_orthogonal_affine[ita] = {}
             out_affine[ita] = {}
             missing_hall.append((ita, hall))
         else:
+            out_orthogonal_affine[ita] = hall_orthogonal_affine[hall]
             out_affine[ita] = hall_affine[hall]
 
     if missing_hall:
@@ -149,6 +158,7 @@ def main():
             "backward_lift_criteria": out_backward,
             "cell_commensurator": out_cell_comm,
             "continuous_normalizer": out_continuous,
+            "orthogonal_affine_normalizer": out_orthogonal_affine,
             "affine_normalizer": out_affine,
         },
         pretty=args.pretty,

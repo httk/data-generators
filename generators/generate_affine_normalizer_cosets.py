@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Generate affine normalizer coset representatives N_A(G)/G for Hall settings.
 
-For each Hall entry, compute the non-trivial coset representatives of the
-affine normalizer modulo the space group itself.  These are affine
-transformations (R, t) such that (R, t) · G · (R, t)⁻¹ = G, but (R, t) ∉ G.
+For each Hall entry, compute two non-trivial coset-representative sets modulo
+the space group itself:
+- orthogonal_affine_normalizer_cosets: old signed-permutation linear parts;
+- affine_normalizer_cosets: bounded unimodular integer linear parts.
 
 Each coset representative is annotated with the crystal systems whose metric
 it preserves, so that at runtime only metric-compatible normalizer elements
@@ -15,6 +16,7 @@ Output shape
   "<hall_entry>": {
     "ita_number": <int>,
     "crystal_system": "<str>",
+    "orthogonal_affine_normalizer_cosets": [...],
     "affine_normalizer_cosets": [
       {
         "R": [["0", "1", "0"], ["1", "0", "0"], ["0", "0", "1"]],
@@ -24,6 +26,7 @@ Output shape
       },
       ...
     ],
+    "n_orthogonal_cosets": <int>,
     "n_cosets": <int>
   },
   ...
@@ -76,6 +79,48 @@ def _build_signed_permutation_matrices() -> list[np.ndarray]:
 
 
 _SIGNED_PERMS = _build_signed_permutation_matrices()
+_MAX_ABS_AFFINE_LINEAR_ENTRY = 1
+
+
+def _det3_int(R: np.ndarray) -> int:
+    return int(
+        R[0, 0] * (R[1, 1] * R[2, 2] - R[1, 2] * R[2, 1])
+        - R[0, 1] * (R[1, 0] * R[2, 2] - R[1, 2] * R[2, 0])
+        + R[0, 2] * (R[1, 0] * R[2, 1] - R[1, 1] * R[2, 0])
+    )
+
+
+def _build_bounded_unimodular_matrices(max_abs_entry: int) -> list[np.ndarray]:
+    result = []
+    values = range(-max_abs_entry, max_abs_entry + 1)
+    for entries in itertools.product(values, repeat=9):
+        R = np.array(entries, dtype=int).reshape(3, 3)
+        if abs(_det3_int(R)) == 1:
+            result.append(R)
+    result.sort(key=lambda R: tuple(int(v) for v in R.ravel()))
+    return result
+
+
+_BOUNDED_AFFINE_LINEAR_PARTS = _build_bounded_unimodular_matrices(
+    _MAX_ABS_AFFINE_LINEAR_ENTRY
+)
+
+
+def _inverse_unimodular_int(R: np.ndarray) -> np.ndarray:
+    det = _det3_int(R)
+    if abs(det) != 1:
+        raise ValueError(f"Expected unimodular matrix, got det={det}")
+    inv = np.empty((3, 3), dtype=int)
+    inv[0, 0] = R[1, 1] * R[2, 2] - R[1, 2] * R[2, 1]
+    inv[0, 1] = R[0, 2] * R[2, 1] - R[0, 1] * R[2, 2]
+    inv[0, 2] = R[0, 1] * R[1, 2] - R[0, 2] * R[1, 1]
+    inv[1, 0] = R[1, 2] * R[2, 0] - R[1, 0] * R[2, 2]
+    inv[1, 1] = R[0, 0] * R[2, 2] - R[0, 2] * R[2, 0]
+    inv[1, 2] = R[0, 2] * R[1, 0] - R[0, 0] * R[1, 2]
+    inv[2, 0] = R[1, 0] * R[2, 1] - R[1, 1] * R[2, 0]
+    inv[2, 1] = R[0, 1] * R[2, 0] - R[0, 0] * R[2, 1]
+    inv[2, 2] = R[0, 0] * R[1, 1] - R[0, 1] * R[1, 0]
+    return det * inv
 
 
 # ---------------------------------------------------------------------------
@@ -250,7 +295,7 @@ def _conjugation_check(
 ) -> bool:
     """Check if (R_cand, t_cand) conjugates every op in the group to
     another group element."""
-    R_inv = np.array(np.round(np.linalg.inv(R_cand.astype(float))), dtype=int)
+    R_inv = _inverse_unimodular_int(R_cand)
     t_inv = np.array([_frac_mod1(c) for c in -_frac_matvec(R_inv, t_cand)])
 
     for R_g, t_g in ops:
@@ -266,6 +311,7 @@ def _find_all_normalizer_elements(
     ops: list[tuple[np.ndarray, np.ndarray]],
     pg_set: set[tuple[int, ...]],
     by_rot: dict[tuple[int, ...], list[np.ndarray]],
+    candidate_linear_parts: list[np.ndarray],
 ) -> list[tuple[np.ndarray, np.ndarray]]:
     """Find all elements of N_A(G) as (R, t) pairs."""
     # Determine translation grid denominator from group translations
@@ -281,10 +327,8 @@ def _find_all_normalizer_elements(
 
     normalizer_elements: list[tuple[np.ndarray, np.ndarray]] = []
 
-    for R_cand in _SIGNED_PERMS:
-        R_inv = np.array(
-            np.round(np.linalg.inv(R_cand.astype(float))), dtype=int,
-        )
+    for R_cand in candidate_linear_parts:
+        R_inv = _inverse_unimodular_int(R_cand)
 
         # Quick check: does R_cand preserve the point group?
         pg_ok = True
@@ -393,6 +437,39 @@ def _crystal_system_from_cctbx(hall_key: str) -> str:
     return sgi.group().crystal_system().lower()
 
 
+def _coset_payload_for_candidates(
+    ops: list[tuple[np.ndarray, np.ndarray]],
+    pg_set: set[tuple[int, ...]],
+    by_rot: dict[tuple[int, ...], list[np.ndarray]],
+    candidate_linear_parts: list[np.ndarray],
+) -> tuple[list[dict], int, int]:
+    all_elements = _find_all_normalizer_elements(
+        ops, pg_set, by_rot, candidate_linear_parts
+    )
+    representatives = _select_coset_representatives(all_elements, ops, by_rot)
+
+    coset_reps = []
+    for R, t in representatives:
+        t_mod = np.array([_frac_mod1(c) for c in t])
+        systems = _compatible_crystal_systems(R)
+        if not systems:
+            continue
+        coset_reps.append({
+            "R": [
+                [_frac_str(Fraction(int(R[i, j]))) for j in range(3)]
+                for i in range(3)
+            ],
+            "t": [_frac_str(c) for c in t_mod],
+            "xyz": _xyz_str(R, t_mod),
+            "P_det": _det3_int(R),
+            "P_is_orthogonal": bool(np.array_equal(R.T @ R, np.eye(3, dtype=int))),
+            "compatible_systems": sorted(systems, key=_SYSTEM_ORDER.index),
+        })
+
+    coset_reps.sort(key=lambda c: c["xyz"])
+    return coset_reps, len(all_elements), len(representatives)
+
+
 def _compute_cosets_for_hall(hall_key: str, entry: dict) -> dict:
     """Compute affine normalizer coset representatives for one Hall entry."""
     ops = _sg_ops_from_cctbx(hall_key)
@@ -402,32 +479,38 @@ def _compute_cosets_for_hall(hall_key: str, entry: dict) -> dict:
         "crystal_system", _crystal_system_from_cctbx(hall_key),
     )
 
-    all_elements = _find_all_normalizer_elements(ops, pg_set, by_rot)
-    representatives = _select_coset_representatives(all_elements, ops, by_rot)
-
-    coset_reps = []
-    for R, t in representatives:
-        t_mod = np.array([_frac_mod1(c) for c in t])
-        systems = _compatible_crystal_systems(R)
-        coset_reps.append({
-            "R": [
-                [_frac_str(Fraction(int(R[i, j]))) for j in range(3)]
-                for i in range(3)
-            ],
-            "t": [_frac_str(c) for c in t_mod],
-            "xyz": _xyz_str(R, t_mod),
-            "compatible_systems": (
-                sorted(systems, key=_SYSTEM_ORDER.index) if systems else []
-            ),
-        })
-
-    coset_reps.sort(key=lambda c: c["xyz"])
+    orthogonal_reps, n_orthogonal_raw, n_orthogonal_pre_filter = (
+        _coset_payload_for_candidates(ops, pg_set, by_rot, _SIGNED_PERMS)
+    )
+    coset_reps, n_raw, n_pre_filter = _coset_payload_for_candidates(
+        ops, pg_set, by_rot, _BOUNDED_AFFINE_LINEAR_PARTS
+    )
 
     return {
         "ita_number": int(entry.get("it_number", 0)),
         "crystal_system": crystal_system,
+        "orthogonal_affine_normalizer_cosets": orthogonal_reps,
         "affine_normalizer_cosets": coset_reps,
+        "n_orthogonal_cosets": len(orthogonal_reps),
         "n_cosets": len(coset_reps),
+        "candidate_sets": {
+            "orthogonal_affine_normalizer_cosets": {
+                "candidate_set": "signed_permutation_matrices",
+                "n_linear_candidates": len(_SIGNED_PERMS),
+                "n_raw_candidates": n_orthogonal_raw,
+                "n_coset_representatives_before_metric_filter": n_orthogonal_pre_filter,
+            },
+            "affine_normalizer_cosets": {
+                "candidate_set": "bounded_unimodular_integer_matrices",
+                "n_linear_candidates": len(_BOUNDED_AFFINE_LINEAR_PARTS),
+                "n_raw_candidates": n_raw,
+                "n_coset_representatives_before_metric_filter": n_pre_filter,
+                "bounds": {
+                    "det_abs": 1,
+                    "max_abs_linear_entry": _MAX_ABS_AFFINE_LINEAR_ENTRY,
+                },
+            },
+        },
     }
 
 
@@ -511,7 +594,8 @@ def main():
     workers = max(1, int(args.workers))
 
     print(
-        f"Computing affine normalizer cosets for {total} Hall entries using "
+        f"Computing orthogonal and bounded affine normalizer cosets for "
+        f"{total} Hall entries using "
         f"{workers} worker(s) ...",
         flush=True,
     )
@@ -535,9 +619,11 @@ def main():
             elapsed = time.time() - started
             rate = done / elapsed if elapsed > 0 else 0.0
             eta = (total - done) / rate if rate > 0 else 0.0
+            n_o = payload["n_orthogonal_cosets"]
             n = payload["n_cosets"]
             print(
-                f"  [{done:3d}/{total}] {hall_key:<28s} {n:2d} cosets  "
+                f"  [{done:3d}/{total}] {hall_key:<28s} "
+                f"OA={n_o:2d} A={n:2d} cosets  "
                 f"elapsed={elapsed:7.1f}s eta={eta:7.1f}s",
                 flush=True,
             )
