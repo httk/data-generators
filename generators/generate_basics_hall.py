@@ -1,22 +1,22 @@
 """generate_basics_hall.py
 
-Extracts comprehensive space group and Wyckoff position data from cctbx for all
-530 Hall symbol settings, writing symmetry_basics.json.
+Extracts comprehensive space-group and Wyckoff-position data from cctbx for
+the Hall settings exposed by sgtbx, writing symmetry_basics.json(.gz).
 
 The setting list is derived from sgtbx.space_group_symbol_iterator(), which
-yields exactly 530 entries.  The 3 SG 68 origin-choice-1 pairs that share an
-identical Hall symbol (Ccca/Cccb, Abaa/Acaa, Bbcb/Bbab) produce only one JSON
-entry each via deduplication.
+yields 530 iterator rows. The 3 SG 68 origin-choice-1 pairs that share an
+identical Hall symbol (Ccca/Cccb, Abaa/Acaa, Bbcb/Bbab) collapse by Hall key,
+so the output contains 527 Hall-keyed space-group entries.
 
-All entries whose short or universal HM symbol carries an e-glide (ITA 5th ed.
-2002) are renamed via E_GLIDE_RENAMES (e.g. Cmca → Cmce, Abm2 → Aem2).  This
-applies to SG 39, 41, 64, 67, and all settings of SG 68.  The pre-rename
-(legacy) names are preserved in short_hm_symbol_aliases / universal_hm_aliases
-alongside any duplicate iterator names, so consumers can find entries by either
-the modern or the legacy notation.
+HM symbols are primarily sourced from generators/symbols-raw.json, which is
+derived from the ITA 1.5.4.4 reference table. Modern e-glide spellings are
+handled in the symbol pipeline. Duplicate SG 68 iterator names are still kept
+as aliases when cctbx exposes multiple names for the same Hall key; the older
+cctbx-derived legacy alias injection path is currently disabled.
 
-Entries in symmetry_basics.json are keyed by Hall symbols in computer notation
-(e.g. 'p_1', '-p_2y', 'c_-2yc'), with underscores representing spaces.
+The JSON-LD output stores space groups under top-level ``spacegroups`` keyed by
+Hall symbols in computer notation (e.g. 'p_1', '-p_2y', 'c_-2yc'), with
+underscores representing spaces. It also contains top-level ``pointgroups``.
 """
 
 import json
