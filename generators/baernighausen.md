@@ -34,8 +34,8 @@ Each dict has four keys:
 ```
 {
     "index"               : int,
-    "P": list[list[int]],   # 3×3 integer linear part
-    "p": list[Fraction],  # 3-vector translation
+    "pmat": list[list[int]],   # 3×3 integer linear part
+    "pvec": list[Fraction],  # 3-vector translation
     "wyckoff_splitting"   : dict,
 }
 ```
@@ -46,7 +46,7 @@ Each dict has four keys:
 G-orbit splits into (for t-subgroups, this equals the ratio of point-group
 orders; for k-subgroups, it equals the ratio of unit-cell volumes).
 
-### `P`
+### `pmat`
 
 A 3×3 integer matrix.  Converts H basis vectors to G basis vectors:
 
@@ -59,7 +59,7 @@ c_H = ...
 For t-subgroups P is typically a signed permutation matrix (det = 1).
 For k-subgroups det(P) = index > 1 (the H cell is larger than G).
 
-### `p`
+### `pvec`
 
 A list of three `fractions.Fraction` values giving the origin of the H setting
 expressed in G fractional coordinates.  The coordinate transformation is:
@@ -112,7 +112,7 @@ x_H_canonical = M[:, :3] @ x_G + M[:, 3]   (each component mod 1)
 
 where `x_G` is the G-WP `first_orbit` position with **concrete numerical values
 substituted** for its free parameters, and `x_H_canonical` is the canonical
-H-WP orbit representative (the fixed point of the H-WP's `special_op`).
+H-WP orbit representative (the fixed point of the H-WP's `special_opvec`).
 
 The last column (index 3) is the translation; all entries are exact `Fraction`
 values with denominators dividing 12.
@@ -163,8 +163,8 @@ results = baernighausen_step(139, 123)
 r = results[0]
 
 print(r['index'])                        # 2
-print(r['P'])        # [[1,0,0],[0,1,0],[0,0,1]]
-print([str(v) for v in r['p']])  # ['0', '0', '0']
+print(r['pmat'])        # [[1,0,0],[0,1,0],[0,0,1]]
+print([str(v) for v in r['pvec']])  # ['0', '0', '0']
 
 for h_letter, expr, affine in r['wyckoff_splitting']['n']:
     print(h_letter, expr, affine_to_xyz_str(affine))
@@ -252,7 +252,7 @@ signatures.
 
 Each G-orbit position is mapped to H-coords via `x_H = P_inv · (x_G − p)`,
 then its H-Wyckoff position is identified by finding the (unique) H-WP whose
-`special_op` has `x_H` as a fixed point (up to H-orbit equivalence).  The
+`special_opvec` has `x_H` as a fixed point (up to H-orbit equivalence).  The
 search proceeds from the most special (lowest multiplicity) to the general
 position.
 

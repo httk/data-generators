@@ -122,9 +122,10 @@ Hall-keyed transformation collections. Top-level data maps:
   transforms. Each setting maps to an object with an `items` list.
 - `baernighausen`: Hall-keyed Bärnighausen subgroup transforms.
 
-Normalizer entries use `P` for the linear part and `p` for the translation
-part, following International Tables notation. Operation-count fields use the
-`n_<plural>` convention, for example `n_symops`.
+Same-setting operation entries use `rmat` for the linear matrix part and
+`tvec` for the translation vector. Basis/setting transforms use `pmat` and
+`pvec`. Operation-count fields use the `n_<plural>` convention, for example
+`n_symops`.
 
 Important limitation: the discrete `affine_normalizer` section is a bounded
 representative table, not a complete infinite affine normalizer. Current

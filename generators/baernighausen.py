@@ -1855,9 +1855,9 @@ def _load_ita_editorial_choices():
         key = _parse_ita_editorial_key(key_str)
         P = [
             [Fraction(value) for value in row]
-            for row in payload['P']
+            for row in payload['pmat']
         ]
-        p = [Fraction(value) for value in payload['p']]
+        p = [Fraction(value) for value in payload['pvec']]
         explicit_hints[key] = (P, p)
 
     return choice_ranks, explicit_hints
@@ -2104,8 +2104,8 @@ def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
                 "index": index,
                 "subgroup_type": subgroup_type,
                 "k_subtype": k_subtype,
-                "P": [list(row) for row in hint_P],
-                "p": list(hint_p),
+                "pmat": [list(row) for row in hint_P],
+                "pvec": list(hint_p),
                 "wyckoff_splitting": splitting,
             })
             if choice_pairs_by_index is not None:
@@ -2382,8 +2382,8 @@ def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
                 "index": index,
                 "subgroup_type": subgroup_type,
                 "k_subtype": k_subtype,
-                "P": [list(row) for row in best_P],
-                "p": list(best_p),
+                "pmat": [list(row) for row in best_P],
+                "pvec": list(best_p),
                 "wyckoff_splitting": splitting,
             })
 

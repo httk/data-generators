@@ -16,8 +16,8 @@ Output format
     "<to_it>": [
       {
         "index": <int>,
-        "P": [["<frac>", ...], ...],
-        "p": ["<frac>", ...],
+        "pmat": [["<frac>", ...], ...],
+        "pvec": ["<frac>", ...],
         "criteria": {
           "<parent_wyckoff>": [
             {
@@ -172,8 +172,8 @@ def _process_from_it(work_item):
             generated.append(
                 {
                     "index": transform["index"],
-                    "P": transform["P"],
-                    "p": transform["p"],
+                    "pmat": transform["pmat"],
+                    "pvec": transform["pvec"],
                     "criteria": convert_for_json(
                         generate_backward_criteria_for_transform(
                             supergroup_info=super_info,

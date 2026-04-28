@@ -19,8 +19,8 @@ Output shape
     "orthogonal_affine_normalizer_cosets": [...],
     "affine_normalizer_cosets": [
       {
-            "P": [["0", "1", "0"], ["1", "0", "0"], ["0", "0", "1"]],
-            "p": ["0", "1/2", "0"],
+            "rmat": [["0", "1", "0"], ["1", "0", "0"], ["0", "0", "1"]],
+            "tvec": ["0", "1/2", "0"],
         "xyz": "y,x+1/2,z",
         "compatible_systems": ["tetragonal", "hexagonal", "cubic"]
       },
@@ -455,14 +455,14 @@ def _coset_payload_for_candidates(
         if not systems:
             continue
         coset_reps.append({
-            "P": [
+            "rmat": [
                 [_frac_str(Fraction(int(R[i, j]))) for j in range(3)]
                 for i in range(3)
             ],
-            "p": [_frac_str(c) for c in t_mod],
+            "tvec": [_frac_str(c) for c in t_mod],
             "xyz": _xyz_str(R, t_mod),
-            "P_det": _det3_int(R),
-            "P_is_orthogonal": bool(np.array_equal(R.T @ R, np.eye(3, dtype=int))),
+            "rmat_det": _det3_int(R),
+            "rmat_is_orthogonal": bool(np.array_equal(R.T @ R, np.eye(3, dtype=int))),
             "compatible_systems": sorted(systems, key=_SYSTEM_ORDER.index),
         })
 

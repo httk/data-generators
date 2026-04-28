@@ -10,8 +10,8 @@ stored Hall entry:
         "to_hall": "<reference_hall_entry>",
         "to_hall_symbol": "<reference Hall symbol with spaces>",
         "index": 1,
-        "P": [["<frac>", ...], ...],
-        "p": ["<frac>", ...]
+        "pmat": [["<frac>", ...], ...],
+        "pvec": ["<frac>", ...]
       }
     }
 
@@ -140,8 +140,8 @@ def main():
             "to_hall": to_hall_key,
             "to_hall_symbol": to_hall_symbol,
             "index": 1,
-            "P": _transform_P(identity, T_G_inv, T_H),
-            "p": _transform_p(zero, T_G_inv, t_G, identity, t_H),
+            "pmat": _transform_P(identity, T_G_inv, T_H),
+            "pvec": _transform_p(zero, T_G_inv, t_G, identity, t_H),
         }
         output[from_hall_key] = _convert(transform)
 

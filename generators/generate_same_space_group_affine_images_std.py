@@ -18,8 +18,8 @@ Output shape
     "hall": "<reference_hall_entry>",
     "affine_images": [
       {
-        "P": [["<frac>", ...], ...],
-        "p": ["<frac>", ...]
+        "pmat": [["<frac>", ...], ...],
+        "pvec": ["<frac>", ...]
       },
       ...
     ]
@@ -190,20 +190,20 @@ def _serialize_fraction(value: Fraction) -> str:
 def _serialize_op(op):
     A, t = op
     return {
-        "P": [
+        "pmat": [
             [_serialize_fraction(A[i][j]) for j in range(3)]
             for i in range(3)
         ],
-        "p": [_serialize_fraction(value) for value in t],
+        "pvec": [_serialize_fraction(value) for value in t],
     }
 
 
 def _isomorphic_subgroup_transform_matrix(item: dict):
-    return item["P"]
+    return item["pmat"]
 
 
 def _isomorphic_subgroup_origin_shift(item: dict):
-    return item["p"]
+    return item["pvec"]
 
 
 def _euclidean_symops_for_hall(normalizer_data: dict, hall: str):
@@ -222,7 +222,7 @@ def _build_affine_images_for_ita(
 ):
     base_ops = [(_identity(), _zero())]
     base_ops.extend(
-        (_qmat(symop["P"]), _qvec(symop["p"]))
+        (_qmat(symop["rmat"]), _qvec(symop["tvec"]))
         for symop in _euclidean_symops_for_hall(normalizer_data, hall)
     )
     base_ops.extend(

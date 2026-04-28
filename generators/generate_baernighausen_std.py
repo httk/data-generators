@@ -22,8 +22,8 @@ Output format
         "index": <int>,
         "subgroup_type": "t" | "k",
         "k_subtype": null | "loss_of_centering_translation" | "enlarged_unit_cell",
-        "P": [["<frac>", ...], ...],
-        "p": ["<frac>", ...],
+        "pmat": [["<frac>", ...], ...],
+        "pvec": ["<frac>", ...],
         "wyckoff_splitting": {
           "<G-letter>": [
             ["<H-letter>", "<first_orbit_xyz>", [["<frac>", ...], ...]]

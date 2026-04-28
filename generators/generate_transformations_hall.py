@@ -34,10 +34,10 @@ coset-representative datasets (N_A(G)/G), filtered to keep practical entries:
       "symops": [
         {
           "xyz": "...",
-          "P": [["...", "...", "..."], ...],
-          "p": ["...", "...", "..."],
-          "P_det": <int>,
-          "P_is_orthogonal": <bool>,
+          "rmat": [["...", "...", "..."], ...],
+          "tvec": ["...", "...", "..."],
+          "rmat_det": <int>,
+          "rmat_is_orthogonal": <bool>,
           "compatible_systems": ["..."]
         },
         ...
@@ -225,10 +225,10 @@ def _extract_euclidean_symop_payload(s):
 
     payload = {
         "xyz": s.as_xyz(),
-        "P": R,
-        "p": t,
-        "P_det": _det3_frac_str_matrix(R),
-        "P_is_orthogonal": True,
+        "rmat": R,
+        "tvec": t,
+        "rmat_det": _det3_frac_str_matrix(R),
+        "rmat_is_orthogonal": True,
         "rot_type": _rot_type_str(ri.type()),
         "sense": int(ri.sense()),
         "axis": [int(v) for v in ri.ev()],
@@ -488,10 +488,10 @@ def _affine_payload_from_candidates(
         aff_symops.append(
             {
                 "xyz": _xyz_str(R, t_mod),
-                "P": P,
-                "p": p,
-                "P_det": det,
-                "P_is_orthogonal": _is_orthogonal_int(R),
+                "rmat": P,
+                "tvec": p,
+                "rmat_det": det,
+                "rmat_is_orthogonal": _is_orthogonal_int(R),
                 "compatible_systems": sorted(systems, key=_SYSTEM_ORDER.index),
                 "operation_kind": normalizer_kind,
             }
@@ -529,7 +529,7 @@ def _extract_for_hall(hall_key: str) -> tuple[dict, dict, dict]:
     pg_set = _point_group_set(ops)
     by_rot = _ops_by_rotation(ops)
 
-    eucl_linear_parts = {tuple(tuple(row) for row in op["P"]) for op in eucl_symops}
+    eucl_linear_parts = {tuple(tuple(row) for row in op["rmat"]) for op in eucl_symops}
 
     euclidean_payload = {
         "normalizer_kind": "euclidean",

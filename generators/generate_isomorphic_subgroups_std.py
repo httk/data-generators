@@ -20,8 +20,8 @@ Output shape
     "items": [
       {
         "index": <int>,
-        "P": [[...], [...], [...]],
-        "p": [...],
+        "pmat": [[...], [...], [...]],
+        "pvec": [...],
         "wyckoff_splitting": {...}
       },
       ...
@@ -182,8 +182,8 @@ def _serialize_transform_entry(sgi, sg, index, P, p):
     return {
         "index": index,
         "wyckoff_splitting": splitting,
-        "P": matrix,
-        "p": shift,
+        "pmat": matrix,
+        "pvec": shift,
     }
 
 
