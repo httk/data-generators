@@ -220,7 +220,17 @@ def _inject_id_map_terms(context: dict | list, collection_keys: tuple[str, ...])
     return context
 
 
-_FIELD_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_:-]*$")
+ANYTERIAL_SYMMETRY_PROPERTY_BASE = (
+    "https://schemas.anyterial.org/v0.1.0/properties/symmetry/"
+)
+ANYTERIAL_FIELD_DEFINITION_NAMES = {
+    "P": "p_matrix",
+    "P_det": "p_det",
+    "P_is_orthogonal": "p_is_orthogonal",
+}
+
+_FIELD_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_HALL_KEY_RE = re.compile(r"^-?[pabcifr](?:_|$).*[0-9-]", re.IGNORECASE)
 
 _KEYED_MAP_FIELDS = {
     "entries",
@@ -255,7 +265,17 @@ def _context_terms(context) -> set[str]:
 
 
 def _looks_like_field_name(key) -> bool:
-    return isinstance(key, str) and bool(_FIELD_NAME_RE.match(key))
+    if not isinstance(key, str) or not _FIELD_NAME_RE.match(key):
+        return False
+    if key.isdigit() or key.startswith("-"):
+        return False
+    if _HALL_KEY_RE.match(key):
+        return False
+    # Single-letter dictionary keys are usually Wyckoff letters or symbolic
+    # variables. P and p are real affine-transform fields in these datasets.
+    if len(key) == 1 and key not in {"P", "p"}:
+        return False
+    return True
 
 
 def _collect_payload_fields(obj, *, include_current_keys: bool = True) -> set[str]:
@@ -289,7 +309,10 @@ def _add_fallback_context_terms(context, payload):
     """Ensure every emitted field has at least a project-local JSON-LD term."""
     fields = _collect_payload_fields(payload)
     missing = {
-        field: f"urn:data-generators:{field}"
+        field: (
+            f"{ANYTERIAL_SYMMETRY_PROPERTY_BASE}"
+            f"{ANYTERIAL_FIELD_DEFINITION_NAMES.get(field, field)}"
+        )
         for field in sorted(fields - _context_terms(context))
     }
     if not missing:

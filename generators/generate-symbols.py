@@ -9,6 +9,7 @@ from pathlib import Path
 from cctbx import sgtbx
 
 from json_io import (
+    ANYTERIAL_SYMMETRY_PROPERTY_BASE,
     _add_fallback_context_terms,
     _build_jsonld_header,
     load_json,
@@ -44,8 +45,8 @@ SYMBOLS_JSONLD_CONTEXT = [
             "https://www.iucr.org/__data/iucr/cifdic_html/2/cif_sym.dic/"
             "Ispace_group.name_H-M_full.html"
         ),
-        "setting_it_nc": "urn:data-generators:setting_it_nc",
-        "items": "urn:data-generators:symbols_items",
+        "setting_it_nc": f"{ANYTERIAL_SYMMETRY_PROPERTY_BASE}setting_it_nc",
+        "items": f"{ANYTERIAL_SYMMETRY_PROPERTY_BASE}items",
     },
 ]
 

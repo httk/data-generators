@@ -32,7 +32,12 @@ from cctbx.sgtbx import harker
 import numpy as np
 import spglib
 
-from json_io import load_json, resolve_output_path, write_jsonld_collections
+from json_io import (
+    ANYTERIAL_SYMMETRY_PROPERTY_BASE,
+    load_json,
+    resolve_output_path,
+    write_jsonld_collections,
+)
 
 try:
     from generators.asu_branch_feasibility import first_orbit_index_hitting_asu
@@ -124,7 +129,7 @@ SYMMETRY_BASICS_JSONLD_CONTEXT = [
             "https://schemas.optimade.org/defs/v1.2/properties/optimade/structures/"
             "space_group_it_number"
         ),
-        "setting_it_nc": "urn:data-generators:setting_it_nc",
+        "setting_it_nc": f"{ANYTERIAL_SYMMETRY_PROPERTY_BASE}setting_it_nc",
         "it_coordinate_system_code": (
             "https://www.iucr.org/__data/iucr/cifdic_html/2/cif_sym.dic/"
             "Ispace_group.IT_coordinate_system_code.html"
@@ -153,10 +158,18 @@ SYMMETRY_BASICS_JSONLD_CONTEXT = [
             "https://www.iucr.org/__data/iucr/cifdic_html/2/cif_sym.dic/"
             "Ispace_group.name_Schoenflies.html"
         ),
-        "centering_translations": "urn:data-generators:centering_translations",
-        "centering_translations_xyz": "urn:data-generators:centering_translations_xyz",
-        "orbit_mod_centering_affine": "urn:data-generators:orbit_mod_centering_affine",
-        "orbit_mod_centering_xyz": "urn:data-generators:orbit_mod_centering_xyz",
+        "centering_translations": (
+            f"{ANYTERIAL_SYMMETRY_PROPERTY_BASE}centering_translations"
+        ),
+        "centering_translations_xyz": (
+            f"{ANYTERIAL_SYMMETRY_PROPERTY_BASE}centering_translations_xyz"
+        ),
+        "orbit_mod_centering_affine": (
+            f"{ANYTERIAL_SYMMETRY_PROPERTY_BASE}orbit_mod_centering_affine"
+        ),
+        "orbit_mod_centering_xyz": (
+            f"{ANYTERIAL_SYMMETRY_PROPERTY_BASE}orbit_mod_centering_xyz"
+        ),
     },
 ]
 
