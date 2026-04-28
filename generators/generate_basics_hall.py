@@ -153,6 +153,10 @@ SYMMETRY_BASICS_JSONLD_CONTEXT = [
             "https://www.iucr.org/__data/iucr/cifdic_html/2/cif_sym.dic/"
             "Ispace_group.name_Schoenflies.html"
         ),
+        "wyckoff_offsets": "urn:data-generators:wyckoff_offsets",
+        "wyckoff_offsets_xyz": "urn:data-generators:wyckoff_offsets_xyz",
+        "orbit_factorized_affine": "urn:data-generators:orbit_factorized_affine",
+        "orbit_factorized_xyz": "urn:data-generators:orbit_factorized_xyz",
     },
 ]
 
@@ -286,6 +290,79 @@ def _canonicalize_and_sort_affines(affines):
 
 def _serialize_affine(aff):
     return [[_frac_string(value) for value in row] for row in aff]
+
+
+def _deserialize_affine(aff):
+    return [[Fraction(str(value)) for value in row] for row in aff]
+
+
+def _centering_offsets(sg):
+    """Return centring translations as exact vectors, keeping cctbx order."""
+    offsets = []
+    seen = set()
+    for tr in sg.ltr():
+        den = tr.den()
+        vec = tuple(Fraction(int(n), int(den)) % 1 for n in tr.num())
+        if vec not in seen:
+            seen.add(vec)
+            offsets.append(vec)
+    zero = (Fraction(0), Fraction(0), Fraction(0))
+    if zero in seen and offsets[0] != zero:
+        offsets = [zero] + [vec for vec in offsets if vec != zero]
+    return offsets
+
+
+def _format_vector(vec):
+    return [_frac_string(value) for value in vec]
+
+
+def _format_vector_xyz(vec):
+    return ",".join(_frac_string(value) for value in vec)
+
+
+def _linear_key(aff):
+    return tuple(tuple(aff[i][j] for j in range(3)) for i in range(3))
+
+
+def _translation_vector(aff):
+    return tuple(aff[i][3] % 1 for i in range(3))
+
+
+def _vector_delta(a, b):
+    return tuple((a[i] - b[i]) % 1 for i in range(3))
+
+
+def _factorize_orbit_by_offsets(wp_entry, offsets):
+    """Add orbit data modulo centring offsets to one Wyckoff entry.
+
+    The existing ``orbit_affine``/``orbit_xyz`` fields contain the full orbit.
+    The factorized fields keep one representative for each orbit member modulo
+    the centring-translation offsets listed in the parent space-group entry.
+    """
+    offset_set = set(offsets)
+    classes = []
+    factorized_affine = []
+    factorized_xyz = []
+
+    for serialized_affine, xyz in zip(
+        wp_entry["orbit_affine"], wp_entry["orbit_xyz"]
+    ):
+        affine = _deserialize_affine(serialized_affine)
+        linear = _linear_key(affine)
+        translation = _translation_vector(affine)
+
+        for class_linear, class_translation in classes:
+            if linear != class_linear:
+                continue
+            if _vector_delta(translation, class_translation) in offset_set:
+                break
+        else:
+            classes.append((linear, translation))
+            factorized_affine.append(serialized_affine)
+            factorized_xyz.append(xyz)
+
+    wp_entry["orbit_factorized_affine"] = factorized_affine
+    wp_entry["orbit_factorized_xyz"] = factorized_xyz
 
 
 # ---------------------------------------------------------------------------
@@ -2380,6 +2457,7 @@ def wyckoff_for_hall(hall_key, sgi):
     ita = sgi.type().number()
     wt = sgi.wyckoff_table()
     direct_space_asu = _extract_asu(sgi)
+    centering_offsets = _centering_offsets(sg)
 
     wyckoff = {}
     for i in range(wt.size()):
@@ -2417,6 +2495,7 @@ def wyckoff_for_hall(hall_key, sgi):
 
     for wp_entry in wyckoff.values():
         _choose_asu_first_orbit(wp_entry, direct_space_asu)
+        _factorize_orbit_by_offsets(wp_entry, centering_offsets)
 
     return wyckoff
 
@@ -3075,6 +3154,11 @@ def extract_sg_properties(sgi):
         # Full symmetry operations
         "symops":            symops,
         "symops_xyz":        symops_xyz,
+        # Centring offsets used to factorize Wyckoff orbits
+        "wyckoff_offsets": [_format_vector(vec) for vec in _centering_offsets(sg)],
+        "wyckoff_offsets_xyz": [
+            _format_vector_xyz(vec) for vec in _centering_offsets(sg)
+        ],
         # Representative symmetry operations (one per coset of centering translations)
         "symops_representative": symops_representative,
         "symops_representative_xyz": symops_representative_xyz,
