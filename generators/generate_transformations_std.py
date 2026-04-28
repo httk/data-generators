@@ -6,7 +6,7 @@ Output: transformations_std.json(.gz)
 Top-level collections (all keyed by IT number as string):
 - baernighausen
 - backward_lift_criteria
-- cell_commensurator
+- isomorphic_subgroups
 - continuous_normalizer
 - orthogonal_affine_normalizer
 - affine_normalizer
@@ -43,11 +43,11 @@ def _parse_args():
         ),
     )
     parser.add_argument(
-        "--cell-commensurator-std",
+        "--isomorphic-subgroups-std",
         type=Path,
-        default=Path("cell_commensurator_std.json.gz"),
+        default=Path("isomorphic_subgroups_std.json.gz"),
         help=(
-            "Path to cell_commensurator_std.json.gz "
+            "Path to isomorphic_subgroups_std.json.gz "
             "(falls back to .json if present)"
         ),
     )
@@ -100,8 +100,8 @@ def main():
     baernighausen_std = load_json(args.baernighausen_std)
     print(f"Loading {args.backward_lift_criteria_std} ...", flush=True)
     backward_lift_std = load_json(args.backward_lift_criteria_std)
-    print(f"Loading {args.cell_commensurator_std} ...", flush=True)
-    cell_comm_std = load_json(args.cell_commensurator_std)
+    print(f"Loading {args.isomorphic_subgroups_std} ...", flush=True)
+    isomorphic_subgroups_std = load_json(args.isomorphic_subgroups_std)
     print(f"Loading {args.continuous_euclidean_normalizer_std} ...", flush=True)
     continuous_std = load_json(args.continuous_euclidean_normalizer_std)
     print(f"Loading {args.transformations_hall} ...", flush=True)
@@ -115,7 +115,7 @@ def main():
     all_it = set()
     all_it.update(str(k) for k in baernighausen_std.keys())
     all_it.update(str(k) for k in backward_lift_std.keys())
-    all_it.update(str(k) for k in cell_comm_std.keys())
+    all_it.update(str(k) for k in isomorphic_subgroups_std.keys())
     all_it.update(str(k) for k in continuous_std.keys())
     all_it.update(str(k) for k in std_to_hall.keys())
 
@@ -123,7 +123,9 @@ def main():
 
     out_baernighausen = {ita: baernighausen_std.get(ita, {}) for ita in ordered_itas}
     out_backward = {ita: backward_lift_std.get(ita, {}) for ita in ordered_itas}
-    out_cell_comm = {ita: cell_comm_std.get(ita, {}) for ita in ordered_itas}
+    out_isomorphic_subgroups = {
+        ita: isomorphic_subgroups_std.get(ita, {}) for ita in ordered_itas
+    }
     out_continuous = {ita: continuous_std.get(ita, {}) for ita in ordered_itas}
 
     out_orthogonal_affine = {}
@@ -156,7 +158,7 @@ def main():
         {
             "baernighausen": out_baernighausen,
             "backward_lift_criteria": out_backward,
-            "cell_commensurator": out_cell_comm,
+            "isomorphic_subgroups": out_isomorphic_subgroups,
             "continuous_normalizer": out_continuous,
             "orthogonal_affine_normalizer": out_orthogonal_affine,
             "affine_normalizer": out_affine,

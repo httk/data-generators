@@ -47,7 +47,7 @@ coset-representative datasets (N_A(G)/G), filtered to keep practical entries:
   "continuous_normalizer": {
     "<hall_entry>": { ... }
   },
-  "cell_commensurator": {
+  "isomorphic_subgroups": {
     "<hall_entry>": { ... }
   },
   "baernighausen": {
@@ -588,10 +588,10 @@ def _parse_args():
         ),
     )
     parser.add_argument(
-        "--cell-commensurator",
+        "--isomorphic-subgroups",
         type=Path,
-        default=_DATA_DIR / "cell_commensurator_hall.json.gz",
-        help="Path to cell_commensurator_hall.json.gz (falls back to .json if present)",
+        default=_DATA_DIR / "isomorphic_subgroups_hall.json.gz",
+        help="Path to isomorphic_subgroups_hall.json.gz (falls back to .json if present)",
     )
     parser.add_argument(
         "--baernighausen",
@@ -635,8 +635,8 @@ def main():
     sg_data = load_symmetry_basics(args.spacegroup_data)
     print(f"Loading {args.continuous_euclidean_normalizer} ...", flush=True)
     continuous_data = load_json(args.continuous_euclidean_normalizer)
-    print(f"Loading {args.cell_commensurator} ...", flush=True)
-    cell_comm_data = load_json(args.cell_commensurator)
+    print(f"Loading {args.isomorphic_subgroups} ...", flush=True)
+    isomorphic_subgroups_data = load_json(args.isomorphic_subgroups)
     print(f"Loading {args.baernighausen} ...", flush=True)
     baernighausen_data = load_json(args.baernighausen)
     if args.hall_key:
@@ -694,12 +694,12 @@ def main():
     }
     ordered_affine = {hk: affine_output[hk] for hk in hall_keys}
     ordered_continuous = {}
-    ordered_cell_commensurator = {}
+    ordered_isomorphic_subgroups = {}
     ordered_baernighausen = {}
     for hk in hall_keys:
         entry = continuous_data[hk]
         ordered_continuous[hk] = entry["continuous_euclidean_normalizer"]
-        ordered_cell_commensurator[hk] = cell_comm_data[hk]
+        ordered_isomorphic_subgroups[hk] = isomorphic_subgroups_data[hk]
         ordered_baernighausen[hk] = baernighausen_data.get(hk, {})
 
     out_path = resolve_output_path(
@@ -713,7 +713,7 @@ def main():
             "orthogonal_affine_normalizer": ordered_orthogonal_affine,
             "affine_normalizer": ordered_affine,
             "continuous_normalizer": ordered_continuous,
-            "cell_commensurator": ordered_cell_commensurator,
+            "isomorphic_subgroups": ordered_isomorphic_subgroups,
             "baernighausen": ordered_baernighausen,
         },
         pretty=args.pretty,

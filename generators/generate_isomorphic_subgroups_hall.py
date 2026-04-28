@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Generate cell commensurator transforms for IT std settings.
+"""Generate isomorphic subgroup transforms for each Hall setting.
 
-For each IT space-group number, this script searches transformation matrices
-``P`` with ``det(P) = 1..max_index`` (default 9) such that there exists at
-least one origin shift ``p`` for which the transformed group is a commensurate
-subgroup of the same standard setting.
+For every Hall symbol in ``symmetry_basics.json``, this script searches
+transformation matrices ``P`` with ``det(P) = 1..max_index`` (default 9) such
+that the transformed group is a isomorphic subgroup of the same Hall setting,
+i.e. there exists at least one origin shift ``p`` for which the subgroup check
+succeeds.
 
 Equivalent transforms are deduplicated under the rotational part of the
 Euclidean normalizer (lattice point-group/normalizer action):
@@ -13,24 +14,23 @@ Euclidean normalizer (lattice point-group/normalizer action):
 
 for any normalizer rotation ``N``.
 
-Output shape
-------------
-{
-  "<ita>": {
-    "affine_commensurator": [
-      {
-        "index": <int>,
-        "P": [[...], [...], [...]],
-        "p": [...],
-        "wyckoff_splitting": {...}
+The output is written as exact strings (integers/Fractions) to preserve
+lossless round-tripping, with the shape:
+
+    {
+      "<hall_key>": {
+        "items": [
+          {
+            "index": <int>,
+            "P": [[...], [...], [...]],
+            "p": [...],
+            "wyckoff_splitting": {...}
+          },
+          ...
+        ]
       },
       ...
-    ]
-  },
-  ...
-}
-
-All values are serialized as exact strings so Fractions round-trip losslessly.
+    }
 """
 
 from __future__ import annotations
@@ -54,26 +54,36 @@ _DATA_DIR = _ROOT / "data"
 sys.path.insert(0, str(_ROOT))
 
 from generators import baernighausen as _bh
-from json_io import resolve_output_path, write_jsonld_entries
+from json_io import load_symmetry_basics, resolve_output_path, write_jsonld_entries
 
 
+# Worker globals
 _G_MAX_INDEX = 9
 
 
 def _parse_args():
     parser = argparse.ArgumentParser(
         description=(
-            "Generate cell commensurator transforms for IT std settings "
-            "up to a maximum index, deduplicated under normalizer equivalence."
+            "Generate isomorphic subgroup transforms per Hall symbol up to a "
+            "maximum index, deduplicated under normalizer equivalence."
         )
+    )
+    parser.add_argument(
+        "--spacegroup-data",
+        type=Path,
+        default=_DATA_DIR / "symmetry_basics.json.gz",
+        help=(
+            "Path to symmetry_basics.json.gz "
+            "(falls back to .json if present)"
+        ),
     )
     parser.add_argument(
         "--output",
         type=Path,
         default=None,
         help=(
-            "Output path for generated cell commensurator data "
-            f"(default: {_DATA_DIR / 'cell_commensurator_std.json.gz'}, or .json with --pretty)"
+            "Output path for generated isomorphic subgroup data "
+            f"(default: {_DATA_DIR / 'isomorphic_subgroups_hall.json.gz'}, or .json with --pretty)"
         ),
     )
     parser.add_argument(
@@ -89,11 +99,13 @@ def _parse_args():
         help="Worker processes to use (default: all available CPUs)",
     )
     parser.add_argument(
-        "--from-it",
+        "--hall-key",
         action="append",
-        type=int,
         default=[],
-        help="Optional IT number to process (repeatable). If omitted, 1..230.",
+        help=(
+            "Optional Hall key to process (repeatable). "
+            "If omitted, all Hall keys are processed."
+        ),
     )
     parser.add_argument(
         "--pretty",
@@ -136,6 +148,7 @@ def _extract_normalizer_rotations(sgi):
             continue
         rots.add(rounded)
 
+    # Always include identity, even if not returned explicitly.
     rots.add((1, 0, 0, 0, 1, 0, 0, 0, 1))
     return [_tuple_to_mat(r) for r in sorted(rots)]
 
@@ -187,9 +200,11 @@ def _serialize_transform_entry(sgi, sg, index, P, p):
     }
 
 
-def _valid_transforms_for_ita(ita):
-    sgi = sgtbx.space_group_info(number=ita)
+def _valid_transforms_for_hall(hall_key):
+    hall_symbol = hall_key.replace("_", " ")
+    sgi = sgtbx.space_group_info(symbol=f"Hall: {hall_symbol}")
     sg = sgi.type().group()
+    ita = int(sgi.type().number())
 
     g_ops_set = _bh._precompute_g_ops(sg)
     g_ops_by_rot = _bh._group_g_ops_by_rotation(g_ops_set)
@@ -211,6 +226,8 @@ def _valid_transforms_for_ita(ita):
     items = []
 
     for index in range(1, _G_MAX_INDEX + 1):
+        # Deduplicate by p-independent subgroup behavior first, keeping the
+        # best canonical representative in each fast dedup class.
         dedup_best = {}
         for P in _bh._candidate_P_matrices(index):
             P_np = np.array(P, dtype=np.int64)
@@ -229,6 +246,7 @@ def _valid_transforms_for_ita(ita):
             if prev is None or score < prev[0]:
                 dedup_best[dedup_key] = (score, P, prepared_ops)
 
+        # Keep only transforms admitting at least one tested origin shift.
         valid = []
         for _score, P, prepared_ops in sorted(dedup_best.values(), key=lambda x: x[0]):
             if _bh._check_prepared_ops_fast(g_ops_by_rot, prepared_ops, p0_n):
@@ -244,6 +262,7 @@ def _valid_transforms_for_ita(ita):
         if not valid:
             continue
 
+        # Deduplicate by normalizer equivalence class P ~ N*P.
         by_norm_class = {}
         for P, p in valid:
             norm_key = _canonical_left_normalizer_key(P, normalizer_rots)
@@ -256,11 +275,11 @@ def _valid_transforms_for_ita(ita):
         for _score, P, p in classes:
             items.append(_serialize_transform_entry(sgi, sg, index, P, p))
 
-    return {"affine_commensurator": items}
+    return {"items": items}
 
 
-def _worker_one(ita):
-    return str(ita), _valid_transforms_for_ita(ita)
+def _worker_one(hall_key):
+    return hall_key, _valid_transforms_for_hall(hall_key)
 
 
 def main():
@@ -271,20 +290,22 @@ def main():
         raise ValueError("--max-index must be >= 1")
     _G_MAX_INDEX = int(args.max_index)
 
-    if args.from_it:
-        ita_numbers = sorted(set(args.from_it))
-    else:
-        ita_numbers = list(range(1, 231))
+    print(f"Loading {args.spacegroup_data} ...", flush=True)
+    sg_data = load_symmetry_basics(args.spacegroup_data)
 
-    invalid = [n for n in ita_numbers if n < 1 or n > 230]
-    if invalid:
-        raise ValueError(f"IT numbers out of range 1..230: {invalid}")
+    if args.hall_key:
+        missing = [hk for hk in args.hall_key if hk not in sg_data]
+        if missing:
+            raise KeyError(f"Unknown hall key(s): {missing}")
+        hall_keys = list(args.hall_key)
+    else:
+        hall_keys = list(sg_data.keys())
 
     workers = max(1, int(args.workers))
-    total = len(ita_numbers)
+    total = len(hall_keys)
 
     print(
-        f"Computing commensurator transforms for {total} IT settings "
+        f"Computing isomorphic subgroup transforms for {total} Hall settings "
         f"(max index {args.max_index}) using {workers} worker(s) ...",
         flush=True,
     )
@@ -293,7 +314,7 @@ def main():
     result_map = {}
 
     if workers == 1:
-        iterator = map(_worker_one, ita_numbers)
+        iterator = map(_worker_one, hall_keys)
         pool = None
     else:
         pool = mp.Pool(
@@ -301,16 +322,16 @@ def main():
             initializer=_worker_init,
             initargs=(args.max_index,),
         )
-        iterator = pool.imap_unordered(_worker_one, ita_numbers)
+        iterator = pool.imap_unordered(_worker_one, hall_keys)
 
     try:
-        for done, (ita_key, payload) in enumerate(iterator, 1):
-            result_map[ita_key] = payload
+        for done, (hall_key, payload) in enumerate(iterator, 1):
+            result_map[hall_key] = payload
             elapsed = time.time() - started
             rate = done / elapsed if elapsed > 0 else 0.0
             eta = (total - done) / rate if rate > 0 else 0.0
             print(
-                f"  [{done:3d}/{total}] IT {ita_key:>3s} "
+                f"  [{done:3d}/{total}] {hall_key:<28s} "
                 f"elapsed={elapsed:7.1f}s eta={eta:7.1f}s",
                 flush=True,
             )
@@ -319,10 +340,10 @@ def main():
             pool.close()
             pool.join()
 
-    output = {str(ita): result_map[str(ita)] for ita in ita_numbers}
+    output = {hk: result_map[hk] for hk in hall_keys}
 
     out_path = resolve_output_path(
-        args.output, str(_DATA_DIR / "cell_commensurator_std"), args.pretty
+        args.output, str(_DATA_DIR / "isomorphic_subgroups_hall"), args.pretty
     )
     print(f"Writing {out_path} ...", flush=True)
     write_jsonld_entries(out_path, output, pretty=args.pretty, ensure_ascii=False)

@@ -6,7 +6,7 @@ the symmetry-finder runtime when it explores same-group images:
 
 - identity
 - all Euclidean-normalizer operations in the reference Hall setting
-- inverses of all cell-commensurator transforms in the ITA standard setting
+- inverses of all isomorphic subgroup transforms in the ITA standard setting
 - all pairwise compositions over that full pool
 
 The result is deduplicated exactly and serialized as exact strings.
@@ -198,11 +198,11 @@ def _serialize_op(op):
     }
 
 
-def _comm_transform_matrix(item: dict):
+def _isomorphic_subgroup_transform_matrix(item: dict):
     return item["P"]
 
 
-def _comm_origin_shift(item: dict):
+def _isomorphic_subgroup_origin_shift(item: dict):
     return item["p"]
 
 
@@ -214,15 +214,25 @@ def _euclidean_collection(payload: dict) -> dict:
     return payload["euclidean_normalizer"]
 
 
-def _build_affine_images_for_ita(ita: int, hall: str, normalizer_data: dict, comm_data: dict):
+def _build_affine_images_for_ita(
+    ita: int,
+    hall: str,
+    normalizer_data: dict,
+    isomorphic_subgroups_data: dict,
+):
     base_ops = [(_identity(), _zero())]
     base_ops.extend(
         (_qmat(symop["P"]), _qvec(symop["p"]))
         for symop in _euclidean_symops_for_hall(normalizer_data, hall)
     )
     base_ops.extend(
-        _invert((_qmat(_comm_transform_matrix(item)), _qvec(_comm_origin_shift(item))))
-        for item in comm_data[str(int(ita))]["affine_commensurator"]
+        _invert(
+            (
+                _qmat(_isomorphic_subgroup_transform_matrix(item)),
+                _qvec(_isomorphic_subgroup_origin_shift(item)),
+            )
+        )
+        for item in isomorphic_subgroups_data[str(int(ita))]["items"]
     )
 
     dedup = {}
@@ -245,7 +255,7 @@ def main():
     normalizer_payload = load_json(args.normalizers)
     normalizer_data = _euclidean_collection(normalizer_payload)
     transformations_std = load_json(args.transformations_std)
-    comm_data = transformations_std["cell_commensurator"]
+    isomorphic_subgroups_data = transformations_std["isomorphic_subgroups"]
     std_to_hall = load_json(args.std_to_hall)
 
     output = {}
@@ -256,7 +266,7 @@ def main():
             ita,
             hall,
             normalizer_data,
-            comm_data,
+            isomorphic_subgroups_data,
         )
 
     out_path = resolve_output_path(

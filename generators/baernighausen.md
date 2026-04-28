@@ -27,7 +27,7 @@ single dict with the identity transform when `from_sg == to_sg`.
 This is the low-level mathematical API. The generated Hall-keyed dataset
 `baernighausen_hall.json` intentionally omits exact self-pairs
 (`from_hall == to_hall`); those same-Hall equivalences are meant to be covered
-by the commensurator and Euclidean-normalizer datasets instead.
+by the isomorphic-subgroup and Euclidean-normalizer datasets instead.
 
 Each dict has four keys:
 

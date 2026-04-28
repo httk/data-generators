@@ -642,6 +642,18 @@ def _sort_exact_choice_pairs(from_sg, to_sg, index, rank_pairs):
     return ordered
 
 
+def _subgroup_classification(n_smx_G, n_smx_H, n_ltr_G, n_ltr_H, P):
+    """Return IT subgroup classification metadata for one chosen transform."""
+    if n_smx_H == n_smx_G:
+        p_det = abs(Fraction(_det3(P)))
+        if n_ltr_H < n_ltr_G and p_det == 1:
+            k_subtype = "loss_of_centering_translation"
+        else:
+            k_subtype = "enlarged_unit_cell"
+        return "k", k_subtype
+    return "t", None
+
+
 @lru_cache(maxsize=None)
 def _extra_index_bases(n):
     """Small non-HNF index bases that the generic HNF search misses.
@@ -2085,8 +2097,13 @@ def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
             splitting = _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H,
                                           hint_P, hint_p)
             splitting = _relabel_splitting(splitting, from_sg, to_sg)
+            subgroup_type, k_subtype = _subgroup_classification(
+                n_smx_G, n_smx_H, n_ltr_G, n_ltr_H, hint_P
+            )
             results.append({
                 "index": index,
+                "subgroup_type": subgroup_type,
+                "k_subtype": k_subtype,
                 "P": [list(row) for row in hint_P],
                 "p": list(hint_p),
                 "wyckoff_splitting": splitting,
@@ -2358,8 +2375,13 @@ def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
             splitting = _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H,
                                           best_P, best_p)
             splitting = _relabel_splitting(splitting, from_sg, to_sg)
+            subgroup_type, k_subtype = _subgroup_classification(
+                n_smx_G, n_smx_H, n_ltr_G, n_ltr_H, best_P
+            )
             results.append({
                 "index": index,
+                "subgroup_type": subgroup_type,
+                "k_subtype": k_subtype,
                 "P": [list(row) for row in best_P],
                 "p": list(best_p),
                 "wyckoff_splitting": splitting,

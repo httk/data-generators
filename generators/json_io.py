@@ -89,14 +89,14 @@ _DATASET_METADATA = {
         "Constraint systems derived from std Bärnighausen transforms for fast backward-lift solving.",
         (),
     ),
-    "cell_commensurator_std": (
-        "Cell Commensurator (Std)",
-        "Std-setting affine commensurator transforms grouped by IT number.",
+    "isomorphic_subgroups_std": (
+        "Isomorphic Subgroups (Std)",
+        "Std-setting same-setting isomorphic subgroup transforms grouped by IT number.",
         ("cctbx",),
     ),
-    "cell_commensurator_hall": (
-        "Cell Commensurator (Hall)",
-        "Hall-keyed affine commensurator transforms for same-setting commensurate embeddings.",
+    "isomorphic_subgroups_hall": (
+        "Isomorphic Subgroups (Hall)",
+        "Hall-keyed same-setting isomorphic subgroup transforms.",
         ("cctbx",),
     ),
     "euclidean_normalizer": (
@@ -114,7 +114,7 @@ _DATASET_METADATA = {
             "unimodular-integer affine normalizer coset representatives N_A(G)/G "
             "with metric-compatibility annotations), continuous_normalizer "
             "(parameterized continuous origin-shift "
-            "subspaces), cell_commensurator, and baernighausen."
+            "subspaces), isomorphic_subgroups, and baernighausen."
         ),
         ("cctbx",),
     ),
@@ -123,7 +123,7 @@ _DATASET_METADATA = {
         (
             "IT std-setting projection of transformation collections with "
             "top-level sections: baernighausen, backward_lift_criteria, "
-            "cell_commensurator, continuous_normalizer, "
+            "isomorphic_subgroups, continuous_normalizer, "
             "orthogonal_affine_normalizer, and affine_normalizer."
         ),
         ("cctbx",),
@@ -169,7 +169,7 @@ _DATASET_METADATA = {
     ),
     "same_space_group_affine_images_std": (
         "Same Space Group Affine Images (Std)",
-        "Std-setting same-space-group affine images from Euclidean normalizers and commensurators.",
+        "Std-setting same-space-group affine images from Euclidean normalizers and isomorphic subgroup transforms.",
         ("cctbx",),
     ),
     "baernighausen_hall": (
@@ -232,14 +232,13 @@ _KEYED_MAP_FIELDS = {
     "wyckoff_splitting",
     "baernighausen",
     "backward_lift_criteria",
-    "cell_commensurator",
+    "isomorphic_subgroups",
     "continuous_normalizer",
     "euclidean_normalizer",
     "orthogonal_affine_normalizer",
     "affine_normalizer",
     "orthogonal_affine_normalizer_cosets",
     "affine_normalizer_cosets",
-    "affine_commensurator",
 }
 
 

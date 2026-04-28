@@ -12,7 +12,7 @@ The script combines three data sources:
 Only Hall pairs whose ITA numbers form a maximal subgroup relation are tried.
 Only non-empty results are written. Exact self-pairs ``from_hall == to_hall``
 are intentionally omitted from the output: same-Hall reparameterizations are
-handled separately by the commensurator and Euclidean-normalizer datasets.
+handled separately by the isomorphic-subgroup and Euclidean-normalizer datasets.
 
 Performance strategy
 --------------------
@@ -40,6 +40,8 @@ Output format
         "<to_hall>": [
           {
             "index": <int>,
+            "subgroup_type": "t" | "k",
+            "k_subtype": null | "loss_of_centering_translation" | "enlarged_unit_cell",
             "P": [["<frac>", ...], ...],
             "p": ["<frac>", ...],
             "wyckoff_splitting": {

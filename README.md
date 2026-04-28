@@ -97,8 +97,15 @@ The generator input for this file is `generators/symbols_source.json`.
 
 ### `data/maximal_subgroup_relations.json.gz`
 
-IT-number keyed maximal-subgroup adjacency data. Entries are keyed by
-supergroup IT number and list subgroup IT numbers with subgroup index metadata.
+IT-number keyed maximal-subgroup data. The `entries` map preserves the compact
+adjacency list: supergroup IT number to subgroup IT numbers. The
+`relation_details` map gives one object per generated relation, including:
+
+- `it_number`: subgroup IT number.
+- `index`: subgroup index.
+- `subgroup_type`: IT subgroup class, `t` or `k`.
+- `k_subtype`: `loss_of_centering_translation` or `enlarged_unit_cell` for
+  `k` subgroups, otherwise `null`.
 
 ### `data/transformations_hall.json.gz`
 
@@ -111,7 +118,8 @@ Hall-keyed transformation collections. Top-level data maps:
   signed-permutation linear parts.
 - `affine_normalizer`: affine normalizer coset representatives from bounded
   unimodular integer linear parts.
-- `cell_commensurator`: Hall-keyed commensurator transforms.
+- `isomorphic_subgroups`: Hall-keyed same-setting isomorphic subgroup
+  transforms. Each setting maps to an object with an `items` list.
 - `baernighausen`: Hall-keyed Bärnighausen subgroup transforms.
 
 Normalizer entries use `P` for the linear part and `p` for the translation
@@ -131,12 +139,13 @@ Std-setting projection and aggregation of transformation data. Top-level maps:
 
 - `baernighausen`
 - `backward_lift_criteria`
-- `cell_commensurator`
+- `isomorphic_subgroups`
 - `continuous_normalizer`
 - `orthogonal_affine_normalizer`
 - `affine_normalizer`
 
-All maps are keyed by IT number as a string.
+All maps are keyed by IT number as a string. `isomorphic_subgroups` entries
+use an `items` list for the transforms.
 
 ### Other public outputs
 
@@ -148,7 +157,7 @@ All maps are keyed by IT number as a string.
   Hall setting to the IT std reference setting.
 - `data/same_space_group_affine_images_std.json.gz`: same-space-group affine
   images for std settings, built from Euclidean normalizers and
-  commensurators.
+  isomorphic subgroup transforms.
 - `data/affine_normalizer_cosets.json.gz`: Hall-keyed normalizer-coset table
   used by runtime search code. Each entry contains both
   `orthogonal_affine_normalizer_cosets` and `affine_normalizer_cosets`.

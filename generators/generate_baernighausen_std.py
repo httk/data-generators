@@ -20,6 +20,8 @@ Output format
     "<to_it>": [
       {
         "index": <int>,
+        "subgroup_type": "t" | "k",
+        "k_subtype": null | "loss_of_centering_translation" | "enlarged_unit_cell",
         "P": [["<frac>", ...], ...],
         "p": ["<frac>", ...],
         "wyckoff_splitting": {

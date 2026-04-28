@@ -44,19 +44,19 @@ $(BUILD_DATA_DIR)/backward_lift_criteria_std.json.gz: $(BUILD_DATA_DIR)/baernigh
 		--baernighausen-std ../$(BUILD_DATA_DIR)/baernighausen_std.json.gz \
 		--output ../$(BUILD_DATA_DIR)/backward_lift_criteria_std.json.gz
 
-$(BUILD_DATA_DIR)/cell_commensurator_std.json.gz: | $(BUILD_DATA_DIR)
-	cd data && $(PYTHON) ../generators/generate_cell_commensurator_std.py --output ../$(BUILD_DATA_DIR)/cell_commensurator_std.json.gz
+$(BUILD_DATA_DIR)/isomorphic_subgroups_std.json.gz: | $(BUILD_DATA_DIR)
+	cd data && $(PYTHON) ../generators/generate_isomorphic_subgroups_std.py --output ../$(BUILD_DATA_DIR)/isomorphic_subgroups_std.json.gz
 
-$(BUILD_DATA_DIR)/cell_commensurator_hall.json.gz: | $(BUILD_DATA_DIR)
-	cd data && $(PYTHON) ../generators/generate_cell_commensurator_hall.py --output ../$(BUILD_DATA_DIR)/cell_commensurator_hall.json.gz
+$(BUILD_DATA_DIR)/isomorphic_subgroups_hall.json.gz: | $(BUILD_DATA_DIR)
+	cd data && $(PYTHON) ../generators/generate_isomorphic_subgroups_hall.py --output ../$(BUILD_DATA_DIR)/isomorphic_subgroups_hall.json.gz
 
 $(BUILD_DATA_DIR)/continuous_euclidean_normalizer_hall.json.gz: data/symmetry_basics.json.gz | $(BUILD_DATA_DIR)
 	cd data && $(PYTHON) ../generators/generate_continuous_euclidean_normalizer_hall.py --output ../$(BUILD_DATA_DIR)/continuous_euclidean_normalizer_hall.json.gz
 
-data/transformations_hall.json.gz: data/symmetry_basics.json.gz $(BUILD_DATA_DIR)/continuous_euclidean_normalizer_hall.json.gz $(BUILD_DATA_DIR)/cell_commensurator_hall.json.gz $(BUILD_DATA_DIR)/baernighausen_hall.json.gz
+data/transformations_hall.json.gz: data/symmetry_basics.json.gz $(BUILD_DATA_DIR)/continuous_euclidean_normalizer_hall.json.gz $(BUILD_DATA_DIR)/isomorphic_subgroups_hall.json.gz $(BUILD_DATA_DIR)/baernighausen_hall.json.gz
 	cd data && $(PYTHON) ../generators/generate_transformations_hall.py \
 		--continuous-euclidean-normalizer ../$(BUILD_DATA_DIR)/continuous_euclidean_normalizer_hall.json.gz \
-		--cell-commensurator ../$(BUILD_DATA_DIR)/cell_commensurator_hall.json.gz \
+		--isomorphic-subgroups ../$(BUILD_DATA_DIR)/isomorphic_subgroups_hall.json.gz \
 		--baernighausen ../$(BUILD_DATA_DIR)/baernighausen_hall.json.gz
 
 $(BUILD_DATA_DIR)/continuous_euclidean_normalizer_std.json.gz: data/transformations_hall.json.gz data/std_to_hall_entry.json.gz | $(BUILD_DATA_DIR)
@@ -65,11 +65,11 @@ $(BUILD_DATA_DIR)/continuous_euclidean_normalizer_std.json.gz: data/transformati
 		--std-to-hall std_to_hall_entry.json.gz \
 		--output ../$(BUILD_DATA_DIR)/continuous_euclidean_normalizer_std.json.gz
 
-data/transformations_std.json.gz: $(BUILD_DATA_DIR)/baernighausen_std.json.gz $(BUILD_DATA_DIR)/backward_lift_criteria_std.json.gz $(BUILD_DATA_DIR)/cell_commensurator_std.json.gz $(BUILD_DATA_DIR)/continuous_euclidean_normalizer_std.json.gz data/transformations_hall.json.gz data/std_to_hall_entry.json.gz
+data/transformations_std.json.gz: $(BUILD_DATA_DIR)/baernighausen_std.json.gz $(BUILD_DATA_DIR)/backward_lift_criteria_std.json.gz $(BUILD_DATA_DIR)/isomorphic_subgroups_std.json.gz $(BUILD_DATA_DIR)/continuous_euclidean_normalizer_std.json.gz data/transformations_hall.json.gz data/std_to_hall_entry.json.gz
 	cd data && $(PYTHON) ../generators/generate_transformations_std.py \
 		--baernighausen-std ../$(BUILD_DATA_DIR)/baernighausen_std.json.gz \
 		--backward-lift-criteria-std ../$(BUILD_DATA_DIR)/backward_lift_criteria_std.json.gz \
-		--cell-commensurator-std ../$(BUILD_DATA_DIR)/cell_commensurator_std.json.gz \
+		--isomorphic-subgroups-std ../$(BUILD_DATA_DIR)/isomorphic_subgroups_std.json.gz \
 		--continuous-euclidean-normalizer-std ../$(BUILD_DATA_DIR)/continuous_euclidean_normalizer_std.json.gz \
 		--transformations-hall transformations_hall.json.gz \
 		--std-to-hall std_to_hall_entry.json.gz

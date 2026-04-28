@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate group_to_subgroup_map.json from first principles.
+"""Generate maximal_subgroup_relations.json from first principles.
 
 This script computes maximal subgroup ITA-number relations for standard ITA
 space-group settings (1..230), using only cctbx group operations plus
@@ -12,10 +12,22 @@ Constructive split (Hermann):
 
 Output format:
   {
-    "1":   [ ... ],
-    "2":   [ ... ],
-    ...
-    "230": [ ... ]
+    "entries": {
+      "1":   [ ... ],
+      "2":   [ ... ],
+      ...
+      "230": [ ... ]
+    },
+    "relation_details": {
+      "1": [
+        {
+          "it_number": <subgroup IT number>,
+          "index": <subgroup index>,
+          "subgroup_type": "t" | "k",
+          "k_subtype": null | "loss_of_centering_translation" | "enlarged_unit_cell"
+        }
+      ]
+    }
   }
 """
 
@@ -23,11 +35,12 @@ import argparse
 import itertools
 import sys
 import time
+from functools import lru_cache
 from pathlib import Path
 
 from cctbx import sgtbx
 
-from json_io import load_symmetry_basics, resolve_output_path, write_jsonld_entries
+from json_io import load_symmetry_basics, resolve_output_path, write_jsonld_collections
 
 
 # ---------------------------------------------------------------------------
@@ -518,13 +531,25 @@ def _unique_rotations(ops):
 
 
 def _t_subgroup_numbers(ops_prim, maximal_point_subgroups):
-    nums = set()
+    details = []
     for q in maximal_point_subgroups:
         q_ops = [(r, t) for (r, t) in ops_prim if r in q]
         sg_h = _build_space_group_from_ops(q_ops, t_den=12)
         h_num = sgtbx.space_group_info(group=sg_h).type().number()
-        nums.add(h_num)
-    return nums
+        details.append(
+            {
+                "it_number": int(h_num),
+                "index": int(len(_unique_rotations(ops_prim)) // len(q)),
+                "subgroup_type": "t",
+                "k_subtype": None,
+            }
+        )
+    return details
+
+
+@lru_cache(maxsize=None)
+def _standard_lattice_translation_count(number):
+    return int(sgtbx.space_group_info(number=number).group().n_ltr())
 
 
 def _transform_complement_to_number(comp, h):
@@ -556,10 +581,18 @@ def _transform_complement_to_number(comp, h):
 
 
 def _k_subgroup_numbers(parent_number, ops_prim, rotations, mul_rot, inv_rot, maximal_lattices):
-    nums = set()
+    details = []
     rot_gens = _minimal_rot_generators(rotations, mul_rot, inv_rot)
+    parent_n_ltr = _standard_lattice_translation_count(parent_number)
+
+    def k_subtype_for(subgroup_number):
+        subgroup_n_ltr = _standard_lattice_translation_count(int(subgroup_number))
+        if subgroup_n_ltr < parent_n_ltr:
+            return "loss_of_centering_translation"
+        return "enlarged_unit_cell"
 
     for h in maximal_lattices:
+        index = int(_det3(h))
         quot = _build_quotient_group(ops_prim, rotations, mul_rot, inv_rot, h)
         comps = _find_complements(quot, rotations, rot_gens)
         nums_this_lattice = set()
@@ -567,7 +600,14 @@ def _k_subgroup_numbers(parent_number, ops_prim, rotations, mul_rot, inv_rot, ma
         for comp in comps:
             h_num = _transform_complement_to_number(comp, h)
             if h_num is not None:
-                nums.add(h_num)
+                details.append(
+                    {
+                        "it_number": int(h_num),
+                        "index": index,
+                        "subgroup_type": "k",
+                        "k_subtype": k_subtype_for(h_num),
+                    }
+                )
                 nums_this_lattice.add(h_num)
             else:
                 n_unclassified += 1
@@ -580,9 +620,16 @@ def _k_subgroup_numbers(parent_number, ops_prim, rotations, mul_rot, inv_rot, ma
         if n_unclassified > 0 and not nums_this_lattice and _det3(h) == 5:
             hand_num = sgtbx.space_group_info(number=parent_number).change_hand().type().number()
             if {parent_number, hand_num} == {178, 179}:
-                nums.add(hand_num)
+                details.append(
+                    {
+                        "it_number": int(hand_num),
+                        "index": index,
+                        "subgroup_type": "k",
+                        "k_subtype": k_subtype_for(hand_num),
+                    }
+                )
 
-    return nums
+    return details
 
 
 # ---------------------------------------------------------------------------
@@ -633,6 +680,7 @@ def main():
     _validate_reference_settings(args.spacegroup_data)
 
     result = {}
+    relation_details = {}
 
     # Cache by point-group rotation signature
     pg_cache = {}
@@ -659,8 +707,8 @@ def main():
 
         cache = pg_cache[rot_key]
 
-        t_nums = _t_subgroup_numbers(ops_prim, cache["max_point_subs"])
-        k_nums = _k_subgroup_numbers(
+        t_details = _t_subgroup_numbers(ops_prim, cache["max_point_subs"])
+        k_details = _k_subgroup_numbers(
             parent_number=g_num,
             ops_prim=ops_prim,
             rotations=rotations,
@@ -669,8 +717,27 @@ def main():
             maximal_lattices=cache["max_lattices"],
         )
 
-        rel = sorted(t_nums | k_nums)
+        detail_map = {
+            (
+                int(item["it_number"]),
+                int(item["index"]),
+                item["subgroup_type"],
+                item["k_subtype"],
+            ): item
+            for item in t_details + k_details
+        }
+        details = sorted(
+            detail_map.values(),
+            key=lambda item: (
+                int(item["it_number"]),
+                int(item["index"]),
+                str(item["subgroup_type"]),
+                str(item["k_subtype"] or ""),
+            ),
+        )
+        rel = sorted({int(item["it_number"]) for item in details})
         result[g_num] = rel
+        relation_details[g_num] = details
 
         if done % progress_every == 0 or done == len(numbers):
             elapsed = time.monotonic() - t0
@@ -688,9 +755,12 @@ def main():
 
     out_path = resolve_output_path(args.output, "maximal_subgroup_relations", args.pretty)
     print(f"Writing {out_path} ...", flush=True)
-    write_jsonld_entries(
+    write_jsonld_collections(
         out_path,
-        {str(k): result[k] for k in numbers},
+        {
+            "entries": {str(k): result[k] for k in numbers},
+            "relation_details": {str(k): relation_details[k] for k in numbers},
+        },
         pretty=args.pretty,
     )
 

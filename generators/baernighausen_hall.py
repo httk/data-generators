@@ -23,8 +23,8 @@ setting.
 
 The API itself still allows identical Hall keys as input. The generated
 ``baernighausen_hall.json`` dataset does not store those exact self-pairs,
-because same-Hall equivalences are meant to be covered by the commensurator
-and Euclidean-normalizer data instead of by Bärnighausen edges.
+because same-Hall equivalences are meant to be covered by the isomorphic
+subgroup and Euclidean-normalizer data instead of by Bärnighausen edges.
 
 Exact arithmetic is preserved throughout with ``Fraction`` values.  Even when
 the transformed matrices are integral in practice (which they are for the Hall
