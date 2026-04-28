@@ -5,6 +5,7 @@ from __future__ import annotations
 import functools
 import gzip
 import json
+import re
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
@@ -219,6 +220,88 @@ def _inject_id_map_terms(context: dict | list, collection_keys: tuple[str, ...])
     return context
 
 
+_FIELD_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_:-]*$")
+
+_KEYED_MAP_FIELDS = {
+    "entries",
+    "items",
+    "spacegroups",
+    "pointgroups",
+    "wyckoff",
+    "wyckoff_sets",
+    "wyckoff_splitting",
+    "baernighausen",
+    "backward_lift_criteria",
+    "cell_commensurator",
+    "continuous_normalizer",
+    "euclidean_normalizer",
+    "orthogonal_affine_normalizer",
+    "affine_normalizer",
+    "orthogonal_affine_normalizer_cosets",
+    "affine_normalizer_cosets",
+    "affine_commensurator",
+}
+
+
+def _context_terms(context) -> set[str]:
+    terms: set[str] = set()
+    if isinstance(context, list):
+        for item in context:
+            terms.update(_context_terms(item))
+    elif isinstance(context, dict):
+        for key in context:
+            if isinstance(key, str) and _FIELD_NAME_RE.match(key):
+                terms.add(key)
+    return terms
+
+
+def _looks_like_field_name(key) -> bool:
+    return isinstance(key, str) and bool(_FIELD_NAME_RE.match(key))
+
+
+def _collect_payload_fields(obj, *, include_current_keys: bool = True) -> set[str]:
+    fields: set[str] = set()
+    if isinstance(obj, list):
+        for item in obj:
+            fields.update(_collect_payload_fields(item, include_current_keys=True))
+        return fields
+    if not isinstance(obj, dict):
+        return fields
+
+    for key, value in obj.items():
+        if not isinstance(key, str) or key.startswith("@"):
+            continue
+        if include_current_keys and _looks_like_field_name(key):
+            fields.add(key)
+
+        if key in _KEYED_MAP_FIELDS and isinstance(value, dict):
+            for child in value.values():
+                fields.update(
+                    _collect_payload_fields(child, include_current_keys=True)
+                )
+        elif key == "items" and isinstance(value, list):
+            fields.update(_collect_payload_fields(value, include_current_keys=True))
+        else:
+            fields.update(_collect_payload_fields(value, include_current_keys=True))
+    return fields
+
+
+def _add_fallback_context_terms(context, payload):
+    """Ensure every emitted field has at least a project-local JSON-LD term."""
+    fields = _collect_payload_fields(payload)
+    missing = {
+        field: f"urn:data-generators:{field}"
+        for field in sorted(fields - _context_terms(context))
+    }
+    if not missing:
+        return context
+    if isinstance(context, list):
+        return [*context, missing]
+    if isinstance(context, dict):
+        return {**missing, **context}
+    return missing
+
+
 def _build_jsonld_header(
     path: Path | str,
     *,
@@ -362,6 +445,7 @@ def write_jsonld_entries(
     )
     payload["@context"] = _inject_id_map_terms(payload["@context"], ("entries",))
     payload["entries"] = entries
+    payload["@context"] = _add_fallback_context_terms(payload["@context"], payload)
     write_json(path, payload, pretty=pretty, ensure_ascii=ensure_ascii)
 
 
@@ -388,6 +472,7 @@ def write_jsonld_collections(
         tuple(collections.keys()),
     )
     payload.update(collections)
+    payload["@context"] = _add_fallback_context_terms(payload["@context"], payload)
     write_json(path, payload, pretty=pretty, ensure_ascii=ensure_ascii)
 
 

@@ -153,10 +153,10 @@ SYMMETRY_BASICS_JSONLD_CONTEXT = [
             "https://www.iucr.org/__data/iucr/cifdic_html/2/cif_sym.dic/"
             "Ispace_group.name_Schoenflies.html"
         ),
-        "wyckoff_offsets": "urn:data-generators:wyckoff_offsets",
-        "wyckoff_offsets_xyz": "urn:data-generators:wyckoff_offsets_xyz",
-        "orbit_factorized_affine": "urn:data-generators:orbit_factorized_affine",
-        "orbit_factorized_xyz": "urn:data-generators:orbit_factorized_xyz",
+        "centering_translations": "urn:data-generators:centering_translations",
+        "centering_translations_xyz": "urn:data-generators:centering_translations_xyz",
+        "orbit_mod_centering_affine": "urn:data-generators:orbit_mod_centering_affine",
+        "orbit_mod_centering_xyz": "urn:data-generators:orbit_mod_centering_xyz",
     },
 ]
 
@@ -361,8 +361,8 @@ def _factorize_orbit_by_offsets(wp_entry, offsets):
             factorized_affine.append(serialized_affine)
             factorized_xyz.append(xyz)
 
-    wp_entry["orbit_factorized_affine"] = factorized_affine
-    wp_entry["orbit_factorized_xyz"] = factorized_xyz
+    wp_entry["orbit_mod_centering_affine"] = factorized_affine
+    wp_entry["orbit_mod_centering_xyz"] = factorized_xyz
 
 
 # ---------------------------------------------------------------------------
@@ -3155,8 +3155,8 @@ def extract_sg_properties(sgi):
         "symops":            symops,
         "symops_xyz":        symops_xyz,
         # Centring offsets used to factorize Wyckoff orbits
-        "wyckoff_offsets": [_format_vector(vec) for vec in _centering_offsets(sg)],
-        "wyckoff_offsets_xyz": [
+        "centering_translations": [_format_vector(vec) for vec in _centering_offsets(sg)],
+        "centering_translations_xyz": [
             _format_vector_xyz(vec) for vec in _centering_offsets(sg)
         ],
         # Representative symmetry operations (one per coset of centering translations)

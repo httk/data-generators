@@ -8,7 +8,13 @@ from pathlib import Path
 
 from cctbx import sgtbx
 
-from json_io import _build_jsonld_header, load_json, resolve_output_path, write_json
+from json_io import (
+    _add_fallback_context_terms,
+    _build_jsonld_header,
+    load_json,
+    resolve_output_path,
+    write_json,
+)
 
 
 OPTIMADE_STRUCTURES_CONTEXT_URL = (
@@ -210,6 +216,7 @@ def main() -> int:
         dataset_id="urn:data-generators:symbols",
     )
     payload["items"] = items
+    payload["@context"] = _add_fallback_context_terms(payload["@context"], payload)
     write_json(out_path, payload, pretty=args.pretty, ensure_ascii=False)
     print(f"Wrote {out_path} ({len(items)} items)")
     return 0

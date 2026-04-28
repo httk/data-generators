@@ -33,7 +33,7 @@ import argparse
 from fractions import Fraction
 from pathlib import Path
 
-from json_io import load_json, resolve_output_path, write_json
+from json_io import load_json, resolve_output_path, write_jsonld_entries
 
 
 def _parse_args():
@@ -264,7 +264,7 @@ def main():
         "same_space_group_affine_images_std",
         args.pretty,
     )
-    write_json(out_path, output, pretty=args.pretty, ensure_ascii=False)
+    write_jsonld_entries(out_path, output, pretty=args.pretty, ensure_ascii=False)
     print(f"Wrote {out_path} ({len(output)} IT entries)")
 
 

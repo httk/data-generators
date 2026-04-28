@@ -25,10 +25,13 @@ This generates a set of JSON database files.
 
 ## Generated output files
 
-Public generated files are written under `data/` as deterministic `*.json.gz`
-files. Some are JSON-LD collection documents, while compact lookup tables use
-plain JSON maps. Intermediate build products are written under `build-data/`
-and are not part of the public output contract.
+Public generated files are written under `data/` as deterministic JSON-LD
+`*.json.gz` documents. Intermediate build products are written under
+`build-data/` and are not part of the public output contract.
+
+JSON-LD headers include explicit terms for all emitted fields. Fields without
+an external schema mapping are declared with project-local
+`urn:data-generators:<field>` IRIs.
 
 ### `data/symmetry_basics.json.gz`
 
@@ -65,12 +68,12 @@ Important `spacegroups` fields:
   centring translations.
 - `symops_generators`, `symops_generators_xyz`: generator subset.
 - `asu`, `asu_ascii`, `asu_latex`, `asu_unicode`: asymmetric-unit data.
-- `wyckoff_offsets`, `wyckoff_offsets_xyz`: centring offsets used to
+- `centering_translations`, `centering_translations_xyz`: centring translations used to
   factorize Wyckoff orbits, with `(0,0,0)` first.
 - `wyckoff`: Wyckoff positions. Each position keeps the full orbit in
   `orbit_affine`/`orbit_xyz` and also includes
-  `orbit_factorized_affine`/`orbit_factorized_xyz`, where centring-equivalent
-  orbit members are represented once and expanded by `wyckoff_offsets`.
+  `orbit_mod_centering_affine`/`orbit_mod_centering_xyz`, where centring-equivalent
+  orbit members are represented once and expanded by `centering_translations`.
 - `wyckoff_sets`: normalizer-related Wyckoff-position sets.
 
 The `pointgroups` map is keyed by Hermann-Mauguin point-group symbol and
