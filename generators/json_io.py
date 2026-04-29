@@ -212,7 +212,16 @@ def _context_with_metadata_prefixes(context: dict | list | None):
 
 
 def _inject_id_map_terms(context: dict | list, collection_keys: tuple[str, ...]):
-    id_map_terms = {k: {"@id": k, "@container": "@id"} for k in collection_keys}
+    known_fields = _provider_symmetry_fields()
+    id_map_terms = {
+        k: {
+            "@id": (
+                f"{ANYTERIAL_SYMMETRY_PROPERTY_BASE}{k}" if k in known_fields else k
+            ),
+            "@container": "@id",
+        }
+        for k in collection_keys
+    }
     if isinstance(context, list):
         return [*context, id_map_terms]
     if isinstance(context, dict):
@@ -221,9 +230,45 @@ def _inject_id_map_terms(context: dict | list, collection_keys: tuple[str, ...])
 
 
 ANYTERIAL_SYMMETRY_PROPERTY_BASE = (
-    "https://schemas.anyterial.org/v0.1.0/properties/symmetry/"
+    "https://schemas.anyterial.se/v0.1/properties/symmetry/"
 )
-ANYTERIAL_FIELD_DEFINITION_NAMES = {}
+
+@functools.lru_cache(maxsize=1)
+def _provider_symmetry_fields() -> frozenset[str]:
+    """Return fields with source definitions in the Anyterial provider repo.
+
+    The validation checkout keeps ``data-generators`` next to
+    ``optimade-anyterial-definition-provider``.  JSON-LD contexts should only
+    declare fields for which that provider has source YAML definitions; nested
+    implementation fields without standalone semantics are intentionally left
+    undeclared.
+    """
+    provider_dir = (
+        _repo_root().parent
+        / "optimade-anyterial-definition-provider"
+        / "src"
+        / "v0.1"
+        / "properties"
+        / "symmetry"
+    )
+    if not provider_dir.is_dir():
+        raise FileNotFoundError(
+            "Could not locate Anyterial symmetry property definitions at "
+            f"{provider_dir}"
+        )
+    return frozenset(path.stem for path in provider_dir.glob("*.yaml"))
+
+
+def anyterial_symmetry_context(*fields: str) -> dict[str, str]:
+    """Build a JSON-LD term map for provider-defined symmetry fields."""
+    known = _provider_symmetry_fields()
+    missing = sorted(set(fields) - known)
+    if missing:
+        raise KeyError(
+            "No Anyterial symmetry property definitions for fields: "
+            + ", ".join(missing)
+        )
+    return {field: f"{ANYTERIAL_SYMMETRY_PROPERTY_BASE}{field}" for field in fields}
 
 _FIELD_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _HALL_KEY_RE = re.compile(r"^-?[pabcifr](?:_|$).*[0-9-]", re.IGNORECASE)
@@ -301,14 +346,12 @@ def _collect_payload_fields(obj, *, include_current_keys: bool = True) -> set[st
 
 
 def _add_fallback_context_terms(context, payload):
-    """Ensure every emitted field has at least a project-local JSON-LD term."""
+    """Add JSON-LD terms only for provider-defined symmetry fields."""
     fields = _collect_payload_fields(payload)
+    known_fields = _provider_symmetry_fields()
     missing = {
-        field: (
-            f"{ANYTERIAL_SYMMETRY_PROPERTY_BASE}"
-            f"{ANYTERIAL_FIELD_DEFINITION_NAMES.get(field, field)}"
-        )
-        for field in sorted(fields - _context_terms(context))
+        field: f"{ANYTERIAL_SYMMETRY_PROPERTY_BASE}{field}"
+        for field in sorted((fields & known_fields) - _context_terms(context))
     }
     if not missing:
         return context

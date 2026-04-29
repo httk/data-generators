@@ -33,7 +33,6 @@ import numpy as np
 import spglib
 
 from json_io import (
-    ANYTERIAL_SYMMETRY_PROPERTY_BASE,
     load_json,
     resolve_output_path,
     write_jsonld_collections,
@@ -98,80 +97,7 @@ ENANTIOMORPHIC_PARTNER: dict[int, int] = {
     212: 213, 213: 212,
 }
 
-OPTIMADE_STRUCTURES_CONTEXT_URL = (
-    "https://schemas.optimade.org/json-ld/v1.3/nodetypes/optimade/structures.json"
-)
-
-SYMMETRY_BASICS_JSONLD_CONTEXT = [
-    OPTIMADE_STRUCTURES_CONTEXT_URL,
-    {
-        "symops_xyz": (
-            "https://schemas.optimade.org/defs/v1.2/properties/optimade/structures/"
-            "space_group_symmetry_operations_xyz"
-        ),
-        "hall": (
-            "https://schemas.optimade.org/defs/v1.2/properties/optimade/structures/"
-            "space_group_symbol_hall"
-        ),
-        "hm_short": (
-            "https://schemas.optimade.org/defs/v1.2/properties/optimade/structures/"
-            "space_group_symbol_hermann_mauguin"
-        ),
-        "hm_extended": (
-            "https://schemas.optimade.org/defs/v1.2/properties/optimade/structures/"
-            "space_group_symbol_hermann_mauguin_extended"
-        ),
-        "hm_full": (
-            "https://www.iucr.org/__data/iucr/cifdic_html/2/cif_sym.dic/"
-            "Ispace_group.name_H-M_full.html"
-        ),
-        "it_number": (
-            "https://schemas.optimade.org/defs/v1.2/properties/optimade/structures/"
-            "space_group_it_number"
-        ),
-        "setting_it_nc": f"{ANYTERIAL_SYMMETRY_PROPERTY_BASE}setting_it_nc",
-        "it_coordinate_system_code": (
-            "https://www.iucr.org/__data/iucr/cifdic_html/2/cif_sym.dic/"
-            "Ispace_group.IT_coordinate_system_code.html"
-        ),
-        "crystal_system": (
-            "https://www.iucr.org/__data/iucr/cifdic_html/2/cif_sym.dic/"
-            "Ispace_group.crystal_system.html"
-        ),
-        "centring_type": (
-            "https://www.iucr.org/__data/iucr/cifdic_html/2/cif_sym.dic/"
-            "Ispace_group.centring_type.html"
-        ),
-        "point_group": (
-            "https://www.iucr.org/__data/iucr/cifdic_html/2/cif_sym.dic/"
-            "Ispace_group.point_group_H-M.html"
-        ),
-        "laue_class": (
-            "https://www.iucr.org/__data/iucr/cifdic_html/2/cif_sym.dic/"
-            "Ispace_group.Laue_class.html"
-        ),
-        "bravais_type": (
-            "https://www.iucr.org/__data/iucr/cifdic_html/2/cif_sym.dic/"
-            "Ispace_group.Bravais_type.html"
-        ),
-        "schoenflies": (
-            "https://www.iucr.org/__data/iucr/cifdic_html/2/cif_sym.dic/"
-            "Ispace_group.name_Schoenflies.html"
-        ),
-        "centering_translations": (
-            f"{ANYTERIAL_SYMMETRY_PROPERTY_BASE}centering_translations"
-        ),
-        "centering_translations_xyz": (
-            f"{ANYTERIAL_SYMMETRY_PROPERTY_BASE}centering_translations_xyz"
-        ),
-        "orbit_mod_centering_affine": (
-            f"{ANYTERIAL_SYMMETRY_PROPERTY_BASE}orbit_mod_centering_affine"
-        ),
-        "orbit_mod_centering_xyz": (
-            f"{ANYTERIAL_SYMMETRY_PROPERTY_BASE}orbit_mod_centering_xyz"
-        ),
-    },
-]
+SYMMETRY_BASICS_JSONLD_CONTEXT = None
 
 
 def parse_linear(expr):

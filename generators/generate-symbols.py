@@ -9,7 +9,6 @@ from pathlib import Path
 from cctbx import sgtbx
 
 from json_io import (
-    ANYTERIAL_SYMMETRY_PROPERTY_BASE,
     _add_fallback_context_terms,
     _build_jsonld_header,
     load_json,
@@ -18,37 +17,7 @@ from json_io import (
 )
 
 
-OPTIMADE_STRUCTURES_CONTEXT_URL = (
-    "https://schemas.optimade.org/json-ld/v1.3/nodetypes/optimade/structures.json"
-)
-
-SYMBOLS_JSONLD_CONTEXT = [
-    OPTIMADE_STRUCTURES_CONTEXT_URL,
-    {
-        "hall": (
-            "https://schemas.optimade.org/defs/v1.2/properties/optimade/structures/"
-            "space_group_symbol_hall"
-        ),
-        "hm_short": (
-            "https://schemas.optimade.org/defs/v1.2/properties/optimade/structures/"
-            "space_group_symbol_hermann_mauguin"
-        ),
-        "hm_extended": (
-            "https://schemas.optimade.org/defs/v1.2/properties/optimade/structures/"
-            "space_group_symbol_hermann_mauguin_extended"
-        ),
-        "it_number": (
-            "https://schemas.optimade.org/defs/v1.2/properties/optimade/structures/"
-            "space_group_it_number"
-        ),
-        "hm_full": (
-            "https://www.iucr.org/__data/iucr/cifdic_html/2/cif_sym.dic/"
-            "Ispace_group.name_H-M_full.html"
-        ),
-        "setting_it_nc": f"{ANYTERIAL_SYMMETRY_PROPERTY_BASE}setting_it_nc",
-        "items": f"{ANYTERIAL_SYMMETRY_PROPERTY_BASE}items",
-    },
-]
+SYMBOLS_JSONLD_CONTEXT = None
 
 
 def _iterator_n_c(symbol) -> str:
