@@ -53,21 +53,25 @@ Important `spacegroups` fields:
   `laue_class`: crystallographic classifications.
 - `hall_entry`: normalized Hall-table entry key.
 - `hall`: ASCII Hall symbol.
-- `hall_latex`, `hall_unicode`, `hall_html`: formatted Hall renderings.
+- `hall_markup`: formatted Hall renderings with optional `html`, `latex`, and
+  `unicode` members.
 - `hm_short`, `hm_full`, `hm_extended`: setting-specific Hermann-Mauguin
   symbols.
 - `hm_short_std`, `hm_full_std`: IT-standard Hermann-Mauguin symbols for the
   space-group type.
-- `*_latex`, `*_unicode`, `*_html`: formatted variants for symbol fields.
-- `schoenflies`, `schoenflies_latex`, `schoenflies_unicode`,
-  `schoenflies_html`: Schoenflies symbol variants.
+- `*_markup`: formatted variants for symbol fields, using optional `html`,
+  `latex`, and `unicode` members. For alias lists, the markup field is a
+  parallel list aligned element-by-element with the plain alias list.
+- `schoenflies`, `schoenflies_markup`: Schoenflies symbol and formatted
+  variants.
 - `n_centering_translations`, `n_pointgroup_symops`, `n_symops`: operation
   counts.
 - `symops`, `symops_xyz`: full symmetry operations.
 - `symops_representative`, `symops_representative_xyz`: representatives modulo
   centring translations.
 - `symops_generators`, `symops_generators_xyz`: generator subset.
-- `asu`, `asu_ascii`, `asu_latex`, `asu_unicode`: asymmetric-unit data.
+- `asu`, `asu_str`, `asu_markup`: asymmetric-unit data and formatted
+  renderings of `asu_str`.
 - `centering_translations`, `centering_translations_xyz`: centring translations used to
   factorize Wyckoff orbits, with `(0,0,0)` first.
 - `wyckoff`: Wyckoff positions. Each position keeps the full orbit in

@@ -211,17 +211,23 @@ def _context_with_metadata_prefixes(context: dict | list | None):
     return context
 
 
+_SCOPED_COLLECTION_ENTRYTYPES = {
+    "spacegroups": "spacegroups",
+    "pointgroups": "pointgroups",
+}
+
+
 def _inject_id_map_terms(context: dict | list, collection_keys: tuple[str, ...]):
     known_fields = _provider_symmetry_fields()
-    id_map_terms = {
-        k: {
-            "@id": (
-                f"{ANYTERIAL_SYMMETRY_PROPERTY_BASE}{k}" if k in known_fields else k
-            ),
+    id_map_terms = {}
+    for k in collection_keys:
+        term = {
+            "@id": _provider_field_iri(k) if k in known_fields else k,
             "@container": "@id",
         }
-        for k in collection_keys
-    }
+        if k in _SCOPED_COLLECTION_ENTRYTYPES:
+            term["@context"] = _entrytype_context(_SCOPED_COLLECTION_ENTRYTYPES[k])
+        id_map_terms[k] = term
     if isinstance(context, list):
         return [*context, id_map_terms]
     if isinstance(context, dict):
@@ -229,19 +235,19 @@ def _inject_id_map_terms(context: dict | list, collection_keys: tuple[str, ...])
     return context
 
 
-ANYTERIAL_SYMMETRY_PROPERTY_BASE = (
-    "https://schemas.anyterial.se/v0.1/properties/symmetry/"
-)
+ANYTERIAL_PROPERTY_BASES = {
+    "spacegroups": "https://schemas.anyterial.se/v0.1/properties/spacegroups/",
+    "pointgroups": "https://schemas.anyterial.se/v0.1/properties/pointgroups/",
+}
+ANYTERIAL_SYMMETRY_PROPERTY_BASE = ANYTERIAL_PROPERTY_BASES["spacegroups"]
 
-@functools.lru_cache(maxsize=1)
-def _provider_symmetry_fields() -> frozenset[str]:
-    """Return fields with source definitions in the Anyterial provider repo.
+@functools.lru_cache(maxsize=None)
+def _provider_fields(entrytype: str) -> frozenset[str]:
+    """Return fields with source definitions for one Anyterial entry type.
 
     The validation checkout keeps ``data-generators`` next to
-    ``optimade-anyterial-definition-provider``.  JSON-LD contexts should only
-    declare fields for which that provider has source YAML definitions; nested
-    implementation fields without standalone semantics are intentionally left
-    undeclared.
+    ``optimade-anyterial-definition-provider``. JSON-LD contexts should only
+    declare fields for which that provider has source YAML definitions.
     """
     provider_dir = (
         _repo_root().parent
@@ -249,14 +255,54 @@ def _provider_symmetry_fields() -> frozenset[str]:
         / "src"
         / "v0.1"
         / "properties"
-        / "symmetry"
+        / entrytype
     )
     if not provider_dir.is_dir():
         raise FileNotFoundError(
-            "Could not locate Anyterial symmetry property definitions at "
+            "Could not locate Anyterial property definitions at "
             f"{provider_dir}"
         )
     return frozenset(path.stem for path in provider_dir.glob("*.yaml"))
+
+
+@functools.lru_cache(maxsize=1)
+def _provider_symmetry_fields() -> frozenset[str]:
+    """Return all field names defined by the Anyterial symmetry entry types."""
+    return _provider_fields("spacegroups") | _provider_fields("pointgroups")
+
+
+def _provider_field_iri(field: str, entrytype: str | None = None) -> str:
+    """Return the provider IRI for a field.
+
+    When an entry type is provided, the term is resolved in that entry-type
+    namespace. Without an entry type, space-group definitions are preferred for
+    backwards-compatible top-level contexts; point-group-only terms use the
+    point-group namespace. Shared names are disambiguated in combined documents
+    through JSON-LD 1.1 scoped contexts on the ``spacegroups`` and
+    ``pointgroups`` collection terms.
+    """
+    if entrytype is not None:
+        if field in _provider_fields(entrytype):
+            return f"{ANYTERIAL_PROPERTY_BASES[entrytype]}{field}"
+        raise KeyError(
+            f"No Anyterial {entrytype} property definition for field: {field}"
+        )
+    for candidate in ("spacegroups", "pointgroups"):
+        if field in _provider_fields(candidate):
+            return f"{ANYTERIAL_PROPERTY_BASES[candidate]}{field}"
+    raise KeyError(f"No Anyterial property definition for field: {field}")
+
+
+def _entrytype_context(entrytype: str) -> dict[str, str]:
+    """Return a scoped context for all fields defined for one entry type."""
+    fields = set(_provider_fields(entrytype))
+    # ``asu_cut`` is a reusable inherited schema component, not an emitted
+    # space-group field.
+    fields.discard("asu_cut")
+    return {
+        field: _provider_field_iri(field, entrytype)
+        for field in sorted(fields)
+    }
 
 
 def anyterial_symmetry_context(*fields: str) -> dict[str, str]:
@@ -268,7 +314,7 @@ def anyterial_symmetry_context(*fields: str) -> dict[str, str]:
             "No Anyterial symmetry property definitions for fields: "
             + ", ".join(missing)
         )
-    return {field: f"{ANYTERIAL_SYMMETRY_PROPERTY_BASE}{field}" for field in fields}
+    return {field: _provider_field_iri(field) for field in fields}
 
 _FIELD_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _HALL_KEY_RE = re.compile(r"^-?[pabcifr](?:_|$).*[0-9-]", re.IGNORECASE)
@@ -348,9 +394,12 @@ def _collect_payload_fields(obj, *, include_current_keys: bool = True) -> set[st
 def _add_fallback_context_terms(context, payload):
     """Add JSON-LD terms only for provider-defined symmetry fields."""
     fields = _collect_payload_fields(payload)
+    for collection_key in _SCOPED_COLLECTION_ENTRYTYPES:
+        if collection_key in payload:
+            fields -= _collect_payload_fields(payload[collection_key])
     known_fields = _provider_symmetry_fields()
     missing = {
-        field: f"{ANYTERIAL_SYMMETRY_PROPERTY_BASE}{field}"
+        field: _provider_field_iri(field)
         for field in sorted((fields & known_fields) - _context_terms(context))
     }
     if not missing:

@@ -524,6 +524,14 @@ def _origin_shift_score(p):
     )
 
 
+def _exact_matrix_strings(matrix):
+    return [[str(value) for value in row] for row in matrix]
+
+
+def _exact_vector_strings(vector):
+    return [str(value) for value in vector]
+
+
 def _candidate_P_score(from_sg, to_sg, P):
     """Return the deterministic ranking key for a basis matrix alone.
 
@@ -2104,8 +2112,8 @@ def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
                 "index": index,
                 "subgroup_type": subgroup_type,
                 "k_subtype": k_subtype,
-                "pmat": [list(row) for row in hint_P],
-                "pvec": list(hint_p),
+                "pmat": _exact_matrix_strings(hint_P),
+                "pvec": _exact_vector_strings(hint_p),
                 "wyckoff_splitting": splitting,
             })
             if choice_pairs_by_index is not None:
@@ -2382,8 +2390,8 @@ def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
                 "index": index,
                 "subgroup_type": subgroup_type,
                 "k_subtype": k_subtype,
-                "pmat": [list(row) for row in best_P],
-                "pvec": list(best_p),
+                "pmat": _exact_matrix_strings(best_P),
+                "pvec": _exact_vector_strings(best_p),
                 "wyckoff_splitting": splitting,
             })
 

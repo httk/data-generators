@@ -129,6 +129,17 @@ def _schoenflies_latex_to_html(s: str) -> str:
     return text
 
 
+def _string_markup(*, latex=None, unicode=None, html=None):
+    markup = {}
+    if html is not None:
+        markup["html"] = html
+    if latex is not None:
+        markup["latex"] = latex
+    if unicode is not None:
+        markup["unicode"] = unicode
+    return markup
+
+
 # ---------------------------------------------------------------------------
 # cctbx data extraction (runs in subprocess to avoid segfault with spgrep)
 # ---------------------------------------------------------------------------
@@ -1048,19 +1059,25 @@ def _build_entry(
 
     # Format character table entries with LaTeX/Unicode
     for entry in complex_table:
-        entry["label_latex"] = _mulliken_latex(entry["label"])
-        entry["label_unicode"] = _mulliken_unicode(entry["label"])
+        entry["label_markup"] = _string_markup(
+            latex=_mulliken_latex(entry["label"]),
+            unicode=_mulliken_unicode(entry["label"]),
+        )
 
     for entry in real_table:
-        entry["label_latex"] = _mulliken_latex(entry["label"])
-        entry["label_unicode"] = _mulliken_unicode(entry["label"])
+        entry["label_markup"] = _string_markup(
+            latex=_mulliken_latex(entry["label"]),
+            unicode=_mulliken_unicode(entry["label"]),
+        )
 
     return {
         "hm_symbol": hm,
         "schoenflies": schoenflies,
-        "schoenflies_latex": _SCHOENFLIES_LATEX[schoenflies],
-        "schoenflies_unicode": _SCHOENFLIES_UNICODE[schoenflies],
-        "schoenflies_html": _schoenflies_latex_to_html(_SCHOENFLIES_LATEX[schoenflies]),
+        "schoenflies_markup": _string_markup(
+            latex=_SCHOENFLIES_LATEX[schoenflies],
+            unicode=_SCHOENFLIES_UNICODE[schoenflies],
+            html=_schoenflies_latex_to_html(_SCHOENFLIES_LATEX[schoenflies]),
+        ),
         "crystal_system": crystal_system,
         "laue_class": cctbx["laue_class"],
         "order": order,

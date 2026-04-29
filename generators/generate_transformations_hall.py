@@ -143,6 +143,10 @@ def _frac_str(num: int, den: int) -> str:
     return str(Fraction(int(num), int(den)))
 
 
+def _format_cctbx_fraction_vector(value) -> list[str]:
+    return [part.strip() for part in str(value).split(",")]
+
+
 def _frac_mod1(f: Fraction) -> Fraction:
     return f - Fraction(int(f)) if f >= 0 else f - Fraction(int(f) - 1)
 
@@ -232,8 +236,8 @@ def _extract_euclidean_symop_payload(s):
         "rot_type": _rot_type_str(ri.type()),
         "sense": int(ri.sense()),
         "axis": [int(v) for v in ri.ev()],
-        "screw_glide": str(ti.intrinsic_part()),
-        "origin_shift": str(ti.origin_shift()),
+        "screw_glide": _format_cctbx_fraction_vector(ti.intrinsic_part()),
+        "origin_shift": _format_cctbx_fraction_vector(ti.origin_shift()),
         "operation_kind": "euclidean",
     }
     return payload

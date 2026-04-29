@@ -259,6 +259,10 @@ def _format_vector_xyz(vec):
     return ",".join(_frac_string(value) for value in vec)
 
 
+def _format_cctbx_fraction_vector(value):
+    return [part.strip() for part in str(value).split(",")]
+
+
 def _linear_key(aff):
     return tuple(tuple(aff[i][j] for j in range(3)) for i in range(3))
 
@@ -952,6 +956,28 @@ def _hall_symbol_to_key(hall_symbol):
     return hall_symbol.strip().replace(" ", "_").lower()
 
 
+def _string_markup(*, latex=None, unicode=None, html=None):
+    markup = {}
+    if html is not None:
+        markup["html"] = html
+    if latex is not None:
+        markup["latex"] = latex
+    if unicode is not None:
+        markup["unicode"] = unicode
+    return markup
+
+
+def _triplet_markup(latex_text, unicode_text, html_text):
+    return _string_markup(latex=latex_text, unicode=unicode_text, html=html_text)
+
+
+def _triplets_markup_list(triplets):
+    return [
+        _triplet_markup(latex_text, unicode_text, html_text)
+        for _, latex_text, unicode_text, html_text in triplets
+    ]
+
+
 def _unique_alias_triplets(triplets):
     seen = set()
     out = []
@@ -964,18 +990,21 @@ def _unique_alias_triplets(triplets):
     return out
 
 
-def _alias_triplets_from_entry(entry, text_key, latex_key, unicode_key, html_key):
+def _alias_triplets_from_entry(entry, text_key, markup_key):
     texts = list(entry.get(text_key) or [])
     if not texts:
         return []
-    latex_values = list(entry.get(latex_key) or [])
-    unicode_values = list(entry.get(unicode_key) or [])
-    html_values = list(entry.get(html_key) or [])
+    markup_values = list(entry.get(markup_key) or [])
     out = []
     for i, text in enumerate(texts):
-        latex = latex_values[i] if i < len(latex_values) else None
-        unicode_text = unicode_values[i] if i < len(unicode_values) else None
-        html_text = html_values[i] if i < len(html_values) else None
+        markup = (
+            markup_values[i]
+            if i < len(markup_values) and isinstance(markup_values[i], dict)
+            else {}
+        )
+        latex = markup.get("latex")
+        unicode_text = markup.get("unicode")
+        html_text = markup.get("html")
         out.append((text, latex, unicode_text, html_text))
     return out
 
@@ -1821,9 +1850,9 @@ def _set_hm_text_triplet(entry, prefix, text, stack_fractions=True):
     unicode_text = _hm_text_to_unicode(text, stack_fractions=stack_fractions)
     html_text = _hm_text_to_html(text, stack_fractions=stack_fractions)
     entry[prefix] = text
-    entry[f"{prefix}_latex"] = latex_text
-    entry[f"{prefix}_unicode"] = unicode_text
-    entry[f"{prefix}_html"] = html_text
+    entry[f"{prefix}_markup"] = _triplet_markup(
+        latex_text, unicode_text, html_text
+    )
 
 
 def _hm_symbol_triplet(text, stack_fractions=True, apply_e_glide_rename=False):
@@ -2701,8 +2730,8 @@ def _extract_symops(sg):
             "rot_type":     _rot_type_str(ri.type()),
             "sense":        ri.sense(),
             "axis":         list(ri.ev()),
-            "screw_glide":  str(ti.intrinsic_part()),
-            "origin_shift": str(ti.origin_shift()),
+            "screw_glide":  _format_cctbx_fraction_vector(ti.intrinsic_part()),
+            "origin_shift": _format_cctbx_fraction_vector(ti.origin_shift()),
         })
     ops.sort(key=lambda op: op["xyz"])
     return ops
@@ -2732,8 +2761,8 @@ def _extract_symops_representative(sg):
             "rot_type":     _rot_type_str(ri.type()),
             "sense":        ri.sense(),
             "axis":         list(ri.ev()),
-            "screw_glide":  str(ti.intrinsic_part()),
-            "origin_shift": str(ti.origin_shift()),
+            "screw_glide":  _format_cctbx_fraction_vector(ti.intrinsic_part()),
+            "origin_shift": _format_cctbx_fraction_vector(ti.origin_shift()),
         })
     ops.sort(key=lambda op: op["xyz"])
     return ops
@@ -2823,8 +2852,8 @@ def _extract_symops_generators(sg):
             "rot_type":     _rot_type_str(ri.type()),
             "sense":        ri.sense(),
             "axis":         list(ri.ev()),
-            "screw_glide":  str(ti.intrinsic_part()),
-            "origin_shift": str(ti.origin_shift()),
+            "screw_glide":  _format_cctbx_fraction_vector(ti.intrinsic_part()),
+            "origin_shift": _format_cctbx_fraction_vector(ti.origin_shift()),
         }))
     ops_data.sort(key=lambda item: item[1]["xyz"])
     gen_indices = set(_compute_generator_indices([s for s, _ in ops_data]))
@@ -2933,7 +2962,7 @@ def _n_c_to_setting_plaintext(n_c: str, crystal_system: str) -> str:
     return suffix  # fallback: return raw suffix if unrecognised
 
 
-def _asu_ascii_to_latex(text):
+def _asu_str_to_latex(text):
     # Convert numeric fractions before operator replacement.
     out = re.sub(
         r"(?<![A-Za-z0-9_])(-?\d+)/(\d+)",
@@ -2950,7 +2979,7 @@ def _asu_ascii_to_latex(text):
     return out
 
 
-def _asu_ascii_to_unicode(text):
+def _asu_str_to_unicode(text):
     out = text.replace(">=", " ≥ ")
     out = out.replace("<=", " ≤ ")
     out = out.replace("==", " = ")
@@ -3050,8 +3079,8 @@ def extract_sg_properties(sgi):
     setting = _extract_setting_from_universal_hm(universal_hm)
     asu = sgi.direct_space_asu()
     asu_shape_only = asu.shape_only()
-    asu_ascii = _asu_cuts_ascii(asu.cuts)
-    asu_shape_only_ascii = _asu_cuts_ascii(asu_shape_only.cuts)
+    asu_str = _asu_cuts_ascii(asu.cuts)
+    asu_shape_only_str = _asu_cuts_ascii(asu_shape_only.cuts)
 
     schoenflies_raw = match.schoenflies()
     schoenflies = schoenflies_to_cif_ascii(schoenflies_raw)
@@ -3061,9 +3090,11 @@ def extract_sg_properties(sgi):
     return {
         # Labels and classification
         "schoenflies":       schoenflies,
-        "schoenflies_latex": schoenflies_latex,
-        "schoenflies_unicode": latex_to_unicode(schoenflies_latex),
-        "schoenflies_html":  schoenflies_html,
+        "schoenflies_markup": _string_markup(
+            latex=schoenflies_latex,
+            unicode=latex_to_unicode(schoenflies_latex),
+            html=schoenflies_html,
+        ),
         "setting":           setting,
         "hm_cctbx_universal": universal_hm,
         "point_group":       sg.point_group_type(),
@@ -3080,15 +3111,15 @@ def extract_sg_properties(sgi):
         "is_reference_setting": bool(sgi.is_reference_setting()),
         # Asymmetric unit
         "asu":  _extract_asu(sgi),
-        "asu_ascii": asu_ascii,
-        "asu_latex": _asu_ascii_to_latex(asu_ascii),
-        "asu_unicode": _asu_ascii_to_unicode(asu_ascii),
-        "asu_shape_only_ascii": asu_shape_only_ascii,
-        "asu_shape_only_latex": _asu_ascii_to_latex(
-            asu_shape_only_ascii
+        "asu_str": asu_str,
+        "asu_markup": _string_markup(
+            latex=_asu_str_to_latex(asu_str),
+            unicode=_asu_str_to_unicode(asu_str),
         ),
-        "asu_shape_only_unicode": _asu_ascii_to_unicode(
-            asu_shape_only_ascii
+        "asu_shape_only_str": asu_shape_only_str,
+        "asu_shape_only_markup": _string_markup(
+            latex=_asu_str_to_latex(asu_shape_only_str),
+            unicode=_asu_str_to_unicode(asu_shape_only_str),
         ),
         # Full symmetry operations
         "symops":            symops,
@@ -3302,28 +3333,30 @@ def main():
             "spglib_hall_numbers": spglib_hall_numbers,
             "spglib_hall": spglib_hall,
             "hm_extended": hm_extended,
-            "hm_extended_latex": hm_extended_latex,
-            "hm_extended_unicode": hm_extended_unicode,
-            "hm_extended_html": hm_extended_html,
+            "hm_extended_markup": _triplet_markup(
+                hm_extended_latex, hm_extended_unicode, hm_extended_html
+            ),
             "hm_full": hm_full,
-            "hm_full_latex": hm_full_latex,
-            "hm_full_unicode": hm_full_unicode,
-            "hm_full_html": hm_full_html,
+            "hm_full_markup": _triplet_markup(
+                hm_full_latex, hm_full_unicode, hm_full_html
+            ),
             "hm_full_std": hm_full_std,
-            "hm_full_std_latex": hm_full_std_latex,
-            "hm_full_std_unicode": hm_full_std_unicode,
-            "hm_full_std_html": hm_full_std_html,
+            "hm_full_std_markup": _triplet_markup(
+                hm_full_std_latex, hm_full_std_unicode, hm_full_std_html
+            ),
             "hm_short": hm_short,
-            "hm_short_latex": hm_short_latex,
-            "hm_short_unicode": hm_short_unicode,
-            "hm_short_html": hm_short_html,
+            "hm_short_markup": _triplet_markup(
+                hm_short_latex, hm_short_unicode, hm_short_html
+            ),
             "hm_short_std": hm_short_std,
-            "hm_short_std_latex": hm_short_std_latex,
-            "hm_short_std_unicode": hm_short_std_unicode,
-            "hm_short_std_html": hm_short_std_html,
-            "hall_latex": hall_latex,
-            "hall_unicode": latex_to_unicode(hall_latex),
-            "hall_html": hall_html,
+            "hm_short_std_markup": _triplet_markup(
+                hm_short_std_latex, hm_short_std_unicode, hm_short_std_html
+            ),
+            "hall_markup": _string_markup(
+                latex=hall_latex,
+                unicode=latex_to_unicode(hall_latex),
+                html=hall_html,
+            ),
             **props,
             "wyckoff": wyckoff,
             "wyckoff_sets": wsets,
@@ -3370,29 +3403,28 @@ def main():
             short_alias_triplets = [
                 _hm_symbol_triplet(s, stack_fractions=False) for s in short_aliases
             ]
-            entry["hm_short_aliases_latex"] = [t for _, t, _, _ in short_alias_triplets]
-            entry["hm_short_aliases_unicode"] = [t for _, _, t, _ in short_alias_triplets]
-            entry["hm_short_aliases_html"] = [t for _, _, _, t in short_alias_triplets]
+            entry["hm_short_aliases_markup"] = _triplets_markup_list(
+                short_alias_triplets
+            )
         if full_aliases:
             entry["hm_full_aliases"] = full_aliases
             full_alias_triplets = [
                 _hm_symbol_triplet(s, stack_fractions=full_stack) for s in full_aliases
             ]
-            entry["hm_full_aliases_latex"] = [t for _, t, _, _ in full_alias_triplets]
-            entry["hm_full_aliases_unicode"] = [t for _, _, t, _ in full_alias_triplets]
-            entry["hm_full_aliases_html"] = [t for _, _, _, t in full_alias_triplets]
+            entry["hm_full_aliases_markup"] = _triplets_markup_list(
+                full_alias_triplets
+            )
         if universal_aliases:
             entry["hm_extended_aliases"] = universal_aliases
-            entry["hm_extended_aliases_latex"] = [
-                universal_hm_to_latex(h) for h in universal_aliases
-            ]
-            entry["hm_extended_aliases_unicode"] = [
-                _compact_unicode(latex_to_unicode(h))
-                for h in entry["hm_extended_aliases_latex"]
-            ]
-            entry["hm_extended_aliases_html"] = [
-                _hm_latex_to_html(h) for h in entry["hm_extended_aliases_latex"]
-            ]
+            entry["hm_extended_aliases_markup"] = _triplets_markup_list([
+                (
+                    h,
+                    universal_hm_to_latex(h),
+                    _compact_unicode(latex_to_unicode(universal_hm_to_latex(h))),
+                    _hm_latex_to_html(universal_hm_to_latex(h)),
+                )
+                for h in universal_aliases
+            ])
         hall_aliases = set()
         for mapped in normalized_hall_alias_map.get(hall_key, []):
             if mapped != hall_key:
@@ -3405,15 +3437,12 @@ def main():
             entry["hall_aliases"] = [
                 hall_key_to_ascii(a) for a in sorted_aliases
             ]
-            entry["hall_aliases_latex"] = [
-                hall_key_to_latex(a) for a in sorted_aliases
-            ]
-            entry["hall_aliases_unicode"] = [
-                latex_to_unicode(hall_key_to_latex(a))
-                for a in sorted_aliases
-            ]
-            entry["hall_aliases_html"] = [
-                latex_to_html(hall_key_to_latex(a))
+            entry["hall_aliases_markup"] = [
+                _string_markup(
+                    latex=hall_key_to_latex(a),
+                    unicode=latex_to_unicode(hall_key_to_latex(a)),
+                    html=latex_to_html(hall_key_to_latex(a)),
+                )
                 for a in sorted_aliases
             ]
 
@@ -3456,25 +3485,13 @@ def main():
         extended_stack = crystal_system == "monoclinic"
 
         short_alias_triplets = _alias_triplets_from_entry(
-            entry,
-            "hm_short_aliases",
-            "hm_short_aliases_latex",
-            "hm_short_aliases_unicode",
-            "hm_short_aliases_html",
+            entry, "hm_short_aliases", "hm_short_aliases_markup"
         )
         full_alias_triplets = _alias_triplets_from_entry(
-            entry,
-            "hm_full_aliases",
-            "hm_full_aliases_latex",
-            "hm_full_aliases_unicode",
-            "hm_full_aliases_html",
+            entry, "hm_full_aliases", "hm_full_aliases_markup"
         )
         universal_alias_triplets = _alias_triplets_from_entry(
-            entry,
-            "hm_extended_aliases",
-            "hm_extended_aliases_latex",
-            "hm_extended_aliases_unicode",
-            "hm_extended_aliases_html",
+            entry, "hm_extended_aliases", "hm_extended_aliases_markup"
         )
         for tabulated_row in hm_symbols_by_hall.get(hall_key, []):
             short_alias_triplets.append(
@@ -3530,21 +3547,21 @@ def main():
 
         if short_alias_triplets:
             entry["hm_short_aliases"] = [t for t, _, _, _ in short_alias_triplets]
-            entry["hm_short_aliases_latex"] = [t for _, t, _, _ in short_alias_triplets]
-            entry["hm_short_aliases_unicode"] = [t for _, _, t, _ in short_alias_triplets]
-            entry["hm_short_aliases_html"] = [t for _, _, _, t in short_alias_triplets]
+            entry["hm_short_aliases_markup"] = _triplets_markup_list(
+                short_alias_triplets
+            )
 
         if full_alias_triplets:
             entry["hm_full_aliases"] = [t for t, _, _, _ in full_alias_triplets]
-            entry["hm_full_aliases_latex"] = [t for _, t, _, _ in full_alias_triplets]
-            entry["hm_full_aliases_unicode"] = [t for _, _, t, _ in full_alias_triplets]
-            entry["hm_full_aliases_html"] = [t for _, _, _, t in full_alias_triplets]
+            entry["hm_full_aliases_markup"] = _triplets_markup_list(
+                full_alias_triplets
+            )
 
         if universal_alias_triplets:
             entry["hm_extended_aliases"] = [t for t, _, _, _ in universal_alias_triplets]
-            entry["hm_extended_aliases_latex"] = [t for _, t, _, _ in universal_alias_triplets]
-            entry["hm_extended_aliases_unicode"] = [t for _, _, t, _ in universal_alias_triplets]
-            entry["hm_extended_aliases_html"] = [t for _, _, _, t in universal_alias_triplets]
+            entry["hm_extended_aliases_markup"] = _triplets_markup_list(
+                universal_alias_triplets
+            )
 
     out_path = resolve_output_path(args.output, "symmetry_basics", args.pretty)
     write_jsonld_collections(
