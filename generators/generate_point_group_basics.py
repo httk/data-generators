@@ -711,13 +711,12 @@ def _real_mulliken_labels(complex_labels: list[str]) -> list[str]:
 # ---------------------------------------------------------------------------
 
 def _format_characters(chars: list[complex]) -> list:
-    """Format complex characters for JSON."""
+    """Format complex characters as exact real/imaginary components."""
     result = []
     for c in chars:
-        if abs(c.imag) < 1e-10:
-            result.append(_format_real(c.real))
-        else:
-            result.append({"re": _format_real(c.real), "im": _format_irrational(c.imag)})
+        re = _format_real(c.real)
+        im = "0" if abs(c.imag) < 1e-10 else _format_irrational(c.imag)
+        result.append({"re": str(re), "im": str(im)})
     return result
 
 

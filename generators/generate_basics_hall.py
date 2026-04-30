@@ -2870,7 +2870,7 @@ def _extract_harker_planes(sg):
         {
             "algebraic": plane.algebraic(),
             "normal":    list(plane.n),
-            "point":     list(plane.p.as_double()),
+            "point":     _format_cctbx_fraction_vector(plane.p),
         }
         for plane in hp.list
     ]

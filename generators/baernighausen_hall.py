@@ -400,7 +400,7 @@ def baernighausen_step_hall(from_hall_key, to_hall_key):
     results = []
     for r in std_results:
         P_std = r['pmat']
-        p_std = r['pvec']
+        p_std = [Fraction(x) for x in r['pvec']]
 
         P_hall = _transform_P(P_std, T_G_inv, T_H)
         p_hall = _transform_p(p_std, T_G_inv, t_G, P_std, t_H)
