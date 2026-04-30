@@ -449,7 +449,7 @@ def _build_jsonld_header(
     library_links = {
         "cctbx": "[cctbx](https://cctbx.github.io/)",
         "spgrep": "[spgrep](https://spglib.github.io/spgrep/)",
-        "spglib": "[spglib](https://spglib.readthedocs.io/en/latest/)",
+        "spglib": "[spglib](https://spglib.readthedocs.io/)",
     }
     if libraries:
         libs_text = ", ".join(library_links.get(name, name) for name in libraries)
