@@ -53,10 +53,25 @@ def symmetry_basics_entries(payload):
       { "<hall_entry>": {...}, ... }
     and JSON-LD wrapped shape:
       { "@context": ..., "spacegroups": { "<hall_entry>": {...}, ... } }
+      { "@context": ..., "spacegroups": [{...}, ...],
+        "index_hall_entry_to_spacegroups": { "<hall_entry>": 0, ... } }
       { "@context": ..., "entries": { "<hall_entry>": {...}, ... } }
     """
     if isinstance(payload, dict) and isinstance(payload.get("spacegroups"), dict):
         return payload["spacegroups"]
+    if isinstance(payload, dict) and isinstance(payload.get("spacegroups"), list):
+        spacegroups = payload["spacegroups"]
+        index = payload.get("index_hall_entry_to_spacegroups")
+        if isinstance(index, dict):
+            return {
+                str(hall_key): spacegroups[int(position)]
+                for hall_key, position in index.items()
+            }
+        return {
+            str(entry["hall_entry"]): entry
+            for entry in spacegroups
+            if isinstance(entry, dict) and "hall_entry" in entry
+        }
     if isinstance(payload, dict) and isinstance(payload.get("entries"), dict):
         return payload["entries"]
     return payload
@@ -217,22 +232,27 @@ _SCOPED_COLLECTION_ENTRYTYPES = {
 }
 
 
-def _inject_id_map_terms(context: dict | list, collection_keys: tuple[str, ...]):
+def _inject_collection_terms(context: dict | list, collections: dict[str, object]):
     known_fields = _provider_symmetry_fields()
-    id_map_terms = {}
-    for k in collection_keys:
+    collection_terms = {}
+    for k, value in collections.items():
         term = {
             "@id": _provider_field_iri(k) if k in known_fields else k,
-            "@container": "@id",
         }
+        if isinstance(value, dict):
+            term["@container"] = "@id"
         if k in _SCOPED_COLLECTION_ENTRYTYPES:
             term["@context"] = _entrytype_context(_SCOPED_COLLECTION_ENTRYTYPES[k])
-        id_map_terms[k] = term
+        collection_terms[k] = term
     if isinstance(context, list):
-        return [*context, id_map_terms]
+        return [*context, collection_terms]
     if isinstance(context, dict):
-        return {**context, **id_map_terms}
+        return {**context, **collection_terms}
     return context
+
+
+def _inject_id_map_terms(context: dict | list, collection_keys: tuple[str, ...]):
+    return _inject_collection_terms(context, {key: {} for key in collection_keys})
 
 
 ANYTERIAL_PROPERTY_BASES = {
@@ -246,12 +266,12 @@ def _provider_fields(entrytype: str) -> frozenset[str]:
     """Return fields with source definitions for one Anyterial entry type.
 
     The validation checkout keeps ``data-generators`` next to
-    ``optimade-anyterial-definition-provider``. JSON-LD contexts should only
+    ``anyterial-schemas-source``. JSON-LD contexts should only
     declare fields for which that provider has source YAML definitions.
     """
     provider_dir = (
         _repo_root().parent
-        / "optimade-anyterial-definition-provider"
+        / "anyterial-schemas-source"
         / "src"
         / "v0.1"
         / "properties"
@@ -576,10 +596,7 @@ def write_jsonld_collections(
         description=description,
         dataset_id=dataset_id,
     )
-    payload["@context"] = _inject_id_map_terms(
-        payload["@context"],
-        tuple(collections.keys()),
-    )
+    payload["@context"] = _inject_collection_terms(payload["@context"], collections)
     payload.update(collections)
     payload["@context"] = _add_fallback_context_terms(payload["@context"], payload)
     write_json(path, payload, pretty=pretty, ensure_ascii=ensure_ascii)

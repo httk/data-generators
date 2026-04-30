@@ -14,9 +14,10 @@ handled in the symbol pipeline. Duplicate SG 68 iterator names are still kept
 as aliases when cctbx exposes multiple names for the same Hall key; the older
 cctbx-derived legacy alias injection path is currently disabled.
 
-The JSON-LD output stores space groups under top-level ``spacegroups`` keyed by
-Hall symbols in computer notation (e.g. 'p_1', '-p_2y', 'c_-2yc'), with
-underscores representing spaces. It also contains top-level ``pointgroups``.
+The JSON-LD output stores space groups under top-level ``spacegroups`` as an
+ordered list, with top-level ``index_hall_entry_to_spacegroups`` mapping Hall
+entries in computer notation (e.g. 'p_1', '-p_2y', 'c_-2yc') to list indices.
+It also contains top-level ``pointgroups`` as an ordered list.
 """
 
 import json
@@ -1905,6 +1906,43 @@ def _load_hm_symbols(path):
     return by_nc, dict(by_hall), dict(by_ita)
 
 
+def _ordered_spacegroup_keys(output, entries, hm_symbols_by_ita):
+    """Return Hall keys in public table order.
+
+    The primary order follows symbols_source.json, which is the same order used
+    by symbols.json.gz. A few cctbx Hall settings are not represented there
+    because several conventional ITA settings collapse in the source table; keep
+    those settings in their IT-number block using cctbx iterator order.
+    """
+    iterator_order = [hall_key for _n_c, _hm, hall_key, _aliases, _all_hms in entries]
+    iterator_index = {hall_key: index for index, hall_key in enumerate(iterator_order)}
+    ita_order = sorted({int(entry["it_number"]) for entry in output.values()})
+    ordered = []
+    seen = set()
+
+    for ita in ita_order:
+        for row in hm_symbols_by_ita.get(ita, []):
+            hall_key = row["hall_entry"]
+            if hall_key in output and hall_key not in seen:
+                ordered.append(hall_key)
+                seen.add(hall_key)
+        extras = [
+            hall_key
+            for hall_key, entry in output.items()
+            if int(entry["it_number"]) == ita and hall_key not in seen
+        ]
+        for hall_key in sorted(extras, key=lambda key: iterator_index.get(key, 10**9)):
+            ordered.append(hall_key)
+            seen.add(hall_key)
+
+    ordered.extend(
+        hall_key
+        for hall_key in iterator_order
+        if hall_key in output and hall_key not in seen
+    )
+    return ordered
+
+
 # ---------------------------------------------------------------------------
 # Hall symbol → LaTeX
 # ---------------------------------------------------------------------------
@@ -3563,10 +3601,22 @@ def main():
                 universal_alias_triplets
             )
 
+    ordered_spacegroup_keys = _ordered_spacegroup_keys(output, entries, hm_symbols_by_ita)
+    spacegroups = [output[hall_key] for hall_key in ordered_spacegroup_keys]
+    index_hall_entry_to_spacegroups = {
+        entry["hall_entry"]: index
+        for index, entry in enumerate(spacegroups)
+    }
+    pointgroup_list = list(pointgroups.values())
+
     out_path = resolve_output_path(args.output, "symmetry_basics", args.pretty)
     write_jsonld_collections(
         out_path,
-        {"spacegroups": output, "pointgroups": pointgroups},
+        {
+            "spacegroups": spacegroups,
+            "pointgroups": pointgroup_list,
+            "index_hall_entry_to_spacegroups": index_hall_entry_to_spacegroups,
+        },
         pretty=args.pretty,
         ensure_ascii=False,
         context=SYMMETRY_BASICS_JSONLD_CONTEXT,
