@@ -84,10 +84,10 @@ The `pointgroups` map is keyed by Hermann-Mauguin point-group symbol and
 contains point-group classification, operations, conjugacy classes, and
 character-table data generated from cctbx/spgrep.
 
-### `data/symbols.json.gz`
+### `data/spacegroup_symbols.json.gz`
 
 Compact symbol table derived from the ITA symbol source data. The public list is
-under `items`. Each item contains:
+under `data.spacegroup_symbols`. Each item contains:
 
 - `setting_it_nc`
 - `hall`
@@ -163,9 +163,12 @@ use an `items` list for the transforms.
 - `data/same_space_group_affine_images_std.json.gz`: same-space-group affine
   images for std settings, built from Euclidean normalizers and
   isomorphic subgroup transforms.
-- `data/affine_normalizer_cosets.json.gz`: Hall-keyed normalizer-coset table
-  used by runtime search code. Each entry contains both
-  `orthogonal_affine_normalizer_cosets` and `affine_normalizer_cosets`.
+- `data/affine_normalizer_cosets.json.gz`: normalizer-coset table used by
+  runtime search code. The ordered rows live under
+  `data.affine_normalizer_coset_data`, and
+  `indicies.hall_symbol_to_affine_normalizer_coset_data` maps Hall entries to
+  row indices. Each row contains both `orthogonal_affine_normalizer_cosets` and
+  `affine_normalizer_cosets`.
 
 The legacy file `spgpinfo_sitesym_orbits_affine.json.gz`, when present, is not
 part of this schema cleanup and is intentionally left unchanged.

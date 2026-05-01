@@ -1,10 +1,29 @@
 PYTHON ?= python3
 IT_EDITORIAL_TARGET := generators/baernighausen_IT_editorial_choices.json
 BUILD_DATA_DIR := build-data
+SCHEMA_DIR := schemas
 
-.PHONY: data clean format format-check typecheck_pyright typecheck lint
+.PHONY: data schemas validate test clean format format-check typecheck_pyright typecheck lint
 
-data: data/symmetry_basics.json.gz data/symbols.json.gz data/maximal_subgroup_relations.json.gz data/transformations_hall.json.gz data/transformations_std.json.gz data/std_to_hall_entry.json.gz data/spglib_default_settings.json.gz data/hall_to_it_std_transform.json.gz data/same_space_group_affine_images_std.json.gz data/affine_normalizer_cosets.json.gz
+data: data/symmetry_basics.json.gz data/spacegroup_symbols.json.gz data/maximal_subgroup_relations.json.gz data/transformations_hall.json.gz data/transformations_std.json.gz data/std_to_hall_entry.json.gz data/spglib_default_settings.json.gz data/hall_to_it_std_transform.json.gz data/same_space_group_affine_images_std.json.gz data/affine_normalizer_cosets.json.gz
+
+schemas:
+	mkdir -p $(SCHEMA_DIR)
+	@for f in data/*.json data/*.json.gz; do \
+		[ -e "$$f" ] || continue; \
+		name=$$(basename "$$f"); \
+		stem=$${name%.json.gz}; \
+		stem=$${stem%.json}; \
+		$(PYTHON) generators/jsonld_to_schema.py "$$f" \
+			--output "$(SCHEMA_DIR)/$$stem.schema.json" \
+			--schema-base https://schemas.anyterial.se/v0.1; \
+	done
+
+validate: schemas
+	$(PYTHON) generators/validate_dataset_schemas.py
+
+test:
+	$(PYTHON) -m pytest
 
 clean:
 	find . -name "*.pyc" -print0 | xargs -0 rm -f
@@ -12,6 +31,7 @@ clean:
 	find . -name "__pycache__" -print0 | xargs -0 rm -rf
 	rm -f data/*.json*
 	rm -f $(BUILD_DATA_DIR)/*.json*
+	rm -f $(SCHEMA_DIR)/*.schema.json
 
 $(BUILD_DATA_DIR):
 	mkdir -p $(BUILD_DATA_DIR)
@@ -27,8 +47,8 @@ $(BUILD_DATA_DIR)/point_group_basics.json.gz: | $(BUILD_DATA_DIR)
 data/symmetry_basics.json.gz: generators/symbols_source.json generators/hall_aliases.json $(BUILD_DATA_DIR)/point_group_basics.json.gz
 	cd data && $(PYTHON) ../generators/generate_basics_hall.py --point-group-basics ../$(BUILD_DATA_DIR)/point_group_basics.json.gz
 
-data/symbols.json.gz: generators/symbols_source.json
-	cd data && $(PYTHON) ../generators/generate-symbols.py
+data/spacegroup_symbols.json.gz: generators/symbols_source.json
+	cd data && rm -f symbols.json symbols.json.gz && $(PYTHON) ../generators/generate-symbols.py
 
 data/maximal_subgroup_relations.json.gz: data/symmetry_basics.json.gz
 	cd data && $(PYTHON) ../generators/generate_maximal_subgroup_relations.py

@@ -13,23 +13,25 @@ are applied.
 Output shape
 ------------
 {
-  "<hall_entry>": {
-    "it_number": <int>,
-    "crystal_system": "<str>",
-    "orthogonal_affine_normalizer_cosets": [...],
-    "affine_normalizer_cosets": [
+  "data": {
+    "affine_normalizer_coset_data": [
       {
-            "rmat": [["0", "1", "0"], ["1", "0", "0"], ["0", "0", "1"]],
-            "tvec": ["0", "1/2", "0"],
-        "xyz": "y,x+1/2,z",
-        "compatible_systems": ["tetragonal", "hexagonal", "cubic"]
+        "hall_entry": "<hall_entry>",
+        "it_number": <int>,
+        "crystal_system": "<str>",
+        "orthogonal_affine_normalizer_cosets": [...],
+        "affine_normalizer_cosets": [...],
+        "n_orthogonal_cosets": <int>,
+        "n_cosets": <int>
       },
       ...
-    ],
-    "n_orthogonal_cosets": <int>,
-    "n_cosets": <int>
+    ]
   },
-  ...
+  "indicies": {
+    "hall_symbol_to_affine_normalizer_coset_data": {
+      "<hall_entry>": <zero-based list index>
+    }
+  }
 }
 
 All matrix/vector entries are exact strings (integers or fractions such as
@@ -58,7 +60,7 @@ _DATA_DIR = _ROOT / "data"
 
 sys.path.insert(0, str(_ROOT))
 
-from json_io import load_symmetry_basics, resolve_output_path, write_jsonld_entries
+from json_io import load_symmetry_basics, resolve_output_path, write_jsonld_collections
 
 
 # ---------------------------------------------------------------------------
@@ -487,6 +489,7 @@ def _compute_cosets_for_hall(hall_key: str, entry: dict) -> dict:
     )
 
     return {
+        "hall_entry": hall_key,
         "it_number": int(entry.get("it_number", 0)),
         "crystal_system": crystal_system,
         "orthogonal_affine_normalizer_cosets": orthogonal_reps,
@@ -632,7 +635,10 @@ def main():
             pool.close()
             pool.join()
 
-    ordered = {hk: output[hk] for hk in hall_keys}
+    ordered = [output[hk] for hk in hall_keys]
+    hall_symbol_to_affine_normalizer_coset_data = {
+        entry["hall_entry"]: index for index, entry in enumerate(ordered)
+    }
 
     out_path = resolve_output_path(
         args.output,
@@ -640,7 +646,17 @@ def main():
         args.pretty,
     )
     print(f"Writing {out_path} ...", flush=True)
-    write_jsonld_entries(out_path, ordered, pretty=args.pretty, ensure_ascii=False)
+    write_jsonld_collections(
+        out_path,
+        {
+            "affine_normalizer_coset_data": ordered,
+            "hall_symbol_to_affine_normalizer_coset_data": (
+                hall_symbol_to_affine_normalizer_coset_data
+            ),
+        },
+        pretty=args.pretty,
+        ensure_ascii=False,
+    )
 
     elapsed = time.time() - started
     print(f"Done in {elapsed:.1f}s", flush=True)

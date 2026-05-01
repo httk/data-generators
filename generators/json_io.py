@@ -41,6 +41,25 @@ def load_json(path: Path | str):
     opener = gzip.open if resolved.suffix == ".gz" else open
     with opener(resolved, "rt", encoding="utf-8") as f:
         payload = json.load(f)
+    if isinstance(payload, dict) and isinstance(payload.get("data"), dict):
+        data = payload["data"]
+        indicies = payload.get("indicies") if isinstance(payload.get("indicies"), dict) else {}
+        if isinstance(data.get("entries"), dict):
+            return data["entries"]
+        coset_data = data.get("affine_normalizer_coset_data")
+        if isinstance(coset_data, list):
+            index = indicies.get("hall_symbol_to_affine_normalizer_coset_data")
+            if isinstance(index, dict):
+                return {
+                    str(hall_key): coset_data[int(position)]
+                    for hall_key, position in index.items()
+                }
+            return {
+                str(entry["hall_entry"]): entry
+                for entry in coset_data
+                if isinstance(entry, dict) and "hall_entry" in entry
+            }
+        return data
     if isinstance(payload, dict) and isinstance(payload.get("entries"), dict):
         return payload["entries"]
     return payload
@@ -52,11 +71,33 @@ def symmetry_basics_entries(payload):
     Supports both legacy shape:
       { "<hall_entry>": {...}, ... }
     and JSON-LD wrapped shape:
+      { "@context": ..., "data": { "spacegroups": [{...}, ...] },
+        "indicies": { "index_hall_entry_to_spacegroups": { "<hall_entry>": 0, ... } } }
       { "@context": ..., "spacegroups": { "<hall_entry>": {...}, ... } }
       { "@context": ..., "spacegroups": [{...}, ...],
         "index_hall_entry_to_spacegroups": { "<hall_entry>": 0, ... } }
       { "@context": ..., "entries": { "<hall_entry>": {...}, ... } }
     """
+    if isinstance(payload, dict) and isinstance(payload.get("data"), dict):
+        data = payload["data"]
+        indicies = payload.get("indicies") if isinstance(payload.get("indicies"), dict) else {}
+        if isinstance(data.get("spacegroups"), list):
+            spacegroups = data["spacegroups"]
+            index = indicies.get("index_hall_entry_to_spacegroups")
+            if isinstance(index, dict):
+                return {
+                    str(hall_key): spacegroups[int(position)]
+                    for hall_key, position in index.items()
+                }
+            return {
+                str(entry["hall_entry"]): entry
+                for entry in spacegroups
+                if isinstance(entry, dict) and "hall_entry" in entry
+            }
+        if isinstance(data.get("spacegroups"), dict):
+            return data["spacegroups"]
+        if isinstance(data.get("entries"), dict):
+            return data["entries"]
     if isinstance(payload, dict) and isinstance(payload.get("spacegroups"), dict):
         return payload["spacegroups"]
     if isinstance(payload, dict) and isinstance(payload.get("spacegroups"), list):
@@ -173,6 +214,15 @@ _DATASET_METADATA = {
         "Point-group symbol, operation, and classification metadata derived from cctbx.",
         ("cctbx", "spgrep"),
     ),
+    "spacegroup_symbols": (
+        "Hall/ITA Space-Group Symbols",
+        (
+            "Space-group symbols and setting metadata based on International "
+            "Tables for Crystallography Volume A table 1.5.4.4 and Volume B "
+            "table A1.4.2.7."
+        ),
+        ("cctbx",),
+    ),
     "affine_normalizer_cosets": (
         "Affine Normalizer Cosets",
         (
@@ -267,14 +317,15 @@ ANYTERIAL_SYMMETRY_PROPERTY_BASE = ANYTERIAL_PROPERTY_BASES["spacegroups"]
 def _provider_fields(entrytype: str) -> frozenset[str]:
     """Return fields with source definitions for one Anyterial entry type.
 
-    The validation checkout keeps ``data-generators`` next to
-    ``anyterial-schemas-source``. JSON-LD contexts should only
-    declare fields for which that provider has source YAML definitions.
+    JSON-LD contexts should only declare fields for which the checked-out
+    Anyterial schema submodule has compiled property definitions.
     """
     provider_dir = (
-        _repo_root().parent
-        / "anyterial-schemas-source"
-        / "src"
+        _repo_root()
+        / "dependencies"
+        / "schemas"
+        / "anyterial-schemas"
+        / "defs"
         / "v0.1"
         / "properties"
         / entrytype
@@ -284,7 +335,7 @@ def _provider_fields(entrytype: str) -> frozenset[str]:
             "Could not locate Anyterial property definitions at "
             f"{provider_dir}"
         )
-    return frozenset(path.stem for path in provider_dir.glob("*.yaml"))
+    return frozenset(path.stem for path in provider_dir.glob("*.json"))
 
 
 @functools.lru_cache(maxsize=1)
@@ -344,8 +395,10 @@ _HALL_KEY_RE = re.compile(r"^-?[pabcifr](?:_|$).*[0-9-]", re.IGNORECASE)
 _KEYED_MAP_FIELDS = {
     "entries",
     "items",
+    "spacegroup_symbols",
     "spacegroups",
     "pointgroups",
+    "affine_normalizer_coset_data",
     "wyckoff",
     "wyckoff_sets",
     "wyckoff_splitting",
@@ -358,6 +411,11 @@ _KEYED_MAP_FIELDS = {
     "affine_normalizer",
     "orthogonal_affine_normalizer_cosets",
     "affine_normalizer_cosets",
+}
+
+_INDEX_COLLECTION_FIELDS = {
+    "index_hall_entry_to_spacegroups",
+    "hall_symbol_to_affine_normalizer_coset_data",
 }
 
 
@@ -579,7 +637,7 @@ def write_jsonld_entries(
     description: str | None = None,
     dataset_id: str | None = None,
 ):
-    """Write a JSON-LD wrapper with top-level ``@context`` and ``entries``."""
+    """Write a JSON-LD wrapper with payload fields under top-level ``data``."""
     payload = _build_jsonld_header(
         path,
         context=context,
@@ -588,7 +646,7 @@ def write_jsonld_entries(
         dataset_id=dataset_id,
     )
     payload["@context"] = _inject_id_map_terms(payload["@context"], ("entries",))
-    payload["entries"] = entries
+    payload["data"] = {"entries": entries}
     payload["@context"] = _add_fallback_context_terms(payload["@context"], payload)
     write_json(path, payload, pretty=pretty, ensure_ascii=ensure_ascii)
 
@@ -603,7 +661,11 @@ def write_jsonld_collections(
     description: str | None = None,
     dataset_id: str | None = None,
 ):
-    """Write a JSON-LD wrapper with one or more top-level @id map collections."""
+    """Write a JSON-LD wrapper with payload fields under top-level ``data``.
+
+    Collections whose names are known index fields are metadata indexes over
+    the payload and are written under the top-level ``indicies`` object.
+    """
     payload = _build_jsonld_header(
         path,
         context=context,
@@ -611,8 +673,20 @@ def write_jsonld_collections(
         description=description,
         dataset_id=dataset_id,
     )
+    data_collections = {
+        key: value
+        for key, value in collections.items()
+        if key not in _INDEX_COLLECTION_FIELDS
+    }
+    index_collections = {
+        key: value
+        for key, value in collections.items()
+        if key in _INDEX_COLLECTION_FIELDS
+    }
     payload["@context"] = _inject_collection_terms(payload["@context"], collections)
-    payload.update(collections)
+    payload["data"] = data_collections
+    if index_collections:
+        payload["indicies"] = index_collections
     payload["@context"] = _add_fallback_context_terms(payload["@context"], payload)
     write_json(path, payload, pretty=pretty, ensure_ascii=ensure_ascii)
 

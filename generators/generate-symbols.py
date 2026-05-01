@@ -153,7 +153,10 @@ def _parse_args() -> argparse.Namespace:
         "--output",
         type=Path,
         default=None,
-        help="Output path (default: symbols.json.gz, or symbols.json with --pretty).",
+        help=(
+            "Output path (default: spacegroup_symbols.json.gz, "
+            "or spacegroup_symbols.json with --pretty)."
+        ),
     )
     parser.add_argument(
         "--pretty",
@@ -170,11 +173,11 @@ def main() -> int:
         raise TypeError(f"Expected a JSON list in {args.input}")
     items = _build_items(raw_rows)
 
-    out_path = resolve_output_path(args.output, "symbols", args.pretty)
+    out_path = resolve_output_path(args.output, "spacegroup_symbols", args.pretty)
     payload = _build_jsonld_header(
         out_path,
         context=SYMBOLS_JSONLD_CONTEXT,
-        title="Hall/ITA HM Symbols",
+        title="Hall/ITA Space-Group Symbols",
         description=(
             "Standard crystallographic symbols based on International Tables for "
             "Crystallography (2016). Volume A, Space-group symmetry. ISBN: "
@@ -183,12 +186,12 @@ def main() -> int:
             "(2006). Volume B, Reciprocal space.  ISBN: 978-0-7923-6592-1, "
             "https://doi.org/10.1107/97809553602060000102, table A1.4.2.7."
         ),
-        dataset_id="urn:data-generators:symbols",
+        dataset_id="urn:data-generators:spacegroup_symbols",
     )
-    payload["items"] = items
+    payload["data"] = {"spacegroup_symbols": items}
     payload["@context"] = _add_fallback_context_terms(payload["@context"], payload)
     write_json(out_path, payload, pretty=args.pretty, ensure_ascii=False)
-    print(f"Wrote {out_path} ({len(items)} items)")
+    print(f"Wrote {out_path} ({len(items)} space-group symbol rows)")
     return 0
 
 

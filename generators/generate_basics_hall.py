@@ -1910,7 +1910,7 @@ def _ordered_spacegroup_keys(output, entries, hm_symbols_by_ita):
     """Return Hall keys in public table order.
 
     The primary order follows symbols_source.json, which is the same order used
-    by symbols.json.gz. A few cctbx Hall settings are not represented there
+    by spacegroup_symbols.json.gz. A few cctbx Hall settings are not represented there
     because several conventional ITA settings collapse in the source table; keep
     those settings in their IT-number block using cctbx iterator order.
     """
