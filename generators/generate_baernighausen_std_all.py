@@ -194,7 +194,12 @@ def _ordered_pair_work(relations):
     """Return sorted ``(from_it, [to_its...])`` work items."""
     work = []
     for from_key in sorted(relations, key=int):
-        to_its = sorted(int(value) for value in relations[from_key])
+        to_its = sorted(
+            {
+                int(value["it_number"]) if isinstance(value, dict) else int(value)
+                for value in relations[from_key]
+            }
+        )
         if to_its:
             work.append((int(from_key), to_its))
     return work

@@ -1,5 +1,4 @@
-#!/usr/bin/env python3
-"""Generate deduplicated same-group affine images for ITA reference settings.
+"""Build deduplicated same-group affine images for IT reference settings.
 
 For each ITA number, this generator builds the exact affine transforms used by
 the symmetry-finder runtime when it explores same-group images:
@@ -29,53 +28,7 @@ Output shape
 
 from __future__ import annotations
 
-import argparse
 from fractions import Fraction
-from pathlib import Path
-
-from json_io import load_json, resolve_output_path, write_jsonld_entries
-
-
-def _parse_args():
-    parser = argparse.ArgumentParser(
-        description=(
-            "Generate deduplicated same-group affine images for ITA reference settings."
-        )
-    )
-    parser.add_argument(
-        "--normalizers",
-        type=Path,
-        default=Path("transformations_hall.json.gz"),
-        help="Path to transformations_hall.json.gz (falls back to .json if present)",
-    )
-    parser.add_argument(
-        "--transformations-std",
-        type=Path,
-        default=Path("transformations_std.json.gz"),
-        help="Path to transformations_std.json.gz (falls back to .json if present)",
-    )
-    parser.add_argument(
-        "--std-to-hall",
-        dest="std_to_hall",
-        type=Path,
-        default=Path("std_to_hall_entry.json.gz"),
-        help="Path to std_to_hall_entry.json.gz (falls back to .json if present)",
-    )
-    parser.add_argument(
-        "--output",
-        type=Path,
-        default=None,
-        help=(
-            "Output path (default: same_space_group_affine_images_std.json.gz, "
-            "or .json with --pretty)"
-        ),
-    )
-    parser.add_argument(
-        "--pretty",
-        action="store_true",
-        help="Pretty-print JSON output",
-    )
-    return parser.parse_args()
 
 
 def _q(value) -> Fraction:
@@ -244,20 +197,19 @@ def _build_affine_images_for_ita(
             dedup.setdefault(_op_key(op), op)
 
     return {
+        "it_number": int(ita),
         "hall": hall,
         "affine_images": [_serialize_op(op) for op in dedup.values()],
     }
 
 
-def main():
-    args = _parse_args()
-
-    normalizer_payload = load_json(args.normalizers)
+def build_same_space_group_affine_images_std(
+    normalizer_payload: dict,
+    isomorphic_subgroups_data: dict,
+    std_to_hall: dict,
+) -> dict:
+    """Build the std-setting same-space-group affine-image table."""
     normalizer_data = _euclidean_collection(normalizer_payload)
-    transformations_std = load_json(args.transformations_std)
-    isomorphic_subgroups_data = transformations_std["isomorphic_subgroups"]
-    std_to_hall = load_json(args.std_to_hall)
-
     output = {}
     for ita in range(1, 231):
         ita_str = str(ita)
@@ -268,15 +220,4 @@ def main():
             normalizer_data,
             isomorphic_subgroups_data,
         )
-
-    out_path = resolve_output_path(
-        args.output,
-        "same_space_group_affine_images_std",
-        args.pretty,
-    )
-    write_jsonld_entries(out_path, output, pretty=args.pretty, ensure_ascii=False)
-    print(f"Wrote {out_path} ({len(output)} IT entries)")
-
-
-if __name__ == "__main__":
-    main()
+    return output

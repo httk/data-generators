@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Generate standard-setting continuous Euclidean normalizer data.
 
-Projects Hall-keyed continuous normalizer entries to ITA standard settings via
-std_to_hall mapping.
+Projects Hall-keyed continuous normalizer entries to IT standard settings via
+the reference-setting index in symmetry_basics.
 """
 
 from __future__ import annotations
@@ -10,7 +10,13 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from json_io import load_json, resolve_output_path, write_jsonld_entries
+from json_io import (
+    load_json,
+    load_symmetry_basics,
+    resolve_output_path,
+    std_to_hall_from_symmetry_basics,
+    write_jsonld_entries,
+)
 
 
 def _parse_args():
@@ -27,10 +33,10 @@ def _parse_args():
         help="Path to transformations_hall.json.gz (falls back to .json if present)",
     )
     parser.add_argument(
-        "--std-to-hall",
+        "--symmetry-basics",
         type=Path,
-        default=Path("std_to_hall_entry.json.gz"),
-        help="Path to std_to_hall_entry.json.gz (falls back to .json if present)",
+        default=Path("symmetry_basics.json.gz"),
+        help="Path to symmetry_basics.json.gz (falls back to .json if present)",
     )
     parser.add_argument(
         "--output",
@@ -53,8 +59,9 @@ def main():
     args = _parse_args()
     print(f"Loading {args.transformations_hall} ...", flush=True)
     hall_data = load_json(args.transformations_hall)
-    print(f"Loading {args.std_to_hall} ...", flush=True)
-    std_to_hall = load_json(args.std_to_hall)
+    print(f"Loading {args.symmetry_basics} ...", flush=True)
+    symmetry_basics = load_symmetry_basics(args.symmetry_basics)
+    std_to_hall = std_to_hall_from_symmetry_basics(symmetry_basics)
 
     hall_cont = hall_data["continuous_normalizer"]
     out = {}

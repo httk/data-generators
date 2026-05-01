@@ -59,6 +59,12 @@ Important `spacegroups` fields:
   symbols.
 - `hm_short_std`, `hm_full_std`: IT-standard Hermann-Mauguin symbols for the
   space-group type.
+- `indicies.index_hall_entry_to_spacegroups`: Hall-entry lookup into the
+  `spacegroups` list.
+- `indicies.index_it_number_to_std_spacegroups`: IT-number lookup into the
+  `spacegroups` list for the standard setting of each IT number.
+- `indicies.index_it_number_to_spglib_default_spacegroups`: IT-number lookup
+  into the `spacegroups` list for the default spglib Hall setting.
 - `*_markup`: formatted variants for symbol fields, using optional `html`,
   `latex`, and `unicode` members. For alias lists, the markup field is a
   parallel list aligned element-by-element with the plain alias list.
@@ -87,9 +93,12 @@ character-table data generated from cctbx/spgrep.
 ### `data/spacegroup_symbols.json.gz`
 
 Compact symbol table derived from the ITA symbol source data. The public list is
-under `data.spacegroup_symbols`. Each item contains:
+under `data.spacegroup_symbols`, with
+`indicies.index_hall_entry_to_spacegroup_symbols` mapping Hall entries to row
+indices. Each item contains:
 
 - `setting_it_nc`
+- `hall_entry`
 - `hall`
 - `it_number`
 - `hm_short`
@@ -101,9 +110,9 @@ The generator input for this file is `generators/symbols_source.json`.
 
 ### `data/maximal_subgroup_relations.json.gz`
 
-IT-number keyed maximal-subgroup data. The `entries` map preserves the compact
-adjacency list: supergroup IT number to subgroup IT numbers. The
-`relation_details` map gives one object per generated relation, including:
+IT-number keyed maximal-subgroup data. The public relation table is stored in
+`data.maximal_subgroup_relations`, keyed by supergroup IT number. Each value is
+a list of generated subgroup-relation objects, including:
 
 - `it_number`: subgroup IT number.
 - `index`: subgroup index.
@@ -116,6 +125,8 @@ adjacency list: supergroup IT number to subgroup IT numbers. The
 Hall-keyed transformation collections. Top-level data maps:
 
 - `euclidean_normalizer`: finite Euclidean normalizer symops from cctbx.
+- `hall_to_it_std_transform`: Hall-entry keyed exact transforms to the IT
+  standard Hall setting.
 - `continuous_normalizer`: parameterized continuous origin-shift normalizer
   subspaces.
 - `orthogonal_affine_normalizer`: affine normalizer coset representatives from
@@ -145,6 +156,7 @@ Std-setting projection and aggregation of transformation data. Top-level maps:
 - `baernighausen`
 - `backward_lift_criteria`
 - `isomorphic_subgroups`
+- `same_space_group_affine_images_std`
 - `continuous_normalizer`
 - `orthogonal_affine_normalizer`
 - `affine_normalizer`
@@ -154,21 +166,18 @@ use an `items` list for the transforms.
 
 ### Other public outputs
 
-- `data/std_to_hall_entry.json.gz`: mapping from std IT number to reference
-  Hall entry.
-- `data/spglib_default_settings.json.gz`: mapping from IT number to the default
-  Hall setting selected by spglib.
-- `data/hall_to_it_std_transform.json.gz`: Hall-entry keyed transform from each
-  Hall setting to the IT std reference setting.
-- `data/same_space_group_affine_images_std.json.gz`: same-space-group affine
-  images for std settings, built from Euclidean normalizers and
-  isomorphic subgroup transforms.
 - `data/affine_normalizer_cosets.json.gz`: normalizer-coset table used by
   runtime search code. The ordered rows live under
   `data.affine_normalizer_coset_data`, and
   `indicies.hall_symbol_to_affine_normalizer_coset_data` maps Hall entries to
   row indices. Each row contains both `orthogonal_affine_normalizer_cosets` and
   `affine_normalizer_cosets`.
+
+The previous standalone lookup files `std_to_hall_entry.json.gz`,
+`spglib_default_settings.json.gz`, `hall_to_it_std_transform.json.gz`, and
+`same_space_group_affine_images_std.json.gz` are no longer public outputs.
+Their data now lives in `symmetry_basics.json.gz`, `transformations_hall.json.gz`,
+and `transformations_std.json.gz`.
 
 The legacy file `spgpinfo_sitesym_orbits_affine.json.gz`, when present, is not
 part of this schema cleanup and is intentionally left unchanged.

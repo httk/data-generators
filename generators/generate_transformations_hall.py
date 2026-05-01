@@ -7,9 +7,14 @@ coset-representative datasets (N_A(G)/G), filtered to keep practical entries:
 - bounded affine representatives from small unimodular integer linear parts;
 - deduplicated modulo group action (one representative per non-trivial coset),
 - metric compatibility annotated per representative.
+It also folds in the Hall-entry to IT-standard basis transforms used by the
+std-setting lookup tables.
 
 {
   "euclidean_normalizer": {
+    "<hall_entry>": { ... }
+  },
+  "hall_to_it_std_transform": {
     "<hall_entry>": { ... }
   },
   "orthogonal_affine_normalizer": {
@@ -66,15 +71,24 @@ import time
 from fractions import Fraction
 from math import gcd
 from pathlib import Path
+import sys
 
 from cctbx import sgtbx  # must be imported before numpy
 import numpy as np
+
+_GEN_DIR = Path(__file__).resolve().parent
+_ROOT = _GEN_DIR.parent
+sys.path.insert(0, str(_ROOT))
 
 from json_io import (
     load_json,
     load_symmetry_basics,
     resolve_output_path,
+    std_to_hall_from_symmetry_basics,
     write_jsonld_collections,
+)
+from generators.hall_to_it_std_transform import (
+    build_hall_to_it_std_transform,
 )
 
 _GEN_DIR = Path(__file__).resolve().parent
@@ -637,6 +651,8 @@ def main():
 
     print(f"Loading {args.spacegroup_data} ...", flush=True)
     sg_data = load_symmetry_basics(args.spacegroup_data)
+    std_to_hall = std_to_hall_from_symmetry_basics(sg_data)
+    hall_to_it_std_transform = build_hall_to_it_std_transform(sg_data, std_to_hall)
     print(f"Loading {args.continuous_euclidean_normalizer} ...", flush=True)
     continuous_data = load_json(args.continuous_euclidean_normalizer)
     print(f"Loading {args.isomorphic_subgroups} ...", flush=True)
@@ -714,6 +730,7 @@ def main():
         out_path,
         {
             "euclidean_normalizer": ordered_euclidean,
+            "hall_to_it_std_transform": hall_to_it_std_transform,
             "orthogonal_affine_normalizer": ordered_orthogonal_affine,
             "affine_normalizer": ordered_affine,
             "continuous_normalizer": ordered_continuous,

@@ -5,9 +5,8 @@ Input tables
 ------------
 - ``baernighausen_std.json.gz`` for the exact chosen subgroup->supergroup
   transforms and split affine maps.
-- ``std_to_hall_entry.json.gz`` for the reference Hall key of each IT number.
 - ``symmetry_basics.json.gz`` for exact ``first_orbit`` metadata in the
-  reference settings.
+  reference settings and the reference Hall key of each IT number.
 
 Output format
 -------------
@@ -62,6 +61,7 @@ from json_io import (
     load_json,
     load_symmetry_basics,
     resolve_output_path,
+    std_to_hall_from_symmetry_basics,
     write_jsonld_entries,
 )
 
@@ -84,16 +84,6 @@ def _parse_args():
         default=_DATA_DIR / "baernighausen_std.json.gz",
         help=(
             "Path to baernighausen_std.json.gz "
-            "(falls back to .json if present)"
-        ),
-    )
-    parser.add_argument(
-        "--std-to-hall",
-        dest="std_to_hall",
-        type=Path,
-        default=_DATA_DIR / "std_to_hall_entry.json.gz",
-        help=(
-            "Path to std_to_hall_entry.json.gz "
             "(falls back to .json if present)"
         ),
     )
@@ -194,11 +184,9 @@ def main():
     print(f"Loading {args.baernighausen_std} ...", flush=True)
     baernighausen_std = load_json(args.baernighausen_std)
 
-    print(f"Loading {args.std_to_hall} ...", flush=True)
-    std_to_hall = load_json(args.std_to_hall)
-
     print(f"Loading {args.symmetry_basics} ...", flush=True)
     symmetry_basics = load_symmetry_basics(args.symmetry_basics)
+    std_to_hall = std_to_hall_from_symmetry_basics(symmetry_basics)
 
     from_filter = set(args.from_it)
     work = _ordered_pair_work(baernighausen_std, from_filter)

@@ -7,6 +7,7 @@ Top-level collections (all keyed by IT number as string):
 - baernighausen
 - backward_lift_criteria
 - isomorphic_subgroups
+- same_space_group_affine_images_std
 - continuous_normalizer
 - orthogonal_affine_normalizer
 - affine_normalizer
@@ -16,8 +17,22 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+import sys
 
-from json_io import load_json, resolve_output_path, write_jsonld_collections
+_GEN_DIR = Path(__file__).resolve().parent
+_ROOT = _GEN_DIR.parent
+sys.path.insert(0, str(_ROOT))
+
+from generators.same_space_group_affine_images_std import (
+    build_same_space_group_affine_images_std,
+)
+from json_io import (
+    load_json,
+    load_symmetry_basics,
+    resolve_output_path,
+    std_to_hall_from_symmetry_basics,
+    write_jsonld_collections,
+)
 
 
 def _parse_args():
@@ -67,10 +82,10 @@ def _parse_args():
         help="Path to transformations_hall.json.gz (falls back to .json if present)",
     )
     parser.add_argument(
-        "--std-to-hall",
+        "--symmetry-basics",
         type=Path,
-        default=Path("std_to_hall_entry.json.gz"),
-        help="Path to std_to_hall_entry.json.gz (falls back to .json if present)",
+        default=Path("symmetry_basics.json.gz"),
+        help="Path to symmetry_basics.json.gz (falls back to .json if present)",
     )
     parser.add_argument(
         "--output",
@@ -106,11 +121,17 @@ def main():
     continuous_std = load_json(args.continuous_euclidean_normalizer_std)
     print(f"Loading {args.transformations_hall} ...", flush=True)
     transformations_hall = load_json(args.transformations_hall)
-    print(f"Loading {args.std_to_hall} ...", flush=True)
-    std_to_hall = load_json(args.std_to_hall)
+    print(f"Loading {args.symmetry_basics} ...", flush=True)
+    symmetry_basics = load_symmetry_basics(args.symmetry_basics)
+    std_to_hall = std_to_hall_from_symmetry_basics(symmetry_basics)
 
     hall_orthogonal_affine = transformations_hall["orthogonal_affine_normalizer"]
     hall_affine = transformations_hall["affine_normalizer"]
+    same_space_group_affine_images_std = build_same_space_group_affine_images_std(
+        transformations_hall,
+        isomorphic_subgroups_std,
+        std_to_hall,
+    )
 
     all_it = set()
     all_it.update(str(k) for k in baernighausen_std.keys())
@@ -159,6 +180,7 @@ def main():
             "baernighausen": out_baernighausen,
             "backward_lift_criteria": out_backward,
             "isomorphic_subgroups": out_isomorphic_subgroups,
+            "same_space_group_affine_images_std": same_space_group_affine_images_std,
             "continuous_normalizer": out_continuous,
             "orthogonal_affine_normalizer": out_orthogonal_affine,
             "affine_normalizer": out_affine,

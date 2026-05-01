@@ -17,6 +17,8 @@ cctbx-derived legacy alias injection path is currently disabled.
 The JSON-LD output stores space groups under top-level ``spacegroups`` as an
 ordered list, with top-level ``index_hall_entry_to_spacegroups`` mapping Hall
 entries in computer notation (e.g. 'p_1', '-p_2y', 'c_-2yc') to list indices.
+It also stores IT-number keyed indices for the IT standard reference setting
+and the default spglib Hall setting.
 It also contains top-level ``pointgroups`` as an ordered list.
 """
 
@@ -38,6 +40,7 @@ from json_io import (
     resolve_output_path,
     write_jsonld_collections,
 )
+from spglib_default_settings import SPGLIB_SETTINGS
 
 try:
     from generators.asu_branch_feasibility import first_orbit_index_hitting_asu
@@ -3236,6 +3239,7 @@ def main():
         args.hm_symbols
     )
     pointgroups = load_json(args.point_group_basics)
+    spglib_default_settings = {str(i): SPGLIB_SETTINGS[str(i)] for i in range(1, 231)}
     if not isinstance(hall_alias_map, dict):
         raise TypeError("hall_aliases payload must be a JSON object mapping hall keys")
 
@@ -3607,6 +3611,39 @@ def main():
         entry["hall_entry"]: index
         for index, entry in enumerate(spacegroups)
     }
+    index_it_number_to_std_spacegroups = {}
+    for index, entry in enumerate(spacegroups):
+        if entry.get("is_reference_setting"):
+            it_number = str(int(entry["it_number"]))
+            index_it_number_to_std_spacegroups[it_number] = index
+    missing_std = [str(i) for i in range(1, 231) if str(i) not in index_it_number_to_std_spacegroups]
+    if missing_std:
+        raise RuntimeError(
+            "Missing IT standard setting index for IT numbers: "
+            + ", ".join(missing_std[:20])
+            + (" ..." if len(missing_std) > 20 else "")
+        )
+    index_it_number_to_spglib_default_spacegroups = {}
+    for it_number, hall_key in spglib_default_settings.items():
+        if hall_key not in index_hall_entry_to_spacegroups:
+            raise RuntimeError(
+                f"spglib default Hall entry {hall_key!r} for IT {it_number} "
+                "is not present in spacegroups"
+            )
+        index_it_number_to_spglib_default_spacegroups[str(int(it_number))] = (
+            index_hall_entry_to_spacegroups[hall_key]
+        )
+    missing_spglib = [
+        str(i)
+        for i in range(1, 231)
+        if str(i) not in index_it_number_to_spglib_default_spacegroups
+    ]
+    if missing_spglib:
+        raise RuntimeError(
+            "Missing spglib default setting index for IT numbers: "
+            + ", ".join(missing_spglib[:20])
+            + (" ..." if len(missing_spglib) > 20 else "")
+        )
     pointgroup_list = list(pointgroups.values())
 
     out_path = resolve_output_path(args.output, "symmetry_basics", args.pretty)
@@ -3616,6 +3653,10 @@ def main():
             "spacegroups": spacegroups,
             "pointgroups": pointgroup_list,
             "index_hall_entry_to_spacegroups": index_hall_entry_to_spacegroups,
+            "index_it_number_to_std_spacegroups": index_it_number_to_std_spacegroups,
+            "index_it_number_to_spglib_default_spacegroups": (
+                index_it_number_to_spglib_default_spacegroups
+            ),
         },
         pretty=args.pretty,
         ensure_ascii=False,

@@ -3,9 +3,15 @@ IT_EDITORIAL_TARGET := generators/baernighausen_IT_editorial_choices.json
 BUILD_DATA_DIR := build-data
 SCHEMA_DIR := schemas
 
-.PHONY: data schemas validate test clean format format-check typecheck_pyright typecheck lint
+.PHONY: data remove-compat-splits schemas validate test clean format format-check typecheck_pyright typecheck lint
 
-data: data/symmetry_basics.json.gz data/spacegroup_symbols.json.gz data/maximal_subgroup_relations.json.gz data/transformations_hall.json.gz data/transformations_std.json.gz data/std_to_hall_entry.json.gz data/spglib_default_settings.json.gz data/hall_to_it_std_transform.json.gz data/same_space_group_affine_images_std.json.gz data/affine_normalizer_cosets.json.gz
+data: remove-compat-splits data/symmetry_basics.json.gz data/spacegroup_symbols.json.gz data/maximal_subgroup_relations.json.gz data/transformations_hall.json.gz data/transformations_std.json.gz data/affine_normalizer_cosets.json.gz
+
+remove-compat-splits:
+	rm -f data/std_to_hall_entry.json data/std_to_hall_entry.json.gz
+	rm -f data/spglib_default_settings.json data/spglib_default_settings.json.gz
+	rm -f data/hall_to_it_std_transform.json data/hall_to_it_std_transform.json.gz
+	rm -f data/same_space_group_affine_images_std.json data/same_space_group_affine_images_std.json.gz
 
 schemas:
 	mkdir -p $(SCHEMA_DIR)
@@ -59,7 +65,7 @@ $(BUILD_DATA_DIR)/baernighausen_std.json.gz: $(IT_EDITORIAL_TARGET) data/maximal
 $(BUILD_DATA_DIR)/baernighausen_hall.json.gz: $(IT_EDITORIAL_TARGET) data/maximal_subgroup_relations.json.gz data/symmetry_basics.json.gz | $(BUILD_DATA_DIR)
 	cd data && $(PYTHON) ../generators/generate_baernighausen_hall.py --output ../$(BUILD_DATA_DIR)/baernighausen_hall.json.gz
 
-$(BUILD_DATA_DIR)/backward_lift_criteria_std.json.gz: $(BUILD_DATA_DIR)/baernighausen_std.json.gz data/std_to_hall_entry.json.gz data/symmetry_basics.json.gz | $(BUILD_DATA_DIR)
+$(BUILD_DATA_DIR)/backward_lift_criteria_std.json.gz: $(BUILD_DATA_DIR)/baernighausen_std.json.gz data/symmetry_basics.json.gz | $(BUILD_DATA_DIR)
 	cd data && $(PYTHON) ../generators/generate_backward_lift_criteria_std.py \
 		--baernighausen-std ../$(BUILD_DATA_DIR)/baernighausen_std.json.gz \
 		--output ../$(BUILD_DATA_DIR)/backward_lift_criteria_std.json.gz
@@ -79,33 +85,20 @@ data/transformations_hall.json.gz: data/symmetry_basics.json.gz $(BUILD_DATA_DIR
 		--isomorphic-subgroups ../$(BUILD_DATA_DIR)/isomorphic_subgroups_hall.json.gz \
 		--baernighausen ../$(BUILD_DATA_DIR)/baernighausen_hall.json.gz
 
-$(BUILD_DATA_DIR)/continuous_euclidean_normalizer_std.json.gz: data/transformations_hall.json.gz data/std_to_hall_entry.json.gz | $(BUILD_DATA_DIR)
+$(BUILD_DATA_DIR)/continuous_euclidean_normalizer_std.json.gz: data/transformations_hall.json.gz data/symmetry_basics.json.gz | $(BUILD_DATA_DIR)
 	cd data && $(PYTHON) ../generators/generate_continuous_euclidean_normalizer_std.py \
 		--transformations-hall transformations_hall.json.gz \
-		--std-to-hall std_to_hall_entry.json.gz \
+		--symmetry-basics symmetry_basics.json.gz \
 		--output ../$(BUILD_DATA_DIR)/continuous_euclidean_normalizer_std.json.gz
 
-data/transformations_std.json.gz: $(BUILD_DATA_DIR)/baernighausen_std.json.gz $(BUILD_DATA_DIR)/backward_lift_criteria_std.json.gz $(BUILD_DATA_DIR)/isomorphic_subgroups_std.json.gz $(BUILD_DATA_DIR)/continuous_euclidean_normalizer_std.json.gz data/transformations_hall.json.gz data/std_to_hall_entry.json.gz
+data/transformations_std.json.gz: $(BUILD_DATA_DIR)/baernighausen_std.json.gz $(BUILD_DATA_DIR)/backward_lift_criteria_std.json.gz $(BUILD_DATA_DIR)/isomorphic_subgroups_std.json.gz $(BUILD_DATA_DIR)/continuous_euclidean_normalizer_std.json.gz data/transformations_hall.json.gz data/symmetry_basics.json.gz
 	cd data && $(PYTHON) ../generators/generate_transformations_std.py \
 		--baernighausen-std ../$(BUILD_DATA_DIR)/baernighausen_std.json.gz \
 		--backward-lift-criteria-std ../$(BUILD_DATA_DIR)/backward_lift_criteria_std.json.gz \
 		--isomorphic-subgroups-std ../$(BUILD_DATA_DIR)/isomorphic_subgroups_std.json.gz \
 		--continuous-euclidean-normalizer-std ../$(BUILD_DATA_DIR)/continuous_euclidean_normalizer_std.json.gz \
 		--transformations-hall transformations_hall.json.gz \
-		--std-to-hall std_to_hall_entry.json.gz
-
-data/std_to_hall_entry.json.gz: data/symmetry_basics.json.gz
-	cd data && $(PYTHON) ../generators/generate_std_to_hall_entry.py
-
-data/spglib_default_settings.json.gz:
-	cd data && $(PYTHON) ../generators/generate_spglib_default_settings.py
-
-data/hall_to_it_std_transform.json.gz: data/symmetry_basics.json.gz data/std_to_hall_entry.json.gz
-	cd data && $(PYTHON) ../generators/generate_hall_to_it_std_transform.py
-
-data/same_space_group_affine_images_std.json.gz: data/transformations_hall.json.gz data/transformations_std.json.gz data/hall_to_it_std_transform.json.gz data/std_to_hall_entry.json.gz
-	cd data && $(PYTHON) ../generators/generate_same_space_group_affine_images_std.py \
-		--transformations-std transformations_std.json.gz
+		--symmetry-basics symmetry_basics.json.gz
 
 data/affine_normalizer_cosets.json.gz: data/symmetry_basics.json.gz
 	cd data && $(PYTHON) ../generators/generate_affine_normalizer_cosets.py

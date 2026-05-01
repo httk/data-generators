@@ -11,6 +11,7 @@ from cctbx import sgtbx
 from json_io import (
     _add_fallback_context_terms,
     _build_jsonld_header,
+    _inject_collection_terms,
     load_json,
     resolve_output_path,
     write_json,
@@ -64,6 +65,7 @@ def _build_nc_metadata() -> dict[str, dict[str, object]]:
         hall_key = symbol.hall().strip().replace(" ", "_").lower()
         out[nc.lower()] = {
             "setting_it_nc": nc,
+            "hall_entry": hall_key,
             "hall": _hall_key_to_ascii(hall_key),
             "it_number": int(symbol.number()),
         }
@@ -113,6 +115,7 @@ def _build_items(raw_rows: list[dict]) -> list[dict[str, object]]:
             raise ValueError(f"No cctbx Hall metadata found for n:c={nc!r}")
         item = {
             "setting_it_nc": metadata["setting_it_nc"],
+            "hall_entry": metadata["hall_entry"],
             "hall": metadata["hall"],
             "it_number": metadata["it_number"],
             "hm_short": _raw_hm_value(row, "hm_symbol_short", "hm_short"),
@@ -188,7 +191,22 @@ def main() -> int:
         ),
         dataset_id="urn:data-generators:spacegroup_symbols",
     )
+    index_hall_entry_to_spacegroup_symbols = {
+        str(item["hall_entry"]): index for index, item in enumerate(items)
+    }
+    collections = {
+        "spacegroup_symbols": items,
+        "index_hall_entry_to_spacegroup_symbols": (
+            index_hall_entry_to_spacegroup_symbols
+        ),
+    }
+    payload["@context"] = _inject_collection_terms(payload["@context"], collections)
     payload["data"] = {"spacegroup_symbols": items}
+    payload["indicies"] = {
+        "index_hall_entry_to_spacegroup_symbols": (
+            index_hall_entry_to_spacegroup_symbols
+        )
+    }
     payload["@context"] = _add_fallback_context_terms(payload["@context"], payload)
     write_json(out_path, payload, pretty=args.pretty, ensure_ascii=False)
     print(f"Wrote {out_path} ({len(items)} space-group symbol rows)")

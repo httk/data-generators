@@ -134,7 +134,12 @@ def _ordered_pair_work(relations, from_filter):
         from_it = int(from_key)
         if from_filter and from_it not in from_filter:
             continue
-        to_its = sorted(int(v) for v in relations[from_key])
+        to_its = sorted(
+            {
+                int(v["it_number"]) if isinstance(v, dict) else int(v)
+                for v in relations[from_key]
+            }
+        )
         if to_its:
             work.append((from_it, to_its))
     return work

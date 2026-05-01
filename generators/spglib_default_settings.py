@@ -1,16 +1,10 @@
-#!/usr/bin/env python3
-"""Generate ITA -> default spglib Hall-entry mapping.
+"""Static IT number -> default spglib Hall-entry mapping.
 
-The mapping is intentionally embedded as static generator data so this script
-remains self-contained within the data-generators repository.
+The mapping is embedded as generator data so symmetry_basics can expose the
+spglib default-setting index without maintaining a standalone generated file.
 """
 
 from __future__ import annotations
-
-import argparse
-from pathlib import Path
-
-from json_io import resolve_output_path, write_jsonld_entries
 
 
 SPGLIB_SETTINGS = {
@@ -245,45 +239,3 @@ SPGLIB_SETTINGS = {
     "229": "-i_4_2_3",
     "230": "-i_4bd_2c_3"
 }
-
-
-def _parse_args():
-    parser = argparse.ArgumentParser(
-        description=(
-            "Generate IT number -> default spglib Hall entry mapping."
-        )
-    )
-    parser.add_argument(
-        "--output",
-        type=Path,
-        default=None,
-        help="Output path (default: spglib_default_settings.json.gz, or .json with --pretty)",
-    )
-    parser.add_argument(
-        "--pretty",
-        action="store_true",
-        help="Pretty-print JSON output",
-    )
-    return parser.parse_args()
-
-
-def main():
-    args = _parse_args()
-
-    missing = [str(i) for i in range(1, 231) if str(i) not in SPGLIB_SETTINGS]
-    if missing:
-        raise RuntimeError(
-            "Missing IT numbers in SPGLIB_SETTINGS: "
-            + ", ".join(missing[:20])
-            + (" ..." if len(missing) > 20 else "")
-        )
-
-    ordered = {str(i): SPGLIB_SETTINGS[str(i)] for i in range(1, 231)}
-
-    out_path = resolve_output_path(args.output, "spglib_default_settings", args.pretty)
-    write_jsonld_entries(out_path, ordered, pretty=args.pretty, ensure_ascii=False)
-    print(f"Wrote {out_path} ({len(ordered)} ITA->spglib Hall mappings)")
-
-
-if __name__ == "__main__":
-    main()

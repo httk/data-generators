@@ -12,13 +12,7 @@ Constructive split (Hermann):
 
 Output format:
   {
-    "entries": {
-      "1":   [ ... ],
-      "2":   [ ... ],
-      ...
-      "230": [ ... ]
-    },
-    "relation_details": {
+    "maximal_subgroup_relations": {
       "1": [
         {
           "it_number": <subgroup IT number>,
@@ -26,7 +20,8 @@ Output format:
           "subgroup_type": "t" | "k",
           "k_subtype": null | "loss_of_centering_translation" | "enlarged_unit_cell"
         }
-      ]
+      ],
+      ...
     }
   }
 """
@@ -679,8 +674,7 @@ def main():
     print(f"Validating reference settings in {args.spacegroup_data} ...", flush=True)
     _validate_reference_settings(args.spacegroup_data)
 
-    result = {}
-    relation_details = {}
+    maximal_subgroup_relations = {}
 
     # Cache by point-group rotation signature
     pg_cache = {}
@@ -735,9 +729,7 @@ def main():
                 str(item["k_subtype"] or ""),
             ),
         )
-        rel = sorted({int(item["it_number"]) for item in details})
-        result[g_num] = rel
-        relation_details[g_num] = details
+        maximal_subgroup_relations[g_num] = details
 
         if done % progress_every == 0 or done == len(numbers):
             elapsed = time.monotonic() - t0
@@ -745,10 +737,14 @@ def main():
             remaining = len(numbers) - done
             eta = remaining / rate if rate > 0 else float("inf")
             pct = 100.0 * done / len(numbers)
-            edges = sum(len(v) for v in result.values())
+            edges = sum(
+                len({int(item["it_number"]) for item in v})
+                for v in maximal_subgroup_relations.values()
+            )
             print(
                 f"  [{done:3d}/{len(numbers)}] ({pct:5.1f}%) SG {g_num:3d}  "
-                f"relations={len(rel):3d}  total_edges={edges:4d}  "
+                f"relations={len({int(item['it_number']) for item in details}):3d}  "
+                f"total_edges={edges:4d}  "
                 f"elapsed={elapsed:.1f}s  eta={eta:.1f}s",
                 flush=True,
             )
@@ -758,13 +754,17 @@ def main():
     write_jsonld_collections(
         out_path,
         {
-            "entries": {str(k): result[k] for k in numbers},
-            "relation_details": {str(k): relation_details[k] for k in numbers},
+            "maximal_subgroup_relations": {
+                str(k): maximal_subgroup_relations[k] for k in numbers
+            },
         },
         pretty=args.pretty,
     )
 
-    total_edges = sum(len(v) for v in result.values())
+    total_edges = sum(
+        len({int(item["it_number"]) for item in v})
+        for v in maximal_subgroup_relations.values()
+    )
     print(f"Done. Stored {total_edges} relations.", flush=True)
 
 

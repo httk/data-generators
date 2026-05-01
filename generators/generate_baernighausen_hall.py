@@ -290,9 +290,12 @@ def main():
     subgroup_relations = load_json(sub_json_path)
 
     valid_ita_pairs = frozenset(
-        (int(g), h)
+        (
+            int(g),
+            int(item["it_number"]) if isinstance(item, dict) else int(item),
+        )
         for g, subgroups in subgroup_relations.items()
-        for h in subgroups
+        for item in subgroups
     )
     valid_to_itas_by_from_ita = {}
     for from_ita, to_ita in valid_ita_pairs:
