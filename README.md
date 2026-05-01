@@ -122,20 +122,21 @@ a list of generated subgroup-relation objects, including:
 
 ### `data/transformations_hall.json.gz`
 
-Hall-keyed transformation collections. Top-level data maps:
+Hall-keyed transformation records. The public payload is
+`data.transformations_per_hall`, a dictionary keyed by Hall entry. Each
+Hall-entry record contains:
 
 - `euclidean_normalizer`: finite Euclidean normalizer symops from cctbx.
-- `hall_to_it_std_transform`: Hall-entry keyed exact transforms to the IT
-  standard Hall setting.
+- `hall_to_it_std_transform`: exact transform to the IT standard Hall setting.
 - `continuous_normalizer`: parameterized continuous origin-shift normalizer
   subspaces.
 - `orthogonal_affine_normalizer`: affine normalizer coset representatives from
   signed-permutation linear parts.
 - `affine_normalizer`: affine normalizer coset representatives from bounded
   unimodular integer linear parts.
-- `isomorphic_subgroups`: Hall-keyed same-setting isomorphic subgroup
-  transforms. Each setting maps to an object with an `items` list.
-- `baernighausen`: Hall-keyed Bärnighausen subgroup transforms.
+- `isomorphic_subgroups`: same-setting isomorphic subgroup transforms. The
+  transforms live under an `items` list.
+- `baernighausen`: Bärnighausen subgroup transforms.
 
 Same-setting operation entries use `rmat` for the linear matrix part and
 `tvec` for the translation vector. Basis/setting transforms use `pmat` and
@@ -151,7 +152,9 @@ signed-permutation subset explicitly.
 
 ### `data/transformations_std.json.gz`
 
-Std-setting projection and aggregation of transformation data. Top-level maps:
+Std-setting projection and aggregation of transformation data. The public
+payload is `data.transformations_per_it_number`, a dictionary keyed by IT number
+as a string. Each IT-number record contains:
 
 - `baernighausen`
 - `backward_lift_criteria`
@@ -161,8 +164,7 @@ Std-setting projection and aggregation of transformation data. Top-level maps:
 - `orthogonal_affine_normalizer`
 - `affine_normalizer`
 
-All maps are keyed by IT number as a string. `isomorphic_subgroups` entries
-use an `items` list for the transforms.
+`isomorphic_subgroups` entries use an `items` list for the transforms.
 
 ### Other public outputs
 

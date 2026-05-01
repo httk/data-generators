@@ -10,55 +10,23 @@ coset-representative datasets (N_A(G)/G), filtered to keep practical entries:
 It also folds in the Hall-entry to IT-standard basis transforms used by the
 std-setting lookup tables.
 
-{
-  "euclidean_normalizer": {
-    "<hall_entry>": { ... }
-  },
-  "hall_to_it_std_transform": {
-    "<hall_entry>": { ... }
-  },
-  "orthogonal_affine_normalizer": {
-    "<hall_entry>": {
-      "normalizer_kind": "orthogonal_affine",
-      "representation": "orthogonal_coset_representatives",
-      "candidate_set": "signed_permutation_matrices",
-      ...
+Output shape::
+
+    {
+      "data": {
+        "transformations_per_hall": {
+          "<hall_entry>": {
+            "euclidean_normalizer": { ... },
+            "hall_to_it_std_transform": { ... },
+            "orthogonal_affine_normalizer": { ... },
+            "affine_normalizer": { ... },
+            "continuous_normalizer": { ... },
+            "isomorphic_subgroups": { ... },
+            "baernighausen": { ... }
+          }
+        }
+      }
     }
-  },
-  "affine_normalizer": {
-    "<hall_entry>": {
-      "normalizer_kind": "affine",
-      "representation": "bounded_coset_representatives",
-      "candidate_set": "bounded_unimodular_integer_matrices",
-      "n_symops": <int>,
-      "n_linear_parts": <int>,
-      "n_raw_candidates": <int>,
-      "n_unique_candidates": <int>,
-      "n_coset_representatives": <int>,
-      "bounds": {"max_abs_linear_entry": <int>, "det_abs": 1},
-      "symops": [
-        {
-          "xyz": "...",
-          "rmat": [["...", "...", "..."], ...],
-          "tvec": ["...", "...", "..."],
-          "rmat_det": <int>,
-          "rmat_is_orthogonal": <bool>,
-          "compatible_systems": ["..."]
-        },
-        ...
-      ]
-    }
-  },
-  "continuous_normalizer": {
-    "<hall_entry>": { ... }
-  },
-  "isomorphic_subgroups": {
-    "<hall_entry>": { ... }
-  },
-  "baernighausen": {
-    "<hall_entry>": { ... }
-  }
-}
 """
 
 from __future__ import annotations
@@ -708,19 +676,18 @@ def main():
             pool.close()
             pool.join()
 
-    ordered_euclidean = {hk: euclidean_output[hk] for hk in hall_keys}
-    ordered_orthogonal_affine = {
-        hk: orthogonal_affine_output[hk] for hk in hall_keys
-    }
-    ordered_affine = {hk: affine_output[hk] for hk in hall_keys}
-    ordered_continuous = {}
-    ordered_isomorphic_subgroups = {}
-    ordered_baernighausen = {}
+    transformations_per_hall = {}
     for hk in hall_keys:
         entry = continuous_data[hk]
-        ordered_continuous[hk] = entry["continuous_euclidean_normalizer"]
-        ordered_isomorphic_subgroups[hk] = isomorphic_subgroups_data[hk]
-        ordered_baernighausen[hk] = baernighausen_data.get(hk, {})
+        transformations_per_hall[hk] = {
+            "euclidean_normalizer": euclidean_output[hk],
+            "hall_to_it_std_transform": hall_to_it_std_transform[hk],
+            "orthogonal_affine_normalizer": orthogonal_affine_output[hk],
+            "affine_normalizer": affine_output[hk],
+            "continuous_normalizer": entry["continuous_euclidean_normalizer"],
+            "isomorphic_subgroups": isomorphic_subgroups_data[hk],
+            "baernighausen": baernighausen_data.get(hk, {}),
+        }
 
     out_path = resolve_output_path(
         args.output, str(_DATA_DIR / "transformations_hall"), args.pretty
@@ -728,15 +695,7 @@ def main():
     print(f"Writing {out_path} ...", flush=True)
     write_jsonld_collections(
         out_path,
-        {
-            "euclidean_normalizer": ordered_euclidean,
-            "hall_to_it_std_transform": hall_to_it_std_transform,
-            "orthogonal_affine_normalizer": ordered_orthogonal_affine,
-            "affine_normalizer": ordered_affine,
-            "continuous_normalizer": ordered_continuous,
-            "isomorphic_subgroups": ordered_isomorphic_subgroups,
-            "baernighausen": ordered_baernighausen,
-        },
+        {"transformations_per_hall": transformations_per_hall},
         pretty=args.pretty,
         ensure_ascii=False,
     )

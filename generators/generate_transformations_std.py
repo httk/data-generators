@@ -3,14 +3,23 @@
 
 Output: transformations_std.json(.gz)
 
-Top-level collections (all keyed by IT number as string):
-- baernighausen
-- backward_lift_criteria
-- isomorphic_subgroups
-- same_space_group_affine_images_std
-- continuous_normalizer
-- orthogonal_affine_normalizer
-- affine_normalizer
+Output shape:
+
+    {
+      "data": {
+        "transformations_per_it_number": {
+          "<it_number>": {
+            "baernighausen": { ... },
+            "backward_lift_criteria": { ... },
+            "isomorphic_subgroups": { ... },
+            "same_space_group_affine_images_std": { ... },
+            "continuous_normalizer": { ... },
+            "orthogonal_affine_normalizer": { ... },
+            "affine_normalizer": { ... }
+          }
+        }
+      }
+    }
 """
 
 from __future__ import annotations
@@ -33,6 +42,33 @@ from json_io import (
     std_to_hall_from_symmetry_basics,
     write_jsonld_collections,
 )
+
+
+def _transformations_per_hall(transformations_hall: dict) -> dict:
+    per_hall = transformations_hall.get("transformations_per_hall")
+    if isinstance(per_hall, dict):
+        return per_hall
+    required = {
+        "euclidean_normalizer",
+        "hall_to_it_std_transform",
+        "orthogonal_affine_normalizer",
+        "affine_normalizer",
+        "continuous_normalizer",
+        "isomorphic_subgroups",
+        "baernighausen",
+    }
+    if not required.issubset(transformations_hall):
+        raise KeyError("transformations_hall.json.gz has no transformations_per_hall")
+    hall_keys = set()
+    for section in required:
+        hall_keys.update(transformations_hall[section])
+    return {
+        hall: {
+            section: transformations_hall[section].get(hall, {})
+            for section in required
+        }
+        for hall in sorted(hall_keys)
+    }
 
 
 def _parse_args():
@@ -125,8 +161,15 @@ def main():
     symmetry_basics = load_symmetry_basics(args.symmetry_basics)
     std_to_hall = std_to_hall_from_symmetry_basics(symmetry_basics)
 
-    hall_orthogonal_affine = transformations_hall["orthogonal_affine_normalizer"]
-    hall_affine = transformations_hall["affine_normalizer"]
+    per_hall = _transformations_per_hall(transformations_hall)
+    hall_orthogonal_affine = {
+        hall: payload["orthogonal_affine_normalizer"]
+        for hall, payload in per_hall.items()
+    }
+    hall_affine = {
+        hall: payload["affine_normalizer"]
+        for hall, payload in per_hall.items()
+    }
     same_space_group_affine_images_std = build_same_space_group_affine_images_std(
         transformations_hall,
         isomorphic_subgroups_std,
@@ -142,15 +185,7 @@ def main():
 
     ordered_itas = _ordered_ita_keys(all_it)
 
-    out_baernighausen = {ita: baernighausen_std.get(ita, {}) for ita in ordered_itas}
-    out_backward = {ita: backward_lift_std.get(ita, {}) for ita in ordered_itas}
-    out_isomorphic_subgroups = {
-        ita: isomorphic_subgroups_std.get(ita, {}) for ita in ordered_itas
-    }
-    out_continuous = {ita: continuous_std.get(ita, {}) for ita in ordered_itas}
-
-    out_orthogonal_affine = {}
-    out_affine = {}
+    transformations_per_it_number = {}
     missing_hall = []
     for ita in ordered_itas:
         hall = std_to_hall.get(ita)
@@ -159,12 +194,23 @@ def main():
             or hall not in hall_orthogonal_affine
             or hall not in hall_affine
         ):
-            out_orthogonal_affine[ita] = {}
-            out_affine[ita] = {}
+            orthogonal_affine = {}
+            affine = {}
             missing_hall.append((ita, hall))
         else:
-            out_orthogonal_affine[ita] = hall_orthogonal_affine[hall]
-            out_affine[ita] = hall_affine[hall]
+            orthogonal_affine = hall_orthogonal_affine[hall]
+            affine = hall_affine[hall]
+        transformations_per_it_number[ita] = {
+            "baernighausen": baernighausen_std.get(ita, {}),
+            "backward_lift_criteria": backward_lift_std.get(ita, {}),
+            "isomorphic_subgroups": isomorphic_subgroups_std.get(ita, {}),
+            "same_space_group_affine_images_std": (
+                same_space_group_affine_images_std.get(ita, {})
+            ),
+            "continuous_normalizer": continuous_std.get(ita, {}),
+            "orthogonal_affine_normalizer": orthogonal_affine,
+            "affine_normalizer": affine,
+        }
 
     if missing_hall:
         print(
@@ -176,15 +222,7 @@ def main():
     print(f"Writing {out_path} ...", flush=True)
     write_jsonld_collections(
         out_path,
-        {
-            "baernighausen": out_baernighausen,
-            "backward_lift_criteria": out_backward,
-            "isomorphic_subgroups": out_isomorphic_subgroups,
-            "same_space_group_affine_images_std": same_space_group_affine_images_std,
-            "continuous_normalizer": out_continuous,
-            "orthogonal_affine_normalizer": out_orthogonal_affine,
-            "affine_normalizer": out_affine,
-        },
+        {"transformations_per_it_number": transformations_per_it_number},
         pretty=args.pretty,
         ensure_ascii=False,
     )

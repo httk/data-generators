@@ -192,27 +192,22 @@ _DATASET_METADATA = {
     "transformations_hall": (
         "Transformations (Hall)",
         (
-            "Hall-keyed transformation collections with top-level sections: "
-            "euclidean_normalizer (full finite Euclidean normalizer symops), "
-            "hall_to_it_std_transform (Hall-entry keyed transforms to the IT "
-            "standard Hall reference setting), "
-            "orthogonal_affine_normalizer (signed-permutation affine normalizer "
-            "coset representatives N_A(G)/G), affine_normalizer (bounded "
-            "unimodular-integer affine normalizer coset representatives N_A(G)/G "
-            "with metric-compatibility annotations), continuous_normalizer "
-            "(parameterized continuous origin-shift "
-            "subspaces), isomorphic_subgroups, and baernighausen."
+            "Hall-keyed transformation records under transformations_per_hall. "
+            "Each Hall-entry record contains euclidean_normalizer, "
+            "hall_to_it_std_transform, orthogonal_affine_normalizer, "
+            "affine_normalizer, continuous_normalizer, isomorphic_subgroups, "
+            "and baernighausen sections."
         ),
         ("cctbx",),
     ),
     "transformations_std": (
         "Transformations (Std)",
         (
-            "IT std-setting projection of transformation collections with "
-            "top-level sections: baernighausen, backward_lift_criteria, "
-            "isomorphic_subgroups, same_space_group_affine_images_std, "
-            "continuous_normalizer, "
-            "orthogonal_affine_normalizer, and affine_normalizer."
+            "IT-number keyed standard-setting transformation records under "
+            "transformations_per_it_number. Each IT-number record contains "
+            "baernighausen, backward_lift_criteria, isomorphic_subgroups, "
+            "same_space_group_affine_images_std, continuous_normalizer, "
+            "orthogonal_affine_normalizer, and affine_normalizer sections."
         ),
         ("cctbx",),
     ),
@@ -299,6 +294,29 @@ def _context_with_metadata_prefixes(context: dict | list | None):
 _SCOPED_COLLECTION_ENTRYTYPES = {
     "spacegroups": "spacegroups",
     "pointgroups": "pointgroups",
+    "transformations_per_hall": "spacegroups",
+    "transformations_per_it_number": "spacegroups",
+}
+
+_SCOPED_COLLECTION_FIELDS = {
+    "transformations_per_hall": {
+        "euclidean_normalizer",
+        "hall_to_it_std_transform",
+        "orthogonal_affine_normalizer",
+        "affine_normalizer",
+        "continuous_normalizer",
+        "isomorphic_subgroups",
+        "baernighausen",
+    },
+    "transformations_per_it_number": {
+        "baernighausen",
+        "backward_lift_criteria",
+        "isomorphic_subgroups",
+        "same_space_group_affine_images_std",
+        "continuous_normalizer",
+        "orthogonal_affine_normalizer",
+        "affine_normalizer",
+    },
 }
 
 
@@ -312,7 +330,15 @@ def _inject_collection_terms(context: dict | list, collections: dict[str, object
         if isinstance(value, dict):
             term["@container"] = "@id"
         if k in _SCOPED_COLLECTION_ENTRYTYPES:
-            term["@context"] = _entrytype_context(_SCOPED_COLLECTION_ENTRYTYPES[k])
+            entrytype = _SCOPED_COLLECTION_ENTRYTYPES[k]
+            scoped_fields = _SCOPED_COLLECTION_FIELDS.get(k)
+            if scoped_fields is None:
+                term["@context"] = _entrytype_context(entrytype)
+            else:
+                term["@context"] = {
+                    field: _provider_field_iri(field, entrytype)
+                    for field in sorted(scoped_fields)
+                }
         collection_terms[k] = term
     if isinstance(context, list):
         return [*context, collection_terms]
@@ -417,6 +443,8 @@ _KEYED_MAP_FIELDS = {
     "spacegroups",
     "pointgroups",
     "affine_normalizer_coset_data",
+    "transformations_per_hall",
+    "transformations_per_it_number",
     "wyckoff",
     "wyckoff_sets",
     "wyckoff_splitting",

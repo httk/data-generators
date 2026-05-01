@@ -63,7 +63,14 @@ def main():
     symmetry_basics = load_symmetry_basics(args.symmetry_basics)
     std_to_hall = std_to_hall_from_symmetry_basics(symmetry_basics)
 
-    hall_cont = hall_data["continuous_normalizer"]
+    per_hall = hall_data.get("transformations_per_hall")
+    if isinstance(per_hall, dict):
+        hall_cont = {
+            hall: payload["continuous_normalizer"]
+            for hall, payload in per_hall.items()
+        }
+    else:
+        hall_cont = hall_data["continuous_normalizer"]
     out = {}
     for ita in sorted((str(k) for k in std_to_hall.keys()), key=lambda k: int(k)):
         hall = std_to_hall[ita]

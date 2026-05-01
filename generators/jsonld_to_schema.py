@@ -190,6 +190,17 @@ def schema_for_payload_field(
 
     if isinstance(value, dict):
         if container == "@id":
+            if isinstance(nested_context, Mapping):
+                item_schema: dict[str, Any] = {
+                    "type": "object",
+                    "properties": field_refs_from_context(nested_context, schema_base),
+                }
+                if not allow_unknown_payload_properties:
+                    item_schema["unevaluatedProperties"] = False
+                return {
+                    "type": "object",
+                    "additionalProperties": item_schema,
+                }
             return {
                 "type": "object",
                 "additionalProperties": merged_example_schema(value.values()),
