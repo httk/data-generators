@@ -15,8 +15,8 @@ Output format
     "<to_it>": [
       {
         "index": <int>,
-        "pmat": [["<frac>", ...], ...],
-        "pvec": ["<frac>", ...],
+        "matrix": [["<frac>", ...], ...],
+        "vector": ["<frac>", ...],
         "criteria": {
           "<parent_wyckoff>": [
             {
@@ -57,6 +57,7 @@ from generators.backward_lift_criteria import (
     generate_backward_criteria_for_transform,
     resolve_reference_hall,
 )
+from generators.affine_transformation import affine_matrix, affine_vector
 from json_io import (
     load_json,
     load_symmetry_basics,
@@ -162,8 +163,8 @@ def _process_from_it(work_item):
             generated.append(
                 {
                     "index": transform["index"],
-                    "pmat": transform["pmat"],
-                    "pvec": transform["pvec"],
+                    "matrix": affine_matrix(transform),
+                    "vector": affine_vector(transform),
                     "criteria": convert_for_json(
                         generate_backward_criteria_for_transform(
                             supergroup_info=super_info,

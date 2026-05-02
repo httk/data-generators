@@ -22,8 +22,8 @@ lossless round-tripping, with the shape:
         "items": [
           {
             "index": <int>,
-            "pmat": [[...], [...], [...]],
-            "pvec": [...],
+            "matrix": [[...], [...], [...]],
+            "vector": [...],
             "wyckoff_splitting": {...}
           },
           ...
@@ -195,8 +195,8 @@ def _serialize_transform_entry(sgi, sg, index, P, p):
     return {
         "index": index,
         "wyckoff_splitting": splitting,
-        "pmat": matrix,
-        "pvec": shift,
+        "matrix": matrix,
+        "vector": shift,
     }
 
 

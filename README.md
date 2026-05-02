@@ -138,10 +138,12 @@ Hall-entry record contains:
   transforms live under an `items` list.
 - `baernighausen`: Bärnighausen subgroup transforms.
 
-Same-setting operation entries use `rmat` for the linear matrix part and
-`tvec` for the translation vector. Basis/setting transforms use `pmat` and
-`pvec`. Operation-count fields use the `n_<plural>` convention, for example
-`n_symops`.
+Transformation-table records use `matrix` for the linear matrix part and
+`vector` for the translation or origin-shift vector, with optional `det` and
+`is_orthogonal` annotations where relevant. Ordinary space-group and
+point-group `symops` in `symmetry_basics.json.gz` remain separate and keep
+their symop-specific representation. Operation-count fields use the
+`n_<plural>` convention, for example `n_symops`.
 
 Important limitation: the discrete `affine_normalizer` section is a bounded
 representative table, not a complete infinite affine normalizer. Current

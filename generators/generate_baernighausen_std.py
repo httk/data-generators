@@ -22,8 +22,8 @@ Output format
         "index": <int>,
         "subgroup_type": "t" | "k",
         "k_subtype": null | "loss_of_centering_translation" | "enlarged_unit_cell",
-        "pmat": [["<frac>", ...], ...],
-        "pvec": ["<frac>", ...],
+        "matrix": [["<frac>", ...], ...],
+        "vector": ["<frac>", ...],
         "wyckoff_splitting": {
           "<G-letter>": [
             ["<H-letter>", "<first_orbit_xyz>", [["<frac>", ...], ...]]
@@ -56,6 +56,7 @@ _DATA_DIR = _ROOT / "data"
 sys.path.insert(0, str(_ROOT))
 
 from generators.baernighausen import baernighausen_step
+from generators.affine_transformation import normalize_affine_tree
 from json_io import load_json, resolve_output_path, write_jsonld_entries
 
 
@@ -123,7 +124,7 @@ def _process_from_it(work_item):
     for to_it in to_its:
         results = baernighausen_step(from_it, to_it)
         if results:
-            row[str(to_it)] = _convert(results)
+            row[str(to_it)] = normalize_affine_tree(_convert(results))
     return from_it, row
 
 

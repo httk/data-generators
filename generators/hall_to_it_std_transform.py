@@ -9,8 +9,8 @@ stored Hall entry:
         "to_hall": "<reference_hall_entry>",
         "to_hall_symbol": "<reference Hall symbol with spaces>",
         "index": 1,
-        "pmat": [["<frac>", ...], ...],
-        "pvec": ["<frac>", ...]
+        "matrix": [["<frac>", ...], ...],
+        "vector": ["<frac>", ...]
       }
     }
 
@@ -93,8 +93,8 @@ def build_hall_to_it_std_transform(symmetry_basics: dict, std_to_hall: dict) -> 
             "to_hall": to_hall_key,
             "to_hall_symbol": to_hall_symbol,
             "index": 1,
-            "pmat": _transform_P(identity, T_G_inv, T_H),
-            "pvec": _transform_p(zero, T_G_inv, t_G, identity, t_H),
+            "matrix": _transform_P(identity, T_G_inv, T_H),
+            "vector": _transform_p(zero, T_G_inv, t_G, identity, t_H),
         }
         output[from_hall_key] = _convert(transform)
 

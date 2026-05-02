@@ -55,6 +55,7 @@ from json_io import (
     std_to_hall_from_symmetry_basics,
     write_jsonld_collections,
 )
+from generators.affine_transformation import normalize_affine_tree
 from generators.hall_to_it_std_transform import (
     build_hall_to_it_std_transform,
 )
@@ -211,10 +212,10 @@ def _extract_euclidean_symop_payload(s):
 
     payload = {
         "xyz": s.as_xyz(),
-        "rmat": R,
-        "tvec": t,
-        "rmat_det": _det3_frac_str_matrix(R),
-        "rmat_is_orthogonal": True,
+        "matrix": R,
+        "vector": t,
+        "det": _det3_frac_str_matrix(R),
+        "is_orthogonal": True,
         "rot_type": _rot_type_str(ri.type()),
         "sense": int(ri.sense()),
         "axis": [int(v) for v in ri.ev()],
@@ -474,10 +475,10 @@ def _affine_payload_from_candidates(
         aff_symops.append(
             {
                 "xyz": _xyz_str(R, t_mod),
-                "rmat": P,
-                "tvec": p,
-                "rmat_det": det,
-                "rmat_is_orthogonal": _is_orthogonal_int(R),
+                "matrix": P,
+                "vector": p,
+                "det": det,
+                "is_orthogonal": _is_orthogonal_int(R),
                 "compatible_systems": sorted(systems, key=_SYSTEM_ORDER.index),
                 "operation_kind": normalizer_kind,
             }
@@ -515,7 +516,7 @@ def _extract_for_hall(hall_key: str) -> tuple[dict, dict, dict]:
     pg_set = _point_group_set(ops)
     by_rot = _ops_by_rotation(ops)
 
-    eucl_linear_parts = {tuple(tuple(row) for row in op["rmat"]) for op in eucl_symops}
+    eucl_linear_parts = {tuple(tuple(row) for row in op["matrix"]) for op in eucl_symops}
 
     euclidean_payload = {
         "normalizer_kind": "euclidean",
@@ -685,8 +686,8 @@ def main():
             "orthogonal_affine_normalizer": orthogonal_affine_output[hk],
             "affine_normalizer": affine_output[hk],
             "continuous_normalizer": entry["continuous_euclidean_normalizer"],
-            "isomorphic_subgroups": isomorphic_subgroups_data[hk],
-            "baernighausen": baernighausen_data.get(hk, {}),
+            "isomorphic_subgroups": normalize_affine_tree(isomorphic_subgroups_data[hk]),
+            "baernighausen": normalize_affine_tree(baernighausen_data.get(hk, {})),
         }
 
     out_path = resolve_output_path(

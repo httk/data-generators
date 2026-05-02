@@ -457,14 +457,14 @@ def _coset_payload_for_candidates(
         if not systems:
             continue
         coset_reps.append({
-            "rmat": [
+            "matrix": [
                 [_frac_str(Fraction(int(R[i, j]))) for j in range(3)]
                 for i in range(3)
             ],
-            "tvec": [_frac_str(c) for c in t_mod],
+            "vector": [_frac_str(c) for c in t_mod],
             "xyz": _xyz_str(R, t_mod),
-            "rmat_det": _det3_int(R),
-            "rmat_is_orthogonal": bool(np.array_equal(R.T @ R, np.eye(3, dtype=int))),
+            "det": _det3_int(R),
+            "is_orthogonal": bool(np.array_equal(R.T @ R, np.eye(3, dtype=int))),
             "compatible_systems": sorted(systems, key=_SYSTEM_ORDER.index),
         })
 

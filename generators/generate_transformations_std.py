@@ -35,6 +35,7 @@ sys.path.insert(0, str(_ROOT))
 from generators.same_space_group_affine_images_std import (
     build_same_space_group_affine_images_std,
 )
+from generators.affine_transformation import normalize_affine_tree
 from json_io import (
     load_json,
     load_symmetry_basics,
@@ -201,10 +202,14 @@ def main():
             orthogonal_affine = hall_orthogonal_affine[hall]
             affine = hall_affine[hall]
         transformations_per_it_number[ita] = {
-            "baernighausen": baernighausen_std.get(ita, {}),
-            "backward_lift_criteria": backward_lift_std.get(ita, {}),
-            "isomorphic_subgroups": isomorphic_subgroups_std.get(ita, {}),
-            "same_space_group_affine_images_std": (
+            "baernighausen": normalize_affine_tree(baernighausen_std.get(ita, {})),
+            "backward_lift_criteria": normalize_affine_tree(
+                backward_lift_std.get(ita, {})
+            ),
+            "isomorphic_subgroups": normalize_affine_tree(
+                isomorphic_subgroups_std.get(ita, {})
+            ),
+            "same_space_group_affine_images_std": normalize_affine_tree(
                 same_space_group_affine_images_std.get(ita, {})
             ),
             "continuous_normalizer": continuous_std.get(ita, {}),

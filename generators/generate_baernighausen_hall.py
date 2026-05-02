@@ -42,8 +42,8 @@ Output format
             "index": <int>,
             "subgroup_type": "t" | "k",
             "k_subtype": null | "loss_of_centering_translation" | "enlarged_unit_cell",
-            "pmat": [["<frac>", ...], ...],
-            "pvec": ["<frac>", ...],
+            "matrix": [["<frac>", ...], ...],
+            "vector": ["<frac>", ...],
             "wyckoff_splitting": {
               "<G-letter>": [
                 ["<H-letter>", "<first_orbit_xyz>", [["<frac>", ...], ...]]
@@ -81,6 +81,7 @@ sys.path.insert(0, str(_ROOT))
 # ---------------------------------------------------------------------------
 
 import generators.baernighausen_hall as _bnh_mod
+from generators.affine_transformation import normalize_affine_tree
 from generators.baernighausen      import baernighausen_step as _orig_std_step
 from generators.baernighausen_hall import baernighausen_step_hall
 from json_io import load_json, load_symmetry_basics, resolve_output_path, write_jsonld_entries
@@ -192,7 +193,7 @@ def _process_from_ita(from_ita: int) -> tuple:
                 continue
             results = baernighausen_step_hall(from_hall, to_hall)
             if results:
-                row[to_hall] = _convert(results)
+                row[to_hall] = normalize_affine_tree(_convert(results))
         rows.append((from_hall, row))
 
     return from_ita, rows

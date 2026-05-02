@@ -17,8 +17,8 @@ Output shape
     "hall": "<reference_hall_entry>",
     "affine_images": [
       {
-        "pmat": [["<frac>", ...], ...],
-        "pvec": ["<frac>", ...]
+        "matrix": [["<frac>", ...], ...],
+        "vector": ["<frac>", ...]
       },
       ...
     ]
@@ -29,6 +29,8 @@ Output shape
 from __future__ import annotations
 
 from fractions import Fraction
+
+from generators.affine_transformation import affine_matrix, affine_vector
 
 
 def _q(value) -> Fraction:
@@ -143,20 +145,20 @@ def _serialize_fraction(value: Fraction) -> str:
 def _serialize_op(op):
     A, t = op
     return {
-        "pmat": [
+        "matrix": [
             [_serialize_fraction(A[i][j]) for j in range(3)]
             for i in range(3)
         ],
-        "pvec": [_serialize_fraction(value) for value in t],
+        "vector": [_serialize_fraction(value) for value in t],
     }
 
 
 def _isomorphic_subgroup_transform_matrix(item: dict):
-    return item["pmat"]
+    return affine_matrix(item)
 
 
 def _isomorphic_subgroup_origin_shift(item: dict):
-    return item["pvec"]
+    return affine_vector(item)
 
 
 def _euclidean_symops_for_hall(normalizer_data: dict, hall: str):
@@ -181,7 +183,7 @@ def _build_affine_images_for_ita(
 ):
     base_ops = [(_identity(), _zero())]
     base_ops.extend(
-        (_qmat(symop["rmat"]), _qvec(symop["tvec"]))
+        (_qmat(affine_matrix(symop)), _qvec(affine_vector(symop)))
         for symop in _euclidean_symops_for_hall(normalizer_data, hall)
     )
     base_ops.extend(
