@@ -2514,6 +2514,14 @@ def wyckoff_for_hall(hall_key, sgi):
     return wyckoff
 
 
+def _wyckoff_map_to_list(wyckoff: dict) -> list[dict]:
+    """Convert a Wyckoff-letter map to list records with explicit letters."""
+    return [
+        {"letter": str(letter), **entry}
+        for letter, entry in wyckoff.items()
+    ]
+
+
 def _flip_x_sign(coord_str):
     """Flip the sign of 'x' ↔ '-x' in a single coordinate expression.
 
@@ -3439,7 +3447,7 @@ def main():
                 html=hall_html,
             ),
             **props,
-            "wyckoff": wyckoff,
+            "wyckoff": _wyckoff_map_to_list(wyckoff),
             "wyckoff_sets": wsets,
         }
 
@@ -3650,6 +3658,10 @@ def main():
         entry["hall_entry"]: index
         for index, entry in enumerate(spacegroups)
     }
+    index_setting_it_nc_to_spacegroups = {
+        entry["setting_it_nc"]: index
+        for index, entry in enumerate(spacegroups)
+    }
     index_it_number_to_std_spacegroups = {}
     for index, entry in enumerate(spacegroups):
         if entry.get("is_reference_setting"):
@@ -3692,6 +3704,7 @@ def main():
             "spacegroups": spacegroups,
             "pointgroups": pointgroup_list,
             "index_hall_entry_to_spacegroups": index_hall_entry_to_spacegroups,
+            "index_setting_it_nc_to_spacegroups": index_setting_it_nc_to_spacegroups,
             "index_it_number_to_std_spacegroups": index_it_number_to_std_spacegroups,
             "index_it_number_to_spglib_default_spacegroups": (
                 index_it_number_to_spglib_default_spacegroups

@@ -264,16 +264,15 @@ def build_indicies_schema(
     schema_base: str,
     allow_unknown_payload_properties: bool,
 ) -> dict[str, Any]:
-    properties = {
-        field_name: schema_for_payload_field(
-            root_context=root_context,
-            field_name=field_name,
-            value=value,
-            schema_base=schema_base,
-            allow_unknown_payload_properties=allow_unknown_payload_properties,
-        )
-        for field_name, value in indicies.items()
-    }
+    properties = {}
+    for field_name, value in indicies.items():
+        if isinstance(value, Mapping):
+            properties[field_name] = {
+                "type": "object",
+                "additionalProperties": merged_example_schema(value.values()),
+            }
+        else:
+            properties[field_name] = schema_from_example(value)
 
     schema: dict[str, Any] = {
         "type": "object",

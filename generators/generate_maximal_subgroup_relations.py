@@ -751,12 +751,30 @@ def main():
 
     out_path = resolve_output_path(args.output, "maximal_subgroup_relations", args.pretty)
     print(f"Writing {out_path} ...", flush=True)
+    maximal_subgroup_relation_records = []
+    for k in numbers:
+        relations = []
+        for item in maximal_subgroup_relations[k]:
+            relation = dict(item)
+            relation["subgroup_it_number"] = int(relation.pop("it_number"))
+            relations.append(relation)
+        maximal_subgroup_relation_records.append(
+            {
+                "supergroup_it_number": int(k),
+                "relations": relations,
+            }
+        )
+    index_supergroup_it_number_to_maximal_subgroup_relations = {
+        str(row["supergroup_it_number"]): index
+        for index, row in enumerate(maximal_subgroup_relation_records)
+    }
     write_jsonld_collections(
         out_path,
         {
-            "maximal_subgroup_relations": {
-                str(k): maximal_subgroup_relations[k] for k in numbers
-            },
+            "maximal_subgroup_relations": maximal_subgroup_relation_records,
+            "index_supergroup_it_number_to_maximal_subgroup_relations": (
+                index_supergroup_it_number_to_maximal_subgroup_relations
+            ),
         },
         pretty=args.pretty,
     )

@@ -14,17 +14,21 @@ Output shape::
 
     {
       "data": {
-        "transformations_per_hall": {
-          "<hall_entry>": {
+        "transformations_per_hall": [
+          {
+            "hall_entry": "<hall_entry>",
             "euclidean_normalizer": { ... },
             "hall_to_it_std_transform": { ... },
             "orthogonal_affine_normalizer": { ... },
             "affine_normalizer": { ... },
             "continuous_normalizer": { ... },
             "isomorphic_subgroups": { ... },
-            "baernighausen": { ... }
+            "baernighausen": [ ... ]
           }
-        }
+        ]
+      },
+      "indicies": {
+        "index_hall_entry_to_transformations_per_hall": { ... }
       }
     }
 """
@@ -58,6 +62,7 @@ from json_io import (
 from generators.affine_transformation import (
     affine_matrix,
     normalize_affine_tree,
+    target_transform_groups,
     wrap_basis_transform,
     wrap_op,
 )
@@ -686,18 +691,27 @@ def main():
             pool.close()
             pool.join()
 
-    transformations_per_hall = {}
+    transformations_per_hall = []
     for hk in hall_keys:
         entry = continuous_data[hk]
-        transformations_per_hall[hk] = {
+        transformations_per_hall.append({
+            "hall_entry": hk,
             "euclidean_normalizer": euclidean_output[hk],
             "hall_to_it_std_transform": hall_to_it_std_transform[hk],
             "orthogonal_affine_normalizer": orthogonal_affine_output[hk],
             "affine_normalizer": affine_output[hk],
             "continuous_normalizer": entry["continuous_euclidean_normalizer"],
             "isomorphic_subgroups": normalize_affine_tree(isomorphic_subgroups_data[hk]),
-            "baernighausen": normalize_affine_tree(baernighausen_data.get(hk, {})),
-        }
+            "baernighausen": target_transform_groups(
+                baernighausen_data.get(hk, {}),
+                "target_hall_entry",
+            ),
+        })
+
+    index_hall_entry_to_transformations_per_hall = {
+        row["hall_entry"]: index
+        for index, row in enumerate(transformations_per_hall)
+    }
 
     out_path = resolve_output_path(
         args.output, str(_DATA_DIR / "transformations_hall"), args.pretty
@@ -705,7 +719,12 @@ def main():
     print(f"Writing {out_path} ...", flush=True)
     write_jsonld_collections(
         out_path,
-        {"transformations_per_hall": transformations_per_hall},
+        {
+            "transformations_per_hall": transformations_per_hall,
+            "index_hall_entry_to_transformations_per_hall": (
+                index_hall_entry_to_transformations_per_hall
+            ),
+        },
         pretty=args.pretty,
         ensure_ascii=False,
     )

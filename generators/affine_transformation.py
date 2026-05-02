@@ -24,6 +24,98 @@ _AFFINE_CORE_KEYS = {
 }
 
 
+def _sort_key(value):
+    text = str(value)
+    try:
+        return (0, int(text), text)
+    except ValueError:
+        return (1, text)
+
+
+def wyckoff_splitting_to_list(value):
+    """Return Wyckoff splitting as list records with explicit parent letters."""
+    if value is None or isinstance(value, list):
+        return normalize_affine_tree(value)
+    if not isinstance(value, dict):
+        return value
+    return [
+        {
+            "parent": str(parent),
+            "splits": [
+                _split_to_public_record(row)
+                for row in normalize_affine_tree(splits)
+            ],
+        }
+        for parent, splits in sorted(value.items(), key=lambda item: _sort_key(item[0]))
+    ]
+
+
+def _split_to_public_record(row):
+    if isinstance(row, list) and len(row) == 3:
+        return {
+            "letter": row[0],
+            "xyz": row[1],
+            "affine": row[2],
+        }
+    return row
+
+
+def criteria_to_list(value):
+    """Return backward-lift criteria grouped by explicit parent letters."""
+    if value is None or isinstance(value, list):
+        return normalize_affine_tree(value)
+    if not isinstance(value, dict):
+        return value
+    return [
+        {
+            "parent": str(parent),
+            "constraints": [
+                _criterion_to_public_record(row)
+                for row in normalize_affine_tree(criteria)
+            ],
+        }
+        for parent, criteria in sorted(value.items(), key=lambda item: _sort_key(item[0]))
+    ]
+
+
+def _criterion_to_public_record(row):
+    if not isinstance(row, dict):
+        return row
+    out = dict(row)
+    roles = out.get("roles")
+    if isinstance(roles, list):
+        out["roles"] = [
+            {"letter": role[0], "index": role[1]}
+            if isinstance(role, list) and len(role) == 2
+            else role
+            for role in roles
+        ]
+    return out
+
+
+def target_transform_groups(mapping, key_name: str) -> list[dict]:
+    """Convert a target-keyed transform map to list records.
+
+    ``key_name`` is typically ``target_hall_entry`` or ``target_it_number``.
+    """
+    if mapping is None:
+        return []
+    if isinstance(mapping, list):
+        return normalize_affine_tree(mapping)
+    if not isinstance(mapping, dict):
+        raise TypeError(f"Expected transform target map, got {type(mapping).__name__}")
+    out = []
+    for key, transforms in sorted(mapping.items(), key=lambda item: _sort_key(item[0])):
+        target = int(key) if key_name.endswith("it_number") else str(key)
+        out.append(
+            {
+                key_name: target,
+                "transforms": normalize_affine_tree(transforms),
+            }
+        )
+    return out
+
+
 def affine_matrix(record: dict):
     """Return the matrix part from either new or legacy field names."""
     if "affine_transformation" in record:
@@ -107,7 +199,12 @@ def wrap_affine_record(record: dict) -> dict:
     for key, value in record.items():
         if key in _AFFINE_CORE_KEYS:
             continue
-        out[key] = normalize_affine_tree(value)
+        if key == "wyckoff_splitting":
+            out[key] = wyckoff_splitting_to_list(value)
+        elif key == "criteria":
+            out[key] = criteria_to_list(value)
+        else:
+            out[key] = normalize_affine_tree(value)
     out["affine_transformation"] = affine_payload(record)
     return out
 

@@ -7,17 +7,21 @@ Output shape:
 
     {
       "data": {
-        "transformations_per_it_number": {
-          "<it_number>": {
-            "baernighausen": { ... },
-            "backward_lift_criteria": { ... },
+        "transformations_per_it_number": [
+          {
+            "it_number": 1,
+            "baernighausen": [ ... ],
+            "backward_lift_criteria": [ ... ],
             "isomorphic_subgroups": { ... },
             "same_space_group_affine_images_std": { ... },
             "continuous_normalizer": { ... },
             "orthogonal_affine_normalizer": { ... },
             "affine_normalizer": { ... }
           }
-        }
+        ]
+      },
+      "indicies": {
+        "index_it_number_to_transformations_per_it_number": { ... }
       }
     }
 """
@@ -35,7 +39,7 @@ sys.path.insert(0, str(_ROOT))
 from generators.same_space_group_affine_images_std import (
     build_same_space_group_affine_images_std,
 )
-from generators.affine_transformation import normalize_affine_tree
+from generators.affine_transformation import normalize_affine_tree, target_transform_groups
 from json_io import (
     load_json,
     load_symmetry_basics,
@@ -186,7 +190,7 @@ def main():
 
     ordered_itas = _ordered_ita_keys(all_it)
 
-    transformations_per_it_number = {}
+    transformations_per_it_number = []
     missing_hall = []
     for ita in ordered_itas:
         hall = std_to_hall.get(ita)
@@ -201,10 +205,15 @@ def main():
         else:
             orthogonal_affine = hall_orthogonal_affine[hall]
             affine = hall_affine[hall]
-        transformations_per_it_number[ita] = {
-            "baernighausen": normalize_affine_tree(baernighausen_std.get(ita, {})),
-            "backward_lift_criteria": normalize_affine_tree(
-                backward_lift_std.get(ita, {})
+        transformations_per_it_number.append({
+            "it_number": int(ita),
+            "baernighausen": target_transform_groups(
+                baernighausen_std.get(ita, {}),
+                "target_it_number",
+            ),
+            "backward_lift_criteria": target_transform_groups(
+                backward_lift_std.get(ita, {}),
+                "target_it_number",
             ),
             "isomorphic_subgroups": normalize_affine_tree(
                 isomorphic_subgroups_std.get(ita, {})
@@ -215,7 +224,7 @@ def main():
             "continuous_normalizer": continuous_std.get(ita, {}),
             "orthogonal_affine_normalizer": orthogonal_affine,
             "affine_normalizer": affine,
-        }
+        })
 
     if missing_hall:
         print(
@@ -225,9 +234,18 @@ def main():
 
     out_path = resolve_output_path(args.output, "transformations_std", args.pretty)
     print(f"Writing {out_path} ...", flush=True)
+    index_it_number_to_transformations_per_it_number = {
+        str(row["it_number"]): index
+        for index, row in enumerate(transformations_per_it_number)
+    }
     write_jsonld_collections(
         out_path,
-        {"transformations_per_it_number": transformations_per_it_number},
+        {
+            "transformations_per_it_number": transformations_per_it_number,
+            "index_it_number_to_transformations_per_it_number": (
+                index_it_number_to_transformations_per_it_number
+            ),
+        },
         pretty=args.pretty,
         ensure_ascii=False,
     )

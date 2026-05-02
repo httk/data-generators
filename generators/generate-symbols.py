@@ -194,20 +194,26 @@ def main() -> int:
     index_hall_entry_to_spacegroup_symbols = {
         str(item["hall_entry"]): index for index, item in enumerate(items)
     }
-    collections = {
-        "spacegroup_symbols": items,
-        "index_hall_entry_to_spacegroup_symbols": (
-            index_hall_entry_to_spacegroup_symbols
-        ),
+    index_setting_it_nc_to_spacegroup_symbols = {
+        str(item["setting_it_nc"]): index for index, item in enumerate(items)
     }
-    payload["@context"] = _inject_collection_terms(payload["@context"], collections)
+    payload["@context"] = _inject_collection_terms(
+        payload["@context"],
+        {"spacegroup_symbols": items},
+    )
     payload["data"] = {"spacegroup_symbols": items}
     payload["indicies"] = {
         "index_hall_entry_to_spacegroup_symbols": (
             index_hall_entry_to_spacegroup_symbols
-        )
+        ),
+        "index_setting_it_nc_to_spacegroup_symbols": (
+            index_setting_it_nc_to_spacegroup_symbols
+        ),
     }
-    payload["@context"] = _add_fallback_context_terms(payload["@context"], payload)
+    payload["@context"] = _add_fallback_context_terms(
+        payload["@context"],
+        {**payload, "indicies": {}},
+    )
     write_json(out_path, payload, pretty=args.pretty, ensure_ascii=False)
     print(f"Wrote {out_path} ({len(items)} space-group symbol rows)")
     return 0

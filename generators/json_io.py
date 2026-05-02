@@ -45,11 +45,23 @@ def load_json(path: Path | str):
         data = payload["data"]
         indicies = payload.get("indicies") if isinstance(payload.get("indicies"), dict) else {}
         if len(data) == 1 and isinstance(data.get("entries"), dict):
-            return data["entries"]
+            return _denormalize_dynamic_lists(data["entries"])
         if len(data) == 1 and isinstance(data.get("hall_to_it_std_transform"), dict):
             return data["hall_to_it_std_transform"]
-        if len(data) == 1 and isinstance(data.get("maximal_subgroup_relations"), dict):
-            return data["maximal_subgroup_relations"]
+        if len(data) == 1 and "maximal_subgroup_relations" in data:
+            return _maximal_subgroup_records_to_map(data["maximal_subgroup_relations"])
+        if len(data) == 1 and "transformations_per_hall" in data:
+            return {
+                "transformations_per_hall": _records_to_keyed_map(
+                    data["transformations_per_hall"], "hall_entry"
+                )
+            }
+        if len(data) == 1 and "transformations_per_it_number" in data:
+            return {
+                "transformations_per_it_number": _records_to_keyed_map(
+                    data["transformations_per_it_number"], "it_number"
+                )
+            }
         coset_data = data.get("affine_normalizer_coset_data")
         if isinstance(coset_data, list):
             index = indicies.get("hall_symbol_to_affine_normalizer_coset_data")
@@ -63,10 +75,162 @@ def load_json(path: Path | str):
                 for entry in coset_data
                 if isinstance(entry, dict) and "hall_entry" in entry
             }
-        return data
+        return _denormalize_dynamic_lists(data)
     if isinstance(payload, dict) and isinstance(payload.get("entries"), dict):
-        return payload["entries"]
+        return _denormalize_dynamic_lists(payload["entries"])
     return payload
+
+
+def _target_groups_to_map(value, key_names=("target_hall_entry", "target_it_number")):
+    if isinstance(value, dict):
+        return _denormalize_dynamic_lists(value)
+    if not isinstance(value, list):
+        return value
+    out = {}
+    for group in value:
+        if not isinstance(group, dict):
+            continue
+        key = None
+        for key_name in key_names:
+            if key_name in group:
+                key = str(group[key_name])
+                break
+        if key is None:
+            continue
+        out[key] = _denormalize_dynamic_lists(group.get("transforms", []))
+    return out
+
+
+def _parent_groups_to_map(value, value_field):
+    if isinstance(value, dict):
+        return _denormalize_dynamic_lists(value)
+    if not isinstance(value, list):
+        return value
+    out = {}
+    for group in value:
+        if isinstance(group, dict) and "parent" in group:
+            raw = group.get(value_field, group.get("criteria", []))
+            if value_field == "constraints":
+                out[str(group["parent"])] = _denormalize_criteria_constraints(raw)
+            elif value_field == "splits":
+                out[str(group["parent"])] = _denormalize_wyckoff_splits(raw)
+            else:
+                out[str(group["parent"])] = _denormalize_dynamic_lists(raw)
+    return out
+
+
+def _denormalize_wyckoff_splits(value):
+    if not isinstance(value, list):
+        return _denormalize_dynamic_lists(value)
+    rows = []
+    for row in value:
+        if isinstance(row, dict) and {"letter", "xyz", "affine"}.issubset(row):
+            rows.append([
+                row["letter"],
+                row["xyz"],
+                _denormalize_dynamic_lists(row["affine"]),
+            ])
+        else:
+            rows.append(_denormalize_dynamic_lists(row))
+    return rows
+
+
+def _denormalize_criteria_constraints(value):
+    if not isinstance(value, list):
+        return _denormalize_dynamic_lists(value)
+    rows = []
+    for row in value:
+        if not isinstance(row, dict):
+            rows.append(_denormalize_dynamic_lists(row))
+            continue
+        out = {k: _denormalize_dynamic_lists(v) for k, v in row.items()}
+        roles = out.get("roles")
+        if isinstance(roles, list):
+            out["roles"] = [
+                [role["letter"], role["index"]]
+                if isinstance(role, dict) and "letter" in role and "index" in role
+                else role
+                for role in roles
+            ]
+        rows.append(out)
+    return rows
+
+
+def _wyckoff_list_to_map(value):
+    if isinstance(value, dict):
+        return value
+    if not isinstance(value, list):
+        return value
+    out = {}
+    for item in value:
+        if isinstance(item, dict) and "letter" in item:
+            entry = dict(item)
+            letter = str(entry.pop("letter"))
+            out[letter] = _denormalize_dynamic_lists(entry)
+    return out
+
+
+def _maximal_subgroup_records_to_map(value):
+    if isinstance(value, dict):
+        return _denormalize_dynamic_lists(value)
+    if not isinstance(value, list):
+        return value
+    out = {}
+    for group in value:
+        if not isinstance(group, dict) or "supergroup_it_number" not in group:
+            continue
+        relations = []
+        for relation in group.get("relations", []):
+            if isinstance(relation, dict):
+                item = dict(relation)
+                if "subgroup_it_number" in item and "it_number" not in item:
+                    item["it_number"] = item.pop("subgroup_it_number")
+                relations.append(_denormalize_dynamic_lists(item))
+            else:
+                relations.append(relation)
+        out[str(group["supergroup_it_number"])] = relations
+    return out
+
+
+def _records_to_keyed_map(value, key_field):
+    if isinstance(value, dict):
+        return _denormalize_dynamic_lists(value)
+    if not isinstance(value, list):
+        return value
+    out = {}
+    for row in value:
+        if isinstance(row, dict) and key_field in row:
+            record = dict(row)
+            key = str(record.pop(key_field))
+            out[key] = _denormalize_dynamic_lists(record)
+    return out
+
+
+def _denormalize_dynamic_lists(value):
+    """Convert public list-based data shapes back to internal lookup maps."""
+    if isinstance(value, list):
+        return [_denormalize_dynamic_lists(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    out = {}
+    for key, item in value.items():
+        if key == "wyckoff":
+            out[key] = _wyckoff_list_to_map(item)
+        elif key == "wyckoff_splitting":
+            out[key] = _parent_groups_to_map(item, "splits")
+        elif key == "criteria":
+            out[key] = _parent_groups_to_map(item, "constraints")
+        elif key in {"baernighausen", "backward_lift_criteria"}:
+            out[key] = _target_groups_to_map(item)
+        elif key == "maximal_subgroup_relations":
+            out[key] = _maximal_subgroup_records_to_map(item)
+        elif key == "transformations_per_hall":
+            out[key] = _records_to_keyed_map(item, "hall_entry")
+        elif key == "transformations_per_it_number":
+            out[key] = _records_to_keyed_map(item, "it_number")
+        else:
+            out[key] = _denormalize_dynamic_lists(item)
+    return out
 
 
 def symmetry_basics_entries(payload):
@@ -90,16 +254,18 @@ def symmetry_basics_entries(payload):
             index = indicies.get("index_hall_entry_to_spacegroups")
             if isinstance(index, dict):
                 return {
-                    str(hall_key): spacegroups[int(position)]
+                    str(hall_key): _denormalize_dynamic_lists(
+                        spacegroups[int(position)]
+                    )
                     for hall_key, position in index.items()
                 }
             return {
-                str(entry["hall_entry"]): entry
+                str(entry["hall_entry"]): _denormalize_dynamic_lists(entry)
                 for entry in spacegroups
                 if isinstance(entry, dict) and "hall_entry" in entry
             }
         if isinstance(data.get("spacegroups"), dict):
-            return data["spacegroups"]
+            return _denormalize_dynamic_lists(data["spacegroups"])
         if isinstance(data.get("entries"), dict):
             return data["entries"]
     if isinstance(payload, dict) and isinstance(payload.get("spacegroups"), dict):
@@ -109,11 +275,13 @@ def symmetry_basics_entries(payload):
         index = payload.get("index_hall_entry_to_spacegroups")
         if isinstance(index, dict):
             return {
-                str(hall_key): spacegroups[int(position)]
+                str(hall_key): _denormalize_dynamic_lists(
+                    spacegroups[int(position)]
+                )
                 for hall_key, position in index.items()
             }
         return {
-            str(entry["hall_entry"]): entry
+            str(entry["hall_entry"]): _denormalize_dynamic_lists(entry)
             for entry in spacegroups
             if isinstance(entry, dict) and "hall_entry" in entry
         }
@@ -300,6 +468,7 @@ _SCOPED_COLLECTION_ENTRYTYPES = {
 
 _SCOPED_COLLECTION_FIELDS = {
     "transformations_per_hall": {
+        "hall_entry",
         "euclidean_normalizer",
         "hall_to_it_std_transform",
         "orthogonal_affine_normalizer",
@@ -309,6 +478,7 @@ _SCOPED_COLLECTION_FIELDS = {
         "baernighausen",
     },
     "transformations_per_it_number": {
+        "it_number",
         "baernighausen",
         "backward_lift_criteria",
         "isomorphic_subgroups",
@@ -463,8 +633,13 @@ _KEYED_MAP_FIELDS = {
 _INDEX_COLLECTION_FIELDS = {
     "index_hall_entry_to_spacegroups",
     "index_hall_entry_to_spacegroup_symbols",
+    "index_hall_entry_to_transformations_per_hall",
     "index_it_number_to_std_spacegroups",
     "index_it_number_to_spglib_default_spacegroups",
+    "index_it_number_to_transformations_per_it_number",
+    "index_setting_it_nc_to_spacegroups",
+    "index_setting_it_nc_to_spacegroup_symbols",
+    "index_supergroup_it_number_to_maximal_subgroup_relations",
     "hall_symbol_to_affine_normalizer_coset_data",
 }
 
@@ -704,7 +879,7 @@ def write_jsonld_entries(
 
 def write_jsonld_collections(
     path: Path | str,
-    collections: dict[str, dict],
+    collections: dict[str, object],
     pretty: bool,
     ensure_ascii: bool = False,
     context: dict | list | None = None,
@@ -734,11 +909,17 @@ def write_jsonld_collections(
         for key, value in collections.items()
         if key in _INDEX_COLLECTION_FIELDS
     }
-    payload["@context"] = _inject_collection_terms(payload["@context"], collections)
+    payload["@context"] = _inject_collection_terms(
+        payload["@context"],
+        data_collections,
+    )
     payload["data"] = data_collections
     if index_collections:
         payload["indicies"] = index_collections
-    payload["@context"] = _add_fallback_context_terms(payload["@context"], payload)
+    payload["@context"] = _add_fallback_context_terms(
+        payload["@context"],
+        {**payload, "indicies": {}},
+    )
     write_json(path, payload, pretty=pretty, ensure_ascii=ensure_ascii)
 
 
