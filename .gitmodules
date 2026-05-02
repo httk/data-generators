@@ -1,3 +1,3 @@
 [submodule "dependencies/schemas/anyterial-schemas"]
 	path = dependencies/schemas/anyterial-schemas
-	url = git@github.com:Anyterial/schemas.git
+	url = https://github.com/Anyterial/schemas.git
