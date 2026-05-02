@@ -55,7 +55,12 @@ from json_io import (
     std_to_hall_from_symmetry_basics,
     write_jsonld_collections,
 )
-from generators.affine_transformation import normalize_affine_tree
+from generators.affine_transformation import (
+    affine_matrix,
+    normalize_affine_tree,
+    wrap_basis_transform,
+    wrap_op,
+)
 from generators.hall_to_it_std_transform import (
     build_hall_to_it_std_transform,
 )
@@ -223,7 +228,7 @@ def _extract_euclidean_symop_payload(s):
         "origin_shift": _format_cctbx_fraction_vector(ti.origin_shift()),
         "operation_kind": "euclidean",
     }
-    return payload
+    return wrap_op(payload)
 
 
 def _det3_int(R: np.ndarray) -> int:
@@ -473,17 +478,19 @@ def _affine_payload_from_candidates(
         p = [str(c) for c in t_mod]
         affine_linear_parts.add(tuple(tuple(row) for row in P))
         aff_symops.append(
-            {
-                "xyz": _xyz_str(R, t_mod),
-                "matrix": P,
-                "vector": p,
-                "det": det,
-                "is_orthogonal": _is_orthogonal_int(R),
-                "compatible_systems": sorted(systems, key=_SYSTEM_ORDER.index),
-                "operation_kind": normalizer_kind,
-            }
+            wrap_basis_transform(
+                {
+                    "xyz": _xyz_str(R, t_mod),
+                    "matrix": P,
+                    "vector": p,
+                    "det": det,
+                    "is_orthogonal": _is_orthogonal_int(R),
+                    "compatible_systems": sorted(systems, key=_SYSTEM_ORDER.index),
+                    "operation_kind": normalizer_kind,
+                }
+            )
         )
-    aff_symops.sort(key=lambda op: op["xyz"])
+    aff_symops.sort(key=lambda op: op["affine_transformation"]["xyz"])
 
     return {
         "normalizer_kind": normalizer_kind,
@@ -510,13 +517,15 @@ def _extract_for_hall(hall_key: str) -> tuple[dict, dict, dict]:
 
     eucl_sg = sgi.type().expand_addl_generators_of_euclidean_normalizer(True, True)
     eucl_symops = [_extract_euclidean_symop_payload(s) for s in eucl_sg]
-    eucl_symops.sort(key=lambda op: op["xyz"])
+    eucl_symops.sort(key=lambda op: op["affine_transformation"]["xyz"])
 
     ops = _sg_ops_from_cctbx(hall_key)
     pg_set = _point_group_set(ops)
     by_rot = _ops_by_rotation(ops)
 
-    eucl_linear_parts = {tuple(tuple(row) for row in op["matrix"]) for op in eucl_symops}
+    eucl_linear_parts = {
+        tuple(tuple(row) for row in affine_matrix(op)) for op in eucl_symops
+    }
 
     euclidean_payload = {
         "normalizer_kind": "euclidean",

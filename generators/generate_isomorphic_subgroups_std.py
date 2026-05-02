@@ -20,8 +20,10 @@ Output shape
     "items": [
       {
         "index": <int>,
-        "matrix": [[...], [...], [...]],
-        "vector": [...],
+        "affine_transformation": {
+          "matrix": [[...], [...], [...]],
+          "vector": [...]
+        },
         "wyckoff_splitting": {...}
       },
       ...
@@ -54,6 +56,7 @@ _DATA_DIR = _ROOT / "data"
 sys.path.insert(0, str(_ROOT))
 
 from generators import baernighausen as _bh
+from generators.affine_transformation import wrap_basis_transform
 from json_io import resolve_output_path, write_jsonld_entries
 
 
@@ -179,12 +182,14 @@ def _serialize_transform_entry(sgi, sg, index, P, p):
     matrix = _serialize_matrix(P)
     shift = _serialize_shift(p)
     splitting = _convert(_bh._wyckoff_splitting(sgi, sg, sgi, sg, P, p))
-    return {
-        "index": index,
-        "wyckoff_splitting": splitting,
-        "matrix": matrix,
-        "vector": shift,
-    }
+    return wrap_basis_transform(
+        {
+            "index": index,
+            "wyckoff_splitting": splitting,
+            "matrix": matrix,
+            "vector": shift,
+        }
+    )
 
 
 def _valid_transforms_for_ita(ita):

@@ -60,6 +60,7 @@ _DATA_DIR = _ROOT / "data"
 
 sys.path.insert(0, str(_ROOT))
 
+from generators.affine_transformation import wrap_basis_transform
 from json_io import load_symmetry_basics, resolve_output_path, write_jsonld_collections
 
 
@@ -456,19 +457,23 @@ def _coset_payload_for_candidates(
         systems = _compatible_crystal_systems(R)
         if not systems:
             continue
-        coset_reps.append({
-            "matrix": [
-                [_frac_str(Fraction(int(R[i, j]))) for j in range(3)]
-                for i in range(3)
-            ],
-            "vector": [_frac_str(c) for c in t_mod],
-            "xyz": _xyz_str(R, t_mod),
-            "det": _det3_int(R),
-            "is_orthogonal": bool(np.array_equal(R.T @ R, np.eye(3, dtype=int))),
-            "compatible_systems": sorted(systems, key=_SYSTEM_ORDER.index),
-        })
+        coset_reps.append(
+            wrap_basis_transform(
+                {
+                    "matrix": [
+                        [_frac_str(Fraction(int(R[i, j]))) for j in range(3)]
+                        for i in range(3)
+                    ],
+                    "vector": [_frac_str(c) for c in t_mod],
+                    "xyz": _xyz_str(R, t_mod),
+                    "det": _det3_int(R),
+                    "is_orthogonal": bool(np.array_equal(R.T @ R, np.eye(3, dtype=int))),
+                    "compatible_systems": sorted(systems, key=_SYSTEM_ORDER.index),
+                }
+            )
+        )
 
-    coset_reps.sort(key=lambda c: c["xyz"])
+    coset_reps.sort(key=lambda c: c["affine_transformation"]["xyz"])
     return coset_reps, len(all_elements), len(representatives)
 
 

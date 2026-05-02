@@ -30,6 +30,10 @@ import numpy as np
 
 import spgrep
 
+try:
+    from generators.affine_transformation import wrap_op
+except ModuleNotFoundError:
+    from affine_transformation import wrap_op
 from json_io import resolve_output_path, write_jsonld_entries
 
 
@@ -942,14 +946,21 @@ def _format_symops(rotations: np.ndarray, op_infos: list[dict]) -> list[dict]:
             xyz_parts.append("".join(terms).lstrip("+") or "0")
         xyz = ",".join(xyz_parts)
 
-        result.append({
-            "matrix": mat,
-            "xyz": xyz,
-            "type": info["type"],
-            "is_proper": det > 0,
-            "axis": info["ev"],
-            "sense": info["sense"],
-        })
+        result.append(
+            wrap_op(
+                {
+                    "matrix": [[str(value) for value in row] for row in mat],
+                    "vector": ["0", "0", "0"],
+                    "xyz": xyz,
+                    "det": det,
+                    "is_orthogonal": True,
+                    "type": info["type"],
+                    "is_proper": det > 0,
+                    "axis": info["ev"],
+                    "sense": info["sense"],
+                }
+            )
+        )
 
     return result
 

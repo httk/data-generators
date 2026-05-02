@@ -138,12 +138,15 @@ Hall-entry record contains:
   transforms live under an `items` list.
 - `baernighausen`: Bärnighausen subgroup transforms.
 
-Transformation-table records use `matrix` for the linear matrix part and
-`vector` for the translation or origin-shift vector, with optional `det` and
-`is_orthogonal` annotations where relevant. Ordinary space-group and
-point-group `symops` in `symmetry_basics.json.gz` remain separate and keep
-their symop-specific representation. Operation-count fields use the
-`n_<plural>` convention, for example `n_symops`.
+Affine-map records embed the pure map under `affine_transformation`.
+The embedded map uses `matrix` for the linear matrix part and `vector` for the
+translation or origin-shift vector, with optional `xyz`, `det`, and
+`is_orthogonal` annotations where relevant. Classified same-setting operations
+use the reusable `op` shape; basis, setting, subgroup, normalizer, and
+same-space-group image transforms use the reusable `basis_transform` shape.
+Ordinary space-group and point-group `symops` in `symmetry_basics.json.gz` are
+lists of `op` records. Operation-count fields use the `n_<plural>` convention,
+for example `n_symops`.
 
 Important limitation: the discrete `affine_normalizer` section is a bounded
 representative table, not a complete infinite affine normalizer. Current

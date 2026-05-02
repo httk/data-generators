@@ -43,6 +43,11 @@ from json_io import (
 from spglib_default_settings import SPGLIB_SETTINGS
 
 try:
+    from generators.affine_transformation import wrap_op
+except ModuleNotFoundError:
+    from affine_transformation import wrap_op
+
+try:
     from generators.asu_branch_feasibility import first_orbit_index_hitting_asu
 except ModuleNotFoundError:
     from asu_branch_feasibility import first_orbit_index_hitting_asu
@@ -2756,6 +2761,18 @@ def _rot_type_str(r_type):
     return _ROT_TYPE_LABELS.get(r_type, str(r_type))
 
 
+def _symop_affine_matrix(s):
+    vals = s.r().as_double()
+    return [
+        [str(int(round(vals[3 * i + j]))) for j in range(3)]
+        for i in range(3)
+    ]
+
+
+def _symop_affine_vector(s):
+    return _format_cctbx_fraction_vector(s.t())
+
+
 def _extract_symops(sg):
     """Full symmetry operations (n_symops operations via full group iteration).
 
@@ -2766,15 +2783,23 @@ def _extract_symops(sg):
     for s in sg:
         ri = sgtbx.rot_mx_info(s.r())
         ti = sgtbx.translation_part_info(s)
-        ops.append({
-            "xyz":          s.as_xyz(),
-            "rot_type":     _rot_type_str(ri.type()),
-            "sense":        ri.sense(),
-            "axis":         list(ri.ev()),
-            "screw_glide":  _format_cctbx_fraction_vector(ti.intrinsic_part()),
-            "origin_shift": _format_cctbx_fraction_vector(ti.origin_shift()),
-        })
-    ops.sort(key=lambda op: op["xyz"])
+        ops.append(
+            wrap_op(
+                {
+                    "xyz":          s.as_xyz(),
+                    "matrix":       _symop_affine_matrix(s),
+                    "vector":       _symop_affine_vector(s),
+                    "det":          int(s.r().determinant()),
+                    "is_orthogonal": True,
+                    "rot_type":     _rot_type_str(ri.type()),
+                    "sense":        ri.sense(),
+                    "axis":         list(ri.ev()),
+                    "screw_glide":  _format_cctbx_fraction_vector(ti.intrinsic_part()),
+                    "origin_shift": _format_cctbx_fraction_vector(ti.origin_shift()),
+                }
+            )
+        )
+    ops.sort(key=lambda op: op["affine_transformation"]["xyz"])
     return ops
 
 
@@ -2786,8 +2811,8 @@ def _split_symops_xyz(ops):
     payload = []
     xyz_list = []
     for op in ops:
-        xyz_list.append(op["xyz"])
-        payload.append({k: v for k, v in op.items() if k != "xyz"})
+        xyz_list.append(op["affine_transformation"]["xyz"])
+        payload.append(op)
     return payload, xyz_list
 
 
@@ -2797,15 +2822,23 @@ def _extract_symops_representative(sg):
     for s in sg.smx():
         ri = sgtbx.rot_mx_info(s.r())
         ti = sgtbx.translation_part_info(s)
-        ops.append({
-            "xyz":          s.as_xyz(),
-            "rot_type":     _rot_type_str(ri.type()),
-            "sense":        ri.sense(),
-            "axis":         list(ri.ev()),
-            "screw_glide":  _format_cctbx_fraction_vector(ti.intrinsic_part()),
-            "origin_shift": _format_cctbx_fraction_vector(ti.origin_shift()),
-        })
-    ops.sort(key=lambda op: op["xyz"])
+        ops.append(
+            wrap_op(
+                {
+                    "xyz":          s.as_xyz(),
+                    "matrix":       _symop_affine_matrix(s),
+                    "vector":       _symop_affine_vector(s),
+                    "det":          int(s.r().determinant()),
+                    "is_orthogonal": True,
+                    "rot_type":     _rot_type_str(ri.type()),
+                    "sense":        ri.sense(),
+                    "axis":         list(ri.ev()),
+                    "screw_glide":  _format_cctbx_fraction_vector(ti.intrinsic_part()),
+                    "origin_shift": _format_cctbx_fraction_vector(ti.origin_shift()),
+                }
+            )
+        )
+    ops.sort(key=lambda op: op["affine_transformation"]["xyz"])
     return ops
 
 
@@ -2888,15 +2921,21 @@ def _extract_symops_generators(sg):
     for s in sg:
         ri = sgtbx.rot_mx_info(s.r())
         ti = sgtbx.translation_part_info(s)
-        ops_data.append((s, {
-            "xyz":          s.as_xyz(),
-            "rot_type":     _rot_type_str(ri.type()),
-            "sense":        ri.sense(),
-            "axis":         list(ri.ev()),
-            "screw_glide":  _format_cctbx_fraction_vector(ti.intrinsic_part()),
-            "origin_shift": _format_cctbx_fraction_vector(ti.origin_shift()),
-        }))
-    ops_data.sort(key=lambda item: item[1]["xyz"])
+        ops_data.append((s, wrap_op(
+            {
+                "xyz":          s.as_xyz(),
+                "matrix":       _symop_affine_matrix(s),
+                "vector":       _symop_affine_vector(s),
+                "det":          int(s.r().determinant()),
+                "is_orthogonal": True,
+                "rot_type":     _rot_type_str(ri.type()),
+                "sense":        ri.sense(),
+                "axis":         list(ri.ev()),
+                "screw_glide":  _format_cctbx_fraction_vector(ti.intrinsic_part()),
+                "origin_shift": _format_cctbx_fraction_vector(ti.origin_shift()),
+            }
+        )))
+    ops_data.sort(key=lambda item: item[1]["affine_transformation"]["xyz"])
     gen_indices = set(_compute_generator_indices([s for s, _ in ops_data]))
     return [d for i, (_, d) in enumerate(ops_data) if i in gen_indices]
 

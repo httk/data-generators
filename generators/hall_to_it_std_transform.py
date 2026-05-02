@@ -9,8 +9,10 @@ stored Hall entry:
         "to_hall": "<reference_hall_entry>",
         "to_hall_symbol": "<reference Hall symbol with spaces>",
         "index": 1,
-        "matrix": [["<frac>", ...], ...],
-        "vector": ["<frac>", ...]
+        "affine_transformation": {
+          "matrix": [["<frac>", ...], ...],
+          "vector": ["<frac>", ...]
+        }
       }
     }
 
@@ -40,6 +42,7 @@ sys.path.insert(0, str(_GEN_DIR))
 sys.path.insert(0, str(_ROOT))
 
 import generators.baernighausen_hall as _bnh_mod
+from generators.affine_transformation import wrap_basis_transform
 from generators.baernighausen_hall import _resolve_hall_key, _transform_P, _transform_p
 
 
@@ -87,15 +90,17 @@ def build_hall_to_it_std_transform(symmetry_basics: dict, std_to_hall: dict) -> 
         T_G, t_G, T_G_inv, _t_G_inv = _bnh_mod._cb_op_matrices(from_hall_symbol)
         T_H, t_H, _T_H_inv, _t_H_inv = _bnh_mod._cb_op_matrices(to_hall_symbol)
 
-        transform = {
-            "hall_entry": from_hall_key,
-            "it_number": it_number,
-            "to_hall": to_hall_key,
-            "to_hall_symbol": to_hall_symbol,
-            "index": 1,
-            "matrix": _transform_P(identity, T_G_inv, T_H),
-            "vector": _transform_p(zero, T_G_inv, t_G, identity, t_H),
-        }
+        transform = wrap_basis_transform(
+            {
+                "hall_entry": from_hall_key,
+                "it_number": it_number,
+                "to_hall": to_hall_key,
+                "to_hall_symbol": to_hall_symbol,
+                "index": 1,
+                "matrix": _transform_P(identity, T_G_inv, T_H),
+                "vector": _transform_p(zero, T_G_inv, t_G, identity, t_H),
+            }
+        )
         output[from_hall_key] = _convert(transform)
 
     return output

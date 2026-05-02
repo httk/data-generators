@@ -17,8 +17,10 @@ Output shape
     "hall": "<reference_hall_entry>",
     "affine_images": [
       {
-        "matrix": [["<frac>", ...], ...],
-        "vector": ["<frac>", ...]
+        "affine_transformation": {
+          "matrix": [["<frac>", ...], ...],
+          "vector": ["<frac>", ...]
+        }
       },
       ...
     ]
@@ -30,7 +32,11 @@ from __future__ import annotations
 
 from fractions import Fraction
 
-from generators.affine_transformation import affine_matrix, affine_vector
+from generators.affine_transformation import (
+    affine_matrix,
+    affine_vector,
+    wrap_basis_transform,
+)
 
 
 def _q(value) -> Fraction:
@@ -144,13 +150,15 @@ def _serialize_fraction(value: Fraction) -> str:
 
 def _serialize_op(op):
     A, t = op
-    return {
-        "matrix": [
-            [_serialize_fraction(A[i][j]) for j in range(3)]
-            for i in range(3)
-        ],
-        "vector": [_serialize_fraction(value) for value in t],
-    }
+    return wrap_basis_transform(
+        {
+            "matrix": [
+                [_serialize_fraction(A[i][j]) for j in range(3)]
+                for i in range(3)
+            ],
+            "vector": [_serialize_fraction(value) for value in t],
+        }
+    )
 
 
 def _isomorphic_subgroup_transform_matrix(item: dict):
