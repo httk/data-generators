@@ -10,6 +10,11 @@ from itertools import product
 import numpy as np
 from scipy.optimize import linprog
 
+try:
+    from generators.asu import asu_as_cctbx_recursive_data
+except ModuleNotFoundError:
+    from asu import asu_as_cctbx_recursive_data
+
 
 VARS = ("x", "y", "z")
 
@@ -56,6 +61,7 @@ def _eval_asu_expr(expr: dict | None, coord: np.ndarray, tol: float) -> bool:
 
 
 def coord_in_direct_space_asu(full_coord, direct_space_asu: dict, tol: float = 1e-8) -> bool:
+    direct_space_asu = asu_as_cctbx_recursive_data(direct_space_asu)
     coord = np.asarray(full_coord, dtype=float)
     return all(_eval_asu_expr(cut, coord, tol) for cut in direct_space_asu["cuts"])
 
@@ -310,6 +316,7 @@ def _asu_feasible_for_wrapped_branch(A: np.ndarray, shifted_offset: np.ndarray, 
 
 
 def first_orbit_can_hit_asu(first_orbit: str, direct_space_asu: dict, tol: float = 1e-9) -> bool:
+    direct_space_asu = asu_as_cctbx_recursive_data(direct_space_asu)
     n_params = len(build_first_orbit_parameterization(first_orbit)["forms"])
     A, d = _first_orbit_linear_forms(first_orbit)
     wrap_shifts = [np.array(shift, dtype=float) for shift in _candidate_wraps(A, d)]
@@ -330,6 +337,7 @@ def first_orbit_can_hit_asu(first_orbit: str, direct_space_asu: dict, tol: float
 
 
 def first_orbit_index_hitting_asu(orbit_xyz: list[str], direct_space_asu: dict, tol: float = 1e-9) -> int | None:
+    direct_space_asu = asu_as_cctbx_recursive_data(direct_space_asu)
     for idx, first_orbit in enumerate(orbit_xyz):
         if first_orbit_can_hit_asu(first_orbit, direct_space_asu, tol=tol):
             return idx

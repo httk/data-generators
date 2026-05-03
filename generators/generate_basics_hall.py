@@ -52,6 +52,11 @@ try:
 except ModuleNotFoundError:
     from asu_branch_feasibility import first_orbit_index_hitting_asu
 
+try:
+    from generators.asu import extract_bounded_asu
+except ModuleNotFoundError:
+    from asu import extract_bounded_asu
+
 
 _SIGNED_PERMUTATION_CB_OPS = tuple(
     (
@@ -2971,36 +2976,6 @@ def _frac_string(value):
     return f"{frac.numerator}/{frac.denominator}"
 
 
-def _serialize_asu_expr(expr):
-    if expr is None:
-        return None
-
-    if hasattr(expr, "lhs") and hasattr(expr, "rhs") and hasattr(expr, "op"):
-        return {
-            "kind": "expr",
-            "ascii": str(expr),
-            "xyz": expr.as_xyz(),
-            "op": str(expr.op),
-            "lhs": _serialize_asu_expr(expr.lhs),
-            "rhs": _serialize_asu_expr(expr.rhs),
-        }
-
-    return _serialize_asu_cut(expr)
-
-
-def _serialize_asu_cut(cut):
-    return {
-        "kind": "cut",
-        "ascii": str(cut),
-        "xyz": cut.as_xyz(),
-        "inclusive": bool(cut.inclusive),
-        "base_symbol": cut.base_symbol(),
-        "normal": [_frac_string(value) for value in cut.n],
-        "const": _frac_string(cut.c),
-        "condition": _serialize_asu_expr(cut.cut_expr),
-    }
-
-
 def _asu_cuts_ascii(cuts):
     return "; ".join(cut.as_xyz() for cut in cuts)
 
@@ -3076,15 +3051,6 @@ def _asu_str_to_unicode(text):
     out = re.sub(r"\s*&\s*", "; ", out)
     out = re.sub(r"\s+", " ", out).strip()
     return out
-
-
-def _extract_asu(sgi):
-    asu = sgi.direct_space_asu()
-    shape_only = asu.shape_only()
-    return {
-        "cuts": [_serialize_asu_cut(cut) for cut in asu.cuts],
-        "shape_only_cuts": [_serialize_asu_cut(cut) for cut in shape_only.cuts],
-    }
 
 
 def _extract_setting_from_universal_hm(universal_hm: str) -> str:
@@ -3198,7 +3164,7 @@ def extract_sg_properties(sgi):
         "is_enantiomorphic": bool(sg_type.is_enantiomorphic()),
         "is_reference_setting": bool(sgi.is_reference_setting()),
         # Asymmetric unit
-        "asu":  _extract_asu(sgi),
+        "asu":  extract_bounded_asu(sgi),
         "asu_str": asu_str,
         "asu_markup": _string_markup(
             latex=_asu_str_to_latex(asu_str),
