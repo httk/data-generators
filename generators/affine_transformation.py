@@ -5,8 +5,8 @@ from __future__ import annotations
 from copy import deepcopy
 
 
-_MATRIX_KEYS = ("matrix", "pmat", "rmat")
-_VECTOR_KEYS = ("vector", "pvec", "tvec")
+_MATRIX_KEYS = ("matrix", "pmat", "rmat", "P")
+_VECTOR_KEYS = ("vector", "pvec", "tvec", "p")
 _AFFINE_CORE_KEYS = {
     "affine_transformation",
     "matrix",
@@ -15,6 +15,8 @@ _AFFINE_CORE_KEYS = {
     "pvec",
     "rmat",
     "tvec",
+    "P",
+    "p",
     "xyz",
     "det",
     "rmat_det",

@@ -2475,7 +2475,7 @@ def wyckoff_for_hall(hall_key, sgi):
     sg = sgi.type().group()
     ita = sgi.type().number()
     wt = sgi.wyckoff_table()
-    direct_space_asu = _extract_asu(sgi)
+    direct_space_asu = extract_bounded_asu(sgi)
     centering_offsets = _centering_offsets(sg)
 
     wyckoff = {}

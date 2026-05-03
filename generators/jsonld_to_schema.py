@@ -167,6 +167,9 @@ def schema_for_payload_field(
     if isinstance(entry, Mapping):
         nested_context = entry.get("@context")
         container = entry.get("@container")
+        iri = entry.get("@id")
+        if is_iri(iri, schema_base):
+            return {"$ref": iri_to_schema_ref(iri)}
 
     if isinstance(value, list):
         if isinstance(nested_context, Mapping):

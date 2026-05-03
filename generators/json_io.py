@@ -490,12 +490,26 @@ _SCOPED_COLLECTION_FIELDS = {
 }
 
 
+def _provider_entrytype_for_field(field: str) -> str | None:
+    """Return the Anyterial entry type that defines ``field``.
+
+    Shared names intentionally resolve to ``spacegroups`` by default for
+    unscoped compatibility, while collection-scoped contexts pass an explicit
+    entry type when they need point-group meanings.
+    """
+    for candidate in ("spacegroups", "pointgroups"):
+        if field in _provider_fields(candidate):
+            return candidate
+    return None
+
+
 def _inject_collection_terms(context: dict | list, collections: dict[str, object]):
     known_fields = _provider_symmetry_fields()
     collection_terms = {}
     for k, value in collections.items():
+        entrytype = _provider_entrytype_for_field(k)
         term = {
-            "@id": _provider_field_iri(k) if k in known_fields else k,
+            "@id": _provider_field_iri(k, entrytype) if entrytype else k,
         }
         if isinstance(value, dict):
             term["@container"] = "@id"
@@ -509,6 +523,10 @@ def _inject_collection_terms(context: dict | list, collections: dict[str, object
                     field: _provider_field_iri(field, entrytype)
                     for field in sorted(scoped_fields)
                 }
+        else:
+            scoped_context = _collection_scoped_context(value, entrytype)
+            if scoped_context:
+                term["@context"] = scoped_context
         collection_terms[k] = term
     if isinstance(context, list):
         return [*context, collection_terms]
@@ -517,8 +535,38 @@ def _inject_collection_terms(context: dict | list, collections: dict[str, object
     return context
 
 
-def _inject_id_map_terms(context: dict | list, collection_keys: tuple[str, ...]):
-    return _inject_collection_terms(context, {key: {} for key in collection_keys})
+def _collection_item_field_names(value) -> set[str]:
+    """Return first-level object fields in a list or id-map collection."""
+    fields: set[str] = set()
+    if isinstance(value, list):
+        iterable = value
+    elif isinstance(value, dict):
+        iterable = value.values()
+    else:
+        return fields
+    for item in iterable:
+        if isinstance(item, dict):
+            fields.update(
+                key
+                for key in item
+                if isinstance(key, str)
+                and not key.startswith("@")
+                and _looks_like_field_name(key)
+            )
+    return fields
+
+
+def _collection_scoped_context(value, entrytype: str | None = None) -> dict[str, str]:
+    """Build a scoped term map for fields emitted inside one collection."""
+    out: dict[str, str] = {}
+    for field in sorted(_collection_item_field_names(value)):
+        if entrytype is not None and field in _provider_fields(entrytype):
+            out[field] = _provider_field_iri(field, entrytype)
+        else:
+            provider_entrytype = _provider_entrytype_for_field(field)
+            if provider_entrytype is not None:
+                out[field] = _provider_field_iri(field, provider_entrytype)
+    return out
 
 
 ANYTERIAL_PROPERTY_BASES = {
@@ -606,30 +654,6 @@ def anyterial_symmetry_context(*fields: str) -> dict[str, str]:
 _FIELD_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _HALL_KEY_RE = re.compile(r"^-?[pabcifr](?:_|$).*[0-9-]", re.IGNORECASE)
 
-_KEYED_MAP_FIELDS = {
-    "entries",
-    "items",
-    "spacegroup_symbols",
-    "spacegroups",
-    "pointgroups",
-    "affine_normalizer_coset_data",
-    "transformations_per_hall",
-    "transformations_per_it_number",
-    "wyckoff",
-    "wyckoff_sets",
-    "wyckoff_splitting",
-    "baernighausen",
-    "maximal_subgroup_relations",
-    "backward_lift_criteria",
-    "isomorphic_subgroups",
-    "continuous_normalizer",
-    "euclidean_normalizer",
-    "orthogonal_affine_normalizer",
-    "affine_normalizer",
-    "orthogonal_affine_normalizer_cosets",
-    "affine_normalizer_cosets",
-}
-
 _INDEX_COLLECTION_FIELDS = {
     "index_hall_entry_to_spacegroups",
     "index_hall_entry_to_spacegroup_symbols",
@@ -644,18 +668,6 @@ _INDEX_COLLECTION_FIELDS = {
 }
 
 
-def _context_terms(context) -> set[str]:
-    terms: set[str] = set()
-    if isinstance(context, list):
-        for item in context:
-            terms.update(_context_terms(item))
-    elif isinstance(context, dict):
-        for key in context:
-            if isinstance(key, str) and _FIELD_NAME_RE.match(key):
-                terms.add(key)
-    return terms
-
-
 def _looks_like_field_name(key) -> bool:
     if not isinstance(key, str) or not _FIELD_NAME_RE.match(key):
         return False
@@ -667,53 +679,6 @@ def _looks_like_field_name(key) -> bool:
     if len(key) == 1:
         return False
     return True
-
-
-def _collect_payload_fields(obj, *, include_current_keys: bool = True) -> set[str]:
-    fields: set[str] = set()
-    if isinstance(obj, list):
-        for item in obj:
-            fields.update(_collect_payload_fields(item, include_current_keys=True))
-        return fields
-    if not isinstance(obj, dict):
-        return fields
-
-    for key, value in obj.items():
-        if not isinstance(key, str) or key.startswith("@"):
-            continue
-        if include_current_keys and _looks_like_field_name(key):
-            fields.add(key)
-
-        if key in _KEYED_MAP_FIELDS and isinstance(value, dict):
-            for child in value.values():
-                fields.update(
-                    _collect_payload_fields(child, include_current_keys=True)
-                )
-        elif key == "items" and isinstance(value, list):
-            fields.update(_collect_payload_fields(value, include_current_keys=True))
-        else:
-            fields.update(_collect_payload_fields(value, include_current_keys=True))
-    return fields
-
-
-def _add_fallback_context_terms(context, payload):
-    """Add JSON-LD terms only for provider-defined symmetry fields."""
-    fields = _collect_payload_fields(payload)
-    for collection_key in _SCOPED_COLLECTION_ENTRYTYPES:
-        if collection_key in payload:
-            fields -= _collect_payload_fields(payload[collection_key])
-    known_fields = _provider_symmetry_fields()
-    missing = {
-        field: _provider_field_iri(field)
-        for field in sorted((fields & known_fields) - _context_terms(context))
-    }
-    if not missing:
-        return context
-    if isinstance(context, list):
-        return [*context, missing]
-    if isinstance(context, dict):
-        return {**missing, **context}
-    return missing
 
 
 def _build_jsonld_header(
@@ -871,9 +836,11 @@ def write_jsonld_entries(
         description=description,
         dataset_id=dataset_id,
     )
-    payload["@context"] = _inject_id_map_terms(payload["@context"], (payload_field,))
+    payload["@context"] = _inject_collection_terms(
+        payload["@context"],
+        {payload_field: entries},
+    )
     payload["data"] = {payload_field: entries}
-    payload["@context"] = _add_fallback_context_terms(payload["@context"], payload)
     write_json(path, payload, pretty=pretty, ensure_ascii=ensure_ascii)
 
 
@@ -916,10 +883,6 @@ def write_jsonld_collections(
     payload["data"] = data_collections
     if index_collections:
         payload["indicies"] = index_collections
-    payload["@context"] = _add_fallback_context_terms(
-        payload["@context"],
-        {**payload, "indicies": {}},
-    )
     write_json(path, payload, pretty=pretty, ensure_ascii=ensure_ascii)
 
 

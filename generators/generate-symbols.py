@@ -9,7 +9,6 @@ from pathlib import Path
 from cctbx import sgtbx
 
 from json_io import (
-    _add_fallback_context_terms,
     _build_jsonld_header,
     _inject_collection_terms,
     load_json,
@@ -210,10 +209,6 @@ def main() -> int:
             index_setting_it_nc_to_spacegroup_symbols
         ),
     }
-    payload["@context"] = _add_fallback_context_terms(
-        payload["@context"],
-        {**payload, "indicies": {}},
-    )
     write_json(out_path, payload, pretty=args.pretty, ensure_ascii=False)
     print(f"Wrote {out_path} ({len(items)} space-group symbol rows)")
     return 0
