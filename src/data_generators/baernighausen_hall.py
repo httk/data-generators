@@ -69,8 +69,8 @@ def _get_sg_data():
         candidates = [
             Path(__file__).parent / "symmetry_basics.json.gz",
             Path(__file__).parent / "symmetry_basics.json",
-            Path(__file__).resolve().parent.parent / "data" / "symmetry_basics.json.gz",
-            Path(__file__).resolve().parent.parent / "data" / "symmetry_basics.json",
+            Path(__file__).resolve().parents[2] / "data" / "symmetry_basics.json.gz",
+            Path(__file__).resolve().parents[2] / "data" / "symmetry_basics.json",
         ]
         for data_path in candidates:
             if data_path.exists():
@@ -78,7 +78,7 @@ def _get_sg_data():
                 break
         if _SG_DATA is None:
             raise FileNotFoundError(
-                "Could not locate symmetry_basics.json in generators/ or data/."
+                "Could not locate symmetry_basics.json in the package source directory or data/."
             )
     return _SG_DATA
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -9,9 +10,14 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-JSONLD_SCHEMA_GENERATOR = ROOT / "generators" / "jsonld_to_schema.py"
-SCHEMA_VALIDATOR = ROOT / "generators" / "validate_dataset_schemas.py"
+SRC = ROOT / "src"
 GOOD_DATASET = ROOT / "data" / "symmetry_basics.json.gz"
+
+
+def _subprocess_env() -> dict[str, str]:
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(SRC)
+    return env
 
 
 def _load_json_gz(path: Path) -> dict:
@@ -28,12 +34,14 @@ def _generate_schema(temp_data: Path, schema_path: Path) -> None:
     schema_result = subprocess.run(
         [
             sys.executable,
-            str(JSONLD_SCHEMA_GENERATOR),
+            "-m",
+            "data_generators.jsonld_to_schema",
             str(temp_data),
             "--output",
             str(schema_path),
         ],
         cwd=ROOT,
+        env=_subprocess_env(),
         check=False,
         capture_output=True,
         text=True,
@@ -46,7 +54,8 @@ def _run_validator(data_dir: Path, schema_dir: Path) -> subprocess.CompletedProc
     return subprocess.run(
         [
             sys.executable,
-            str(SCHEMA_VALIDATOR),
+            "-m",
+            "data_generators.validate_dataset_schemas",
             "--data-dir",
             str(data_dir),
             "--schema-dir",
@@ -55,6 +64,7 @@ def _run_validator(data_dir: Path, schema_dir: Path) -> subprocess.CompletedProc
             "symmetry_basics.json.gz",
         ],
         cwd=ROOT,
+        env=_subprocess_env(),
         check=False,
         capture_output=True,
         text=True,

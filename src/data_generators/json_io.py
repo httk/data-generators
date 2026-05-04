@@ -775,7 +775,7 @@ def _git_describe() -> str | None:
 
 
 def _repo_root() -> Path:
-    return Path(__file__).resolve().parents[1]
+    return Path(__file__).resolve().parents[2]
 
 
 @functools.lru_cache(maxsize=1)

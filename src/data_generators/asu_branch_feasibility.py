@@ -11,10 +11,7 @@ from typing import Any, cast
 import numpy as np
 from scipy.optimize import linprog
 
-try:
-    from generators.asu import asu_as_cctbx_recursive_data
-except ModuleNotFoundError:
-    from asu import asu_as_cctbx_recursive_data
+from data_generators.asu import asu_as_cctbx_recursive_data
 
 
 VARS = ("x", "y", "z")

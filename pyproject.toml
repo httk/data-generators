@@ -27,8 +27,12 @@ creator = "Rickard Armiento"
 license = "https://creativecommons.org/licenses/by/4.0/"
 generated_by = "https://github.com/httk/data-generator"
 
+[tool.setuptools.package-data]
+data_generators = ["*.json", "*.md"]
+
 [tool.setuptools.packages.find]
-include = ["generators*"]
+where = ["src"]
+include = ["data_generators*"]
 
 [project.optional-dependencies]
 dev = [
@@ -42,19 +46,19 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]
+pythonpath = ["src"]
 
 [tool.isort]
 profile = "black"
-src_paths = ["generators", "tests"]
+src_paths = ["src", "tests"]
 
 [tool.ruff]
 target-version = "py311"
 line-length = 120
-src = ["generators", "tests"]
+src = ["src", "tests"]
 include = [
   "baernighausen_examples.py",
-  "generators/**/*.py",
+  "src/**/*.py",
   "tests/**/*.py",
 ]
 exclude = [
@@ -82,7 +86,7 @@ extend-exclude = '''
 pythonVersion = "3.11"
 include = [
   "baernighausen_examples.py",
-  "generators",
+  "src",
   "tests",
 ]
 exclude = [
@@ -94,20 +98,19 @@ exclude = [
   "schemas",
 ]
 reportMissingImports = true
-extraPaths = [".", "generators"]
+extraPaths = ["src"]
 
 [tool.mypy]
 python_version = "3.11"
 files = [
   "baernighausen_examples.py",
-  "generators",
+  "src",
   "tests",
 ]
-mypy_path = ["."]
+mypy_path = ["src"]
 namespace_packages = true
 explicit_package_bases = true
 warn_unused_ignores = true
-disable_error_code = ["import-not-found", "import-untyped", "no-redef"]
 exclude = '''(?x)^(
   build-data/
   | data/

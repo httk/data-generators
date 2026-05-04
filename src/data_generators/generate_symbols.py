@@ -1,4 +1,4 @@
-"""generate-symbols.py
+"""generate_symbols.py
 """
 
 from __future__ import annotations
@@ -8,7 +8,7 @@ from pathlib import Path
 
 from cctbx import sgtbx
 
-from json_io import (
+from data_generators.json_io import (
     _build_jsonld_header,
     _inject_collection_terms,
     load_json,

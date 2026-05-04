@@ -8,7 +8,7 @@ yields 530 iterator rows. The 3 SG 68 origin-choice-1 pairs that share an
 identical Hall symbol (Ccca/Cccb, Abaa/Acaa, Bbcb/Bbab) collapse by Hall key,
 so the output contains 527 Hall-keyed space-group entries.
 
-HM symbols are primarily sourced from generators/symbols_source.json, which is
+HM symbols are primarily sourced from src/data_generators/symbols_source.json, which is
 derived from the ITA 1.5.4.4 reference table. Modern e-glide spellings are
 handled in the symbol pipeline. Duplicate SG 68 iterator names are still kept
 as aliases when cctbx exposes multiple names for the same Hall key; the older
@@ -35,27 +35,15 @@ from cctbx.sgtbx import harker
 import numpy as np
 import spglib
 
-from json_io import (
+from data_generators.json_io import (
     load_json,
     resolve_output_path,
     write_jsonld_collections,
 )
-from spglib_default_settings import SPGLIB_SETTINGS
-
-try:
-    from generators.affine_transformation import wrap_op
-except ModuleNotFoundError:
-    from affine_transformation import wrap_op
-
-try:
-    from generators.asu_branch_feasibility import first_orbit_index_hitting_asu
-except ModuleNotFoundError:
-    from asu_branch_feasibility import first_orbit_index_hitting_asu
-
-try:
-    from generators.asu import extract_bounded_asu
-except ModuleNotFoundError:
-    from asu import extract_bounded_asu
+from data_generators.spglib_default_settings import SPGLIB_SETTINGS
+from data_generators.affine_transformation import wrap_op
+from data_generators.asu_branch_feasibility import first_orbit_index_hitting_asu
+from data_generators.asu import extract_bounded_asu
 
 
 _SIGNED_PERMUTATION_CB_OPS = tuple(

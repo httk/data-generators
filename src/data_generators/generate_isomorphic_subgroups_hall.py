@@ -50,14 +50,14 @@ import numpy as np
 
 
 _GEN_DIR = Path(__file__).resolve().parent
-_ROOT = _GEN_DIR.parent
+_ROOT = _GEN_DIR.parents[1]
 _DATA_DIR = _ROOT / "data"
 
 sys.path.insert(0, str(_ROOT))
 
-from generators import baernighausen as _bh
-from generators.affine_transformation import wrap_basis_transform
-from json_io import load_symmetry_basics, resolve_output_path, write_jsonld_entries
+from data_generators import baernighausen as _bh
+from data_generators.affine_transformation import wrap_basis_transform
+from data_generators.json_io import load_symmetry_basics, resolve_output_path, write_jsonld_entries
 
 
 # Worker globals

@@ -58,13 +58,13 @@ from pathlib import Path
 
 
 _GEN_DIR = Path(__file__).resolve().parent
-_ROOT = _GEN_DIR.parent
+_ROOT = _GEN_DIR.parents[1]
 _DATA_DIR = _ROOT / "data"
 
 sys.path.insert(0, str(_ROOT))
 
-from generators.baernighausen import baernighausen_choice_pairs
-from json_io import load_json, resolve_output_path, write_json
+from data_generators.baernighausen import baernighausen_choice_pairs
+from data_generators.json_io import load_json, resolve_output_path, write_json
 
 
 def _parse_args():

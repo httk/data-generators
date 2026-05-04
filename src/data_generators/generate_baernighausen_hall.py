@@ -71,22 +71,22 @@ from fractions import Fraction
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
-# Path setup: allow running from data/ with script in generators/
+# Path setup: allow running from data/ through ``python -m data_generators...``.
 # ---------------------------------------------------------------------------
 
-_GEN_DIR = Path(__file__).resolve().parent   # generators/
-_ROOT    = _GEN_DIR.parent                   # project root
+_GEN_DIR = Path(__file__).resolve().parent   # src/data_generators/
+_ROOT    = _GEN_DIR.parents[1]                   # project root
 sys.path.insert(0, str(_ROOT))
 
 # ---------------------------------------------------------------------------
 # Module imports (after path setup)
 # ---------------------------------------------------------------------------
 
-import generators.baernighausen_hall as _bnh_mod
-from generators.affine_transformation import normalize_affine_tree
-from generators.baernighausen      import baernighausen_step as _orig_std_step
-from generators.baernighausen_hall import baernighausen_step_hall
-from json_io import load_json, load_symmetry_basics, resolve_output_path, write_jsonld_entries
+import data_generators.baernighausen_hall as _bnh_mod
+from data_generators.affine_transformation import normalize_affine_tree
+from data_generators.baernighausen      import baernighausen_step as _orig_std_step
+from data_generators.baernighausen_hall import baernighausen_step_hall
+from data_generators.json_io import load_json, load_symmetry_basics, resolve_output_path, write_jsonld_entries
 
 # ---------------------------------------------------------------------------
 # Performance: cache baernighausen_step and _cb_op_matrices.
@@ -269,7 +269,7 @@ def main():
     sg_data = load_symmetry_basics(sg_json_path)
 
     # Inject the already-loaded data so baernighausen_hall doesn't try to
-    # resolve it from a path relative to the generators/ source directory.
+    # resolve it from a path relative to the package source directory.
     _bnh_mod._SG_DATA = sg_data
 
     hall_keys = list(sg_data.keys())

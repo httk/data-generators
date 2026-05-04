@@ -35,7 +35,7 @@ from pathlib import Path
 
 from cctbx import sgtbx
 
-from json_io import load_symmetry_basics, resolve_output_path, write_jsonld_collections
+from data_generators.json_io import load_symmetry_basics, resolve_output_path, write_jsonld_collections
 
 
 # ---------------------------------------------------------------------------

@@ -40,13 +40,13 @@ from cctbx import sgtbx
 
 
 _GEN_DIR = Path(__file__).resolve().parent
-_ROOT = _GEN_DIR.parent
+_ROOT = _GEN_DIR.parents[1]
 _DATA_DIR = _ROOT / "data"
 
 sys.path.insert(0, str(_ROOT))
 
-from generators.generate_basics_hall import VARS, parse_linear
-from json_io import load_symmetry_basics, resolve_output_path, write_jsonld_entries
+from data_generators.generate_basics_hall import VARS, parse_linear
+from data_generators.json_io import load_symmetry_basics, resolve_output_path, write_jsonld_entries
 
 
 def _parse_args():

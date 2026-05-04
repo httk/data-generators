@@ -10,7 +10,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from json_io import (
+from data_generators.json_io import (
     load_json,
     load_symmetry_basics,
     resolve_output_path,

@@ -52,14 +52,14 @@ from pathlib import Path
 
 
 _GEN_DIR = Path(__file__).resolve().parent
-_ROOT = _GEN_DIR.parent
+_ROOT = _GEN_DIR.parents[1]
 _DATA_DIR = _ROOT / "data"
 
 sys.path.insert(0, str(_ROOT))
 
-from generators.baernighausen import baernighausen_step
-from generators.affine_transformation import normalize_affine_tree
-from json_io import load_json, resolve_output_path, write_jsonld_entries
+from data_generators.baernighausen import baernighausen_step
+from data_generators.affine_transformation import normalize_affine_tree
+from data_generators.json_io import load_json, resolve_output_path, write_jsonld_entries
 
 
 def _parse_args():

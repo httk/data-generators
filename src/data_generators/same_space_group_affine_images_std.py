@@ -32,7 +32,7 @@ from __future__ import annotations
 
 from fractions import Fraction
 
-from generators.affine_transformation import (
+from data_generators.affine_transformation import (
     affine_matrix,
     affine_vector,
     wrap_basis_transform,

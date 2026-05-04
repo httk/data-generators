@@ -25,7 +25,7 @@ TOL = 0.0
 
 
 def _repo_root() -> Path:
-    return Path(__file__).resolve().parents[1]
+    return Path(__file__).resolve().parents[2]
 
 
 def _load_json(path: Path) -> Any:

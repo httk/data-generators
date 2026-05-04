@@ -7,7 +7,7 @@ from typing import Any
 
 from cctbx import sgtbx
 
-from generators.asu import (
+from data_generators.asu import (
     bounded_asu_to_cctbx_recursive_data,
     cctbx_recursive_asu_data,
     extract_bounded_asu,

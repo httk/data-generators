@@ -16,7 +16,7 @@ try:
 except ImportError as exc:  # pragma: no cover
     raise SystemExit("jsonschema is required for validate_dataset_schemas.py") from exc
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DATA_DIR = ROOT / "data"
 DEFAULT_SCHEMA_DIR = ROOT / "schemas"
 DEFAULT_DEFS_DIR = ROOT / "dependencies" / "schemas" / "anyterial-schemas" / "defs" / "v0.1"

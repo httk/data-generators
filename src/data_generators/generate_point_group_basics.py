@@ -30,11 +30,8 @@ import numpy as np
 
 import spgrep
 
-try:
-    from generators.affine_transformation import wrap_op
-except ModuleNotFoundError:
-    from affine_transformation import wrap_op
-from json_io import resolve_output_path, write_jsonld_entries
+from data_generators.affine_transformation import wrap_op
+from data_generators.json_io import resolve_output_path, write_jsonld_entries
 
 
 # ---------------------------------------------------------------------------

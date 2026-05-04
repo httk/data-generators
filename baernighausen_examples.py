@@ -4,10 +4,10 @@ Simple demonstration of baernighausen_step().
 
 Usage:
     source .venv/bin/activate
-    python baernighausen_examples.py
+    PYTHONPATH=src python baernighausen_examples.py
 """
 
-from generators.baernighausen import baernighausen_step
+from data_generators.baernighausen import baernighausen_step
 
 
 def show(from_sg, to_sg, label=""):

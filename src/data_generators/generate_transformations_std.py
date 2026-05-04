@@ -33,14 +33,14 @@ from pathlib import Path
 import sys
 
 _GEN_DIR = Path(__file__).resolve().parent
-_ROOT = _GEN_DIR.parent
+_ROOT = _GEN_DIR.parents[1]
 sys.path.insert(0, str(_ROOT))
 
-from generators.same_space_group_affine_images_std import (
+from data_generators.same_space_group_affine_images_std import (
     build_same_space_group_affine_images_std,
 )
-from generators.affine_transformation import normalize_affine_tree, target_transform_groups
-from json_io import (
+from data_generators.affine_transformation import normalize_affine_tree, target_transform_groups
+from data_generators.json_io import (
     load_json,
     load_symmetry_basics,
     resolve_output_path,

@@ -106,7 +106,7 @@ indices. Each item contains:
 - `hm_extended`
 - optional `hm_short_old`, `hm_full_old`, `hm_extended_old`
 
-The generator input for this file is `generators/symbols_source.json`.
+The generator input for this file is `src/data_generators/symbols_source.json`.
 
 ### `data/maximal_subgroup_relations.json.gz`
 

@@ -6,9 +6,9 @@ from fractions import Fraction
 
 from cctbx import sgtbx, uctbx
 import numpy as np
-from json_io import resolve_output_path, write_json
+from data_generators.json_io import resolve_output_path, write_json
 
-from generate_basics_hall import (
+from data_generators.generate_basics_hall import (
     VARS,
     parse_linear,
     gauss_solve_rational,

@@ -49,18 +49,18 @@ from pathlib import Path
 
 
 _GEN_DIR = Path(__file__).resolve().parent
-_ROOT = _GEN_DIR.parent
+_ROOT = _GEN_DIR.parents[1]
 _DATA_DIR = _ROOT / "data"
 
 sys.path.insert(0, str(_ROOT))
 
-from generators.backward_lift_criteria import (
+from data_generators.backward_lift_criteria import (
     convert_for_json,
     generate_backward_criteria_for_transform,
     resolve_reference_hall,
 )
-from generators.affine_transformation import affine_matrix, affine_vector, wrap_basis_transform
-from json_io import (
+from data_generators.affine_transformation import affine_matrix, affine_vector, wrap_basis_transform
+from data_generators.json_io import (
     load_json,
     load_symmetry_basics,
     resolve_output_path,

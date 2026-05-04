@@ -49,29 +49,29 @@ from cctbx import sgtbx  # must be imported before numpy
 import numpy as np
 
 _GEN_DIR = Path(__file__).resolve().parent
-_ROOT = _GEN_DIR.parent
+_ROOT = _GEN_DIR.parents[1]
 sys.path.insert(0, str(_ROOT))
 
-from json_io import (
+from data_generators.json_io import (
     load_json,
     load_symmetry_basics,
     resolve_output_path,
     std_to_hall_from_symmetry_basics,
     write_jsonld_collections,
 )
-from generators.affine_transformation import (
+from data_generators.affine_transformation import (
     affine_matrix,
     normalize_affine_tree,
     target_transform_groups,
     wrap_basis_transform,
     wrap_op,
 )
-from generators.hall_to_it_std_transform import (
+from data_generators.hall_to_it_std_transform import (
     build_hall_to_it_std_transform,
 )
 
 _GEN_DIR = Path(__file__).resolve().parent
-_ROOT = _GEN_DIR.parent
+_ROOT = _GEN_DIR.parents[1]
 _DATA_DIR = _ROOT / "data"
 
 _ROT_TYPE_LABELS = {

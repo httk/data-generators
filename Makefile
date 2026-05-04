@@ -1,5 +1,7 @@
 PYTHON ?= python3
-IT_EDITORIAL_TARGET := generators/baernighausen_IT_editorial_choices.json
+SRC_DIR := $(CURDIR)/src
+RUN_MODULE := PYTHONPATH=$(SRC_DIR) $(PYTHON) -m
+IT_EDITORIAL_TARGET := src/data_generators/baernighausen_IT_editorial_choices.json
 BUILD_DATA_DIR := build-data
 SCHEMA_DIR := schemas
 
@@ -20,13 +22,13 @@ schemas:
 		name=$$(basename "$$f"); \
 		stem=$${name%.json.gz}; \
 		stem=$${stem%.json}; \
-		$(PYTHON) generators/jsonld_to_schema.py "$$f" \
+		$(RUN_MODULE) data_generators.jsonld_to_schema "$$f" \
 			--output "$(SCHEMA_DIR)/$$stem.schema.json" \
 			--schema-base https://schemas.anyterial.se/defs/v0.1; \
 	done
 
 validate: schemas
-	$(PYTHON) generators/validate_dataset_schemas.py
+	$(RUN_MODULE) data_generators.validate_dataset_schemas
 
 test:
 	$(PYTHON) -m pytest
@@ -43,56 +45,56 @@ $(BUILD_DATA_DIR):
 	mkdir -p $(BUILD_DATA_DIR)
 
 data/spgpinfo_sitesym_orbits_affine.json.gz:
-	cd data && $(PYTHON) ../generators/cctbx_to_orbits_affine.py
+	cd data && $(RUN_MODULE) data_generators.cctbx_to_orbits_affine
 
 #echo '7ebc884a5f76eacdc511ff41573cfec15fa4f0d3a640ab16a78dca55963f19ef data/spgpinfo_sitesym_orbits_affine.json' | sha256sum -c -
 
 $(BUILD_DATA_DIR)/point_group_basics.json.gz: | $(BUILD_DATA_DIR)
-	cd data && $(PYTHON) ../generators/generate_point_group_basics.py --output ../$(BUILD_DATA_DIR)/point_group_basics.json.gz
+	cd data && $(RUN_MODULE) data_generators.generate_point_group_basics --output ../$(BUILD_DATA_DIR)/point_group_basics.json.gz
 
-data/symmetry_basics.json.gz: generators/symbols_source.json generators/hall_aliases.json $(BUILD_DATA_DIR)/point_group_basics.json.gz
-	cd data && $(PYTHON) ../generators/generate_basics_hall.py --point-group-basics ../$(BUILD_DATA_DIR)/point_group_basics.json.gz
+data/symmetry_basics.json.gz: src/data_generators/symbols_source.json src/data_generators/hall_aliases.json $(BUILD_DATA_DIR)/point_group_basics.json.gz
+	cd data && $(RUN_MODULE) data_generators.generate_basics_hall --point-group-basics ../$(BUILD_DATA_DIR)/point_group_basics.json.gz
 
-data/spacegroup_symbols.json.gz: generators/symbols_source.json
-	cd data && rm -f symbols.json symbols.json.gz && $(PYTHON) ../generators/generate-symbols.py
+data/spacegroup_symbols.json.gz: src/data_generators/symbols_source.json
+	cd data && rm -f symbols.json symbols.json.gz && $(RUN_MODULE) data_generators.generate_symbols
 
 data/maximal_subgroup_relations.json.gz: data/symmetry_basics.json.gz
-	cd data && $(PYTHON) ../generators/generate_maximal_subgroup_relations.py
+	cd data && $(RUN_MODULE) data_generators.generate_maximal_subgroup_relations
 
 $(BUILD_DATA_DIR)/baernighausen_std.json.gz: $(IT_EDITORIAL_TARGET) data/maximal_subgroup_relations.json.gz | $(BUILD_DATA_DIR)
-	cd data && $(PYTHON) ../generators/generate_baernighausen_std.py --output ../$(BUILD_DATA_DIR)/baernighausen_std.json.gz
+	cd data && $(RUN_MODULE) data_generators.generate_baernighausen_std --output ../$(BUILD_DATA_DIR)/baernighausen_std.json.gz
 
 $(BUILD_DATA_DIR)/baernighausen_hall.json.gz: $(IT_EDITORIAL_TARGET) data/maximal_subgroup_relations.json.gz data/symmetry_basics.json.gz | $(BUILD_DATA_DIR)
-	cd data && $(PYTHON) ../generators/generate_baernighausen_hall.py --output ../$(BUILD_DATA_DIR)/baernighausen_hall.json.gz
+	cd data && $(RUN_MODULE) data_generators.generate_baernighausen_hall --output ../$(BUILD_DATA_DIR)/baernighausen_hall.json.gz
 
 $(BUILD_DATA_DIR)/backward_lift_criteria_std.json.gz: $(BUILD_DATA_DIR)/baernighausen_std.json.gz data/symmetry_basics.json.gz | $(BUILD_DATA_DIR)
-	cd data && $(PYTHON) ../generators/generate_backward_lift_criteria_std.py \
+	cd data && $(RUN_MODULE) data_generators.generate_backward_lift_criteria_std \
 		--baernighausen-std ../$(BUILD_DATA_DIR)/baernighausen_std.json.gz \
 		--output ../$(BUILD_DATA_DIR)/backward_lift_criteria_std.json.gz
 
 $(BUILD_DATA_DIR)/isomorphic_subgroups_std.json.gz: | $(BUILD_DATA_DIR)
-	cd data && $(PYTHON) ../generators/generate_isomorphic_subgroups_std.py --output ../$(BUILD_DATA_DIR)/isomorphic_subgroups_std.json.gz
+	cd data && $(RUN_MODULE) data_generators.generate_isomorphic_subgroups_std --output ../$(BUILD_DATA_DIR)/isomorphic_subgroups_std.json.gz
 
 $(BUILD_DATA_DIR)/isomorphic_subgroups_hall.json.gz: | $(BUILD_DATA_DIR)
-	cd data && $(PYTHON) ../generators/generate_isomorphic_subgroups_hall.py --output ../$(BUILD_DATA_DIR)/isomorphic_subgroups_hall.json.gz
+	cd data && $(RUN_MODULE) data_generators.generate_isomorphic_subgroups_hall --output ../$(BUILD_DATA_DIR)/isomorphic_subgroups_hall.json.gz
 
 $(BUILD_DATA_DIR)/continuous_euclidean_normalizer_hall.json.gz: data/symmetry_basics.json.gz | $(BUILD_DATA_DIR)
-	cd data && $(PYTHON) ../generators/generate_continuous_euclidean_normalizer_hall.py --output ../$(BUILD_DATA_DIR)/continuous_euclidean_normalizer_hall.json.gz
+	cd data && $(RUN_MODULE) data_generators.generate_continuous_euclidean_normalizer_hall --output ../$(BUILD_DATA_DIR)/continuous_euclidean_normalizer_hall.json.gz
 
 data/transformations_hall.json.gz: data/symmetry_basics.json.gz $(BUILD_DATA_DIR)/continuous_euclidean_normalizer_hall.json.gz $(BUILD_DATA_DIR)/isomorphic_subgroups_hall.json.gz $(BUILD_DATA_DIR)/baernighausen_hall.json.gz
-	cd data && $(PYTHON) ../generators/generate_transformations_hall.py \
+	cd data && $(RUN_MODULE) data_generators.generate_transformations_hall \
 		--continuous-euclidean-normalizer ../$(BUILD_DATA_DIR)/continuous_euclidean_normalizer_hall.json.gz \
 		--isomorphic-subgroups ../$(BUILD_DATA_DIR)/isomorphic_subgroups_hall.json.gz \
 		--baernighausen ../$(BUILD_DATA_DIR)/baernighausen_hall.json.gz
 
 $(BUILD_DATA_DIR)/continuous_euclidean_normalizer_std.json.gz: data/transformations_hall.json.gz data/symmetry_basics.json.gz | $(BUILD_DATA_DIR)
-	cd data && $(PYTHON) ../generators/generate_continuous_euclidean_normalizer_std.py \
+	cd data && $(RUN_MODULE) data_generators.generate_continuous_euclidean_normalizer_std \
 		--transformations-hall transformations_hall.json.gz \
 		--symmetry-basics symmetry_basics.json.gz \
 		--output ../$(BUILD_DATA_DIR)/continuous_euclidean_normalizer_std.json.gz
 
 data/transformations_std.json.gz: $(BUILD_DATA_DIR)/baernighausen_std.json.gz $(BUILD_DATA_DIR)/backward_lift_criteria_std.json.gz $(BUILD_DATA_DIR)/isomorphic_subgroups_std.json.gz $(BUILD_DATA_DIR)/continuous_euclidean_normalizer_std.json.gz data/transformations_hall.json.gz data/symmetry_basics.json.gz
-	cd data && $(PYTHON) ../generators/generate_transformations_std.py \
+	cd data && $(RUN_MODULE) data_generators.generate_transformations_std \
 		--baernighausen-std ../$(BUILD_DATA_DIR)/baernighausen_std.json.gz \
 		--backward-lift-criteria-std ../$(BUILD_DATA_DIR)/backward_lift_criteria_std.json.gz \
 		--isomorphic-subgroups-std ../$(BUILD_DATA_DIR)/isomorphic_subgroups_std.json.gz \
@@ -101,17 +103,17 @@ data/transformations_std.json.gz: $(BUILD_DATA_DIR)/baernighausen_std.json.gz $(
 		--symmetry-basics symmetry_basics.json.gz
 
 data/affine_normalizer_cosets.json.gz: data/symmetry_basics.json.gz
-	cd data && $(PYTHON) ../generators/generate_affine_normalizer_cosets.py
+	cd data && $(RUN_MODULE) data_generators.generate_affine_normalizer_cosets
 
 format:
-	$(PYTHON) -m ruff check generators --select F401 --fix
-	$(PYTHON) -m isort generators
-	$(PYTHON) -m black generators
+	$(PYTHON) -m ruff check src tests --select F401 --fix
+	$(PYTHON) -m isort src tests
+	$(PYTHON) -m black src tests
 
 format-check:
-	$(PYTHON) -m ruff check generators
-	$(PYTHON) -m isort --check-only generators
-	$(PYTHON) -m black --check generators
+	$(PYTHON) -m ruff check src tests
+	$(PYTHON) -m isort --check-only src tests
+	$(PYTHON) -m black --check src tests
 
 typecheck_pyright:
 	$(PYTHON) -m pyright
@@ -120,4 +122,4 @@ typecheck:
 	$(PYTHON) -m mypy
 
 lint:
-	$(PYTHON) -m ruff check generators
+	$(PYTHON) -m ruff check src tests
