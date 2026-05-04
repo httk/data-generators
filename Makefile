@@ -22,7 +22,7 @@ schemas:
 		stem=$${stem%.json}; \
 		$(PYTHON) generators/jsonld_to_schema.py "$$f" \
 			--output "$(SCHEMA_DIR)/$$stem.schema.json" \
-			--schema-base https://schemas.anyterial.se/v0.1; \
+			--schema-base https://schemas.anyterial.se/defs/v0.1; \
 	done
 
 validate: schemas

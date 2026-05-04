@@ -570,8 +570,8 @@ def _collection_scoped_context(value, entrytype: str | None = None) -> dict[str,
 
 
 ANYTERIAL_PROPERTY_BASES = {
-    "spacegroups": "https://schemas.anyterial.se/v0.1/properties/spacegroups/",
-    "pointgroups": "https://schemas.anyterial.se/v0.1/properties/pointgroups/",
+    "spacegroups": "https://schemas.anyterial.se/defs/v0.1/properties/spacegroups/",
+    "pointgroups": "https://schemas.anyterial.se/defs/v0.1/properties/pointgroups/",
 }
 ANYTERIAL_SYMMETRY_PROPERTY_BASE = ANYTERIAL_PROPERTY_BASES["spacegroups"]
 

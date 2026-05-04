@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DATA_DIR = ROOT / "data"
 DEFAULT_SCHEMA_DIR = ROOT / "schemas"
 DEFAULT_DEFS_DIR = ROOT / "dependencies" / "schemas" / "anyterial-schemas" / "defs" / "v0.1"
-DEFAULT_SCHEMA_BASE = "https://schemas.anyterial.se/v0.1"
+DEFAULT_SCHEMA_BASE = "https://schemas.anyterial.se/defs/v0.1"
 
 
 def load_json(path: Path) -> Any:
