@@ -489,6 +489,12 @@ _SCOPED_COLLECTION_FIELDS = {
     },
 }
 
+ANYTERIAL_DATASET_BASE = "https://schemas.anyterial.se/defs/v0.1/datasets/"
+ANYTERIAL_DATASET_COLLECTIONS = {
+    "pointgroups": f"{ANYTERIAL_DATASET_BASE}pointgroups",
+    "spacegroups": f"{ANYTERIAL_DATASET_BASE}spacegroups",
+}
+
 
 def _provider_entrytype_for_field(field: str) -> str | None:
     """Return the Anyterial entry type that defines ``field``.
@@ -509,7 +515,10 @@ def _inject_collection_terms(context: dict | list, collections: dict[str, object
     for k, value in collections.items():
         entrytype = _provider_entrytype_for_field(k)
         term = {
-            "@id": _provider_field_iri(k, entrytype) if entrytype else k,
+            "@id": (
+                ANYTERIAL_DATASET_COLLECTIONS.get(k)
+                or (_provider_field_iri(k, entrytype) if entrytype else k)
+            ),
         }
         if isinstance(value, dict):
             term["@container"] = "@id"
