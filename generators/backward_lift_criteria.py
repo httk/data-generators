@@ -19,6 +19,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from fractions import Fraction
+from typing import Any, cast
 
 
 VARS = ("x", "y", "z")
@@ -144,7 +145,7 @@ def _matmul(A: list[list[Fraction]],
     cols = len(B[0])
     inner = len(B)
     return [
-        [sum(A[i][k] * B[k][j] for k in range(inner)) for j in range(cols)]
+        [sum((A[i][k] * B[k][j] for k in range(inner)), start=Fraction(0)) for j in range(cols)]
         for i in range(rows)
     ]
 
@@ -152,7 +153,7 @@ def _matmul(A: list[list[Fraction]],
 def _matvec(A: list[list[Fraction]], v: list[Fraction]) -> list[Fraction]:
     if not A:
         return []
-    return [sum(A[i][j] * v[j] for j in range(len(v))) for i in range(len(A))]
+    return [sum((A[i][j] * v[j] for j in range(len(v))), start=Fraction(0)) for i in range(len(A))]
 
 
 def _transpose(A: list[list[Fraction]]) -> list[list[Fraction]]:
@@ -257,7 +258,7 @@ def build_parametric_orbit(first_orbit: str) -> ParametricOrbit:
             component_map.append(None)
             continue
 
-        cvec = tuple(coeffs.get(var, Fraction(0)) for var in VARS)
+        cvec = cast(tuple[Fraction, Fraction, Fraction], tuple(coeffs.get(var, Fraction(0)) for var in VARS))
         for form_idx, (fvec, _fconst) in enumerate(forms):
             ratio = _proportional_ratio(cvec, fvec)
             if ratio is not None:
@@ -367,6 +368,7 @@ def _build_role_images(parent_rep: ParametricOrbit,
         )
         affine = [[Fraction(value) for value in row] for row in affine_json]
         if parent_orbit_affine_indices is not None:
+            assert parent_orbit_affines is not None
             orbit_idx = int(parent_orbit_affine_indices[piece_index])
             orbit_affine = [
                 [Fraction(value) for value in row]
@@ -440,6 +442,7 @@ def build_piece_role_image(parent_first_orbit: str,
     )
     affine = [[Fraction(value) for value in row] for row in affine_json]
     if parent_orbit_affines is not None:
+        assert parent_orbit_affines is not None
         orbit_affine = [
             [Fraction(value) for value in row]
             for row in parent_orbit_affines[parent_orbit_index]
@@ -515,7 +518,7 @@ def derive_constraints_from_split_images(parent_rep_vars: int,
         if not roles:
             continue
 
-        constraint = {
+        constraint: dict[str, Any] = {
             "roles": roles,
             "coeffs": coeffs,
             "target": [_normalize_mod1(target)],
@@ -529,7 +532,7 @@ def derive_constraints_from_split_images(parent_rep_vars: int,
         constraints.append(constraint)
 
     # De-duplicate and sort deterministically.
-    deduped = {}
+    deduped: dict[tuple[Any, ...], dict[str, Any]] = {}
     for constraint in constraints:
         key = (
             tuple((label, role_id) for label, role_id in constraint["roles"]),

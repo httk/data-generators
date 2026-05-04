@@ -148,7 +148,7 @@ def bounded_asu_to_cctbx_recursive_data(bounded: dict[str, Any]) -> dict[str, An
     planes = {plane["id"]: plane for plane in bounded["planes"]}
     rules = {level: {rule["id"]: rule for rule in bounded[f"{level}_rules"]} for level in ("face", "edge", "vertex")}
 
-    def expr_from_terms(terms: list[dict[str, Any]], op: str) -> dict[str, Any] | None:
+    def expr_from_terms(terms: list[dict[str, Any] | None], op: str) -> dict[str, Any] | None:
         out = terms[0] if terms else None
         for term in terms[1:]:
             out = {"kind": "expr", "op": op, "lhs": out, "rhs": term}

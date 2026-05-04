@@ -204,7 +204,7 @@ def _build_affine_images_for_ita(
         for item in isomorphic_subgroups_data[str(int(ita))]["items"]
     )
 
-    dedup = {}
+    dedup: dict[tuple, tuple] = {}
     for op in base_ops:
         dedup.setdefault(_op_key(op), op)
     for op1 in base_ops:

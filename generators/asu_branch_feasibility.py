@@ -6,6 +6,7 @@ import math
 import re
 from fractions import Fraction
 from itertools import product
+from typing import Any, cast
 
 import numpy as np
 from scipy.optimize import linprog
@@ -117,14 +118,14 @@ def _proportional_ratio(v1: tuple[Fraction, ...], v2: tuple[Fraction, ...]) -> F
 def build_first_orbit_parameterization(first_orbit: str) -> dict:
     parsed = [_parse_linear_expr(component) for component in first_orbit.split(",")]
     forms: list[tuple[tuple[Fraction, Fraction, Fraction], Fraction]] = []
-    components = []
+    components: list[dict[str, Any]] = []
 
     for coeffs, const in parsed:
         if not coeffs:
-            components.append({"form_idx": None, "ratio": Fraction(0), "const": const})
+            components.append({"form_idx": None, "ratio": None, "const": const})
             continue
 
-        cvec = tuple(coeffs.get(var, Fraction(0)) for var in VARS)
+        cvec = cast(tuple[Fraction, Fraction, Fraction], tuple(coeffs.get(var, Fraction(0)) for var in VARS))
         for form_idx, (fvec, fconst) in enumerate(forms):
             ratio = _proportional_ratio(cvec, fvec)
             if ratio is not None:
@@ -304,7 +305,7 @@ def _branch_states(expr: dict, desired_truth: bool, state, A: np.ndarray, shifte
 
 
 def _asu_feasible_for_wrapped_branch(A: np.ndarray, shifted_offset: np.ndarray, direct_space_asu: dict, tol: float) -> bool:
-    states = [([], [], A.shape[1])]
+    states: list[tuple[list[Any], list[Any], int]] = [([], [], A.shape[1])]
     for cut in direct_space_asu["cuts"]:
         next_states = []
         for state in states:

@@ -473,7 +473,7 @@ def _irrep_sort_key(
     k_real = 0 if (fs != 0 or dim > 1) else 1
 
     # A/B distinction (only meaningful for real 1D irreps)
-    k_ab = 0
+    k_ab: float = 0
     if principal_cn_idx is not None and dim == 1:
         chi_cn = chi[principal_cn_idx].real
         k_ab = 0 if chi_cn > 0.5 else (1 if chi_cn < -0.5 else 0.5)
@@ -481,7 +481,7 @@ def _irrep_sort_key(
         k_ab = 0  # All 1D in C1/Ci are A
 
     # Complex pair: E sub-number (E1 vs E2) then a/b within pair
-    k_e_complex = 0  # E1 before E2 for complex pairs
+    k_e_complex: float = 0  # E1 before E2 for complex pairs
     k_fs = 0  # a before b within pair
     if dim == 1 and fs == 0:
         # Complex pair member — use |χ(Cn)| to distinguish E1 vs E2
@@ -512,7 +512,7 @@ def _irrep_sort_key(
             k_b_axis = 3
 
     # For E1/E2 distinction (real irreps with dim=2)
-    k_e = 0
+    k_e: float = 0
     if dim == 2 and principal_cn_idx is not None:
         # E1 has |χ(Cn)| closer to dim, E2 has smaller
         k_e = -abs(chi[principal_cn_idx].real)  # negative so larger comes first
@@ -724,7 +724,7 @@ def _format_characters(chars: list[complex]) -> list:
     return result
 
 
-def _format_real(x: float) -> int | str:
+def _format_real(x: float) -> int | str | float:
     """Format a real number as int or fraction string."""
     rounded = round(x)
     if abs(x - rounded) < 1e-10:
@@ -746,7 +746,7 @@ def _format_irrational(x: float) -> str:
     # Try integer or simple fraction first
     result = _format_real(x)
     if isinstance(result, int):
-        return result
+        return str(result)
     if isinstance(result, str) and "/" in result:
         return result
 
@@ -755,7 +755,7 @@ def _format_irrational(x: float) -> str:
         if abs(abs(x) - val) < 1e-10:
             return rep if x > 0 else f"-{rep}"
 
-    return round(x, 10)
+    return str(round(x, 10))
 
 
 # ---------------------------------------------------------------------------
@@ -885,8 +885,10 @@ def _build_basis_functions(
         proj *= dim / order
         return proj
 
-    basis = {ir["label"]: {"linear": [], "rotation": [], "quadratic": []}
-             for ir in real_irreps}
+    basis: dict[str, dict[str, list[str]]] = {
+        ir["label"]: {"linear": [], "rotation": [], "quadratic": []}
+        for ir in real_irreps
+    }
 
     linear_names = ["x", "y", "z"]
     rotation_names = ["Rx", "Ry", "Rz"]

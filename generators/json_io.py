@@ -7,13 +7,10 @@ import gzip
 import json
 import re
 import subprocess
+import tomllib
 from datetime import datetime, timezone
 from pathlib import Path
-
-try:
-    import tomllib
-except ModuleNotFoundError:  # pragma: no cover - Python < 3.11 fallback
-    import tomli as tomllib
+from typing import Any
 
 
 def resolve_input_path(path: Path | str) -> Path:
@@ -43,7 +40,8 @@ def load_json(path: Path | str):
         payload = json.load(f)
     if isinstance(payload, dict) and isinstance(payload.get("data"), dict):
         data = payload["data"]
-        indicies = payload.get("indicies") if isinstance(payload.get("indicies"), dict) else {}
+        indicies_value = payload.get("indicies")
+        indicies = indicies_value if isinstance(indicies_value, dict) else {}
         if len(data) == 1 and isinstance(data.get("entries"), dict):
             return _denormalize_dynamic_lists(data["entries"])
         if len(data) == 1 and isinstance(data.get("hall_to_it_std_transform"), dict):
@@ -514,7 +512,7 @@ def _inject_collection_terms(context: dict | list, collections: dict[str, object
     collection_terms = {}
     for k, value in collections.items():
         entrytype = _provider_entrytype_for_field(k)
-        term = {
+        term: dict[str, Any] = {
             "@id": (
                 ANYTERIAL_DATASET_COLLECTIONS.get(k)
                 or (_provider_field_iri(k, entrytype) if entrytype else k)
@@ -550,7 +548,7 @@ def _collection_item_field_names(value) -> set[str]:
     if isinstance(value, list):
         iterable = value
     elif isinstance(value, dict):
-        iterable = value.values()
+        iterable = list(value.values())
     else:
         return fields
     for item in iterable:
@@ -932,6 +930,8 @@ def write_json(path: Path | str, payload, pretty: bool, ensure_ascii: bool = Fal
     path.parent.mkdir(parents=True, exist_ok=True)
     opener = gzip.open if path.suffix == ".gz" else open
     with opener(path, "wt", encoding="utf-8") as f:
-        dump_kwargs = {"indent": 2} if pretty else {"separators": (",", ":")}
-        json.dump(payload, f, ensure_ascii=ensure_ascii, **dump_kwargs)
+        if pretty:
+            json.dump(payload, f, ensure_ascii=ensure_ascii, indent=2)
+        else:
+            json.dump(payload, f, ensure_ascii=ensure_ascii, separators=(",", ":"))
         f.write("\n")

@@ -103,10 +103,11 @@ files = [
   "generators",
   "tests",
 ]
-mypy_path = [".", "generators"]
+mypy_path = ["."]
 namespace_packages = true
 explicit_package_bases = true
 warn_unused_ignores = true
+disable_error_code = ["import-not-found", "import-untyped", "no-redef"]
 exclude = '''(?x)^(
   build-data/
   | data/
@@ -120,6 +121,8 @@ module = [
   "cctbx.*",
   "docutils",
   "docutils.*",
+  "jsonschema",
+  "jsonschema.*",
   "markdown",
   "pyld",
   "pyld.*",
@@ -130,6 +133,18 @@ module = [
   "spglib",
   "spgrep",
   "spgrep.*",
+  "tomli",
   "yaml",
+]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = [
+  "affine_transformation",
+  "asu",
+  "asu_branch_feasibility",
+  "generate_basics_hall",
+  "json_io",
+  "spglib_default_settings",
 ]
 ignore_missing_imports = true

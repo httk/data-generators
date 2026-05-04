@@ -17,7 +17,7 @@ import sys
 from fractions import Fraction
 from itertools import product
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from cctbx import sgtbx
 
@@ -195,7 +195,7 @@ def _candidate_points() -> list[tuple[Fraction, Fraction, Fraction]]:
         Fraction(7, 8),
         Fraction(1),
     ]
-    return list(product(values, repeat=3))
+    return cast(list[tuple[Fraction, Fraction, Fraction]], list(product(values, repeat=3)))
 
 
 def _build_partial_bounded_candidate(asu: dict[str, Any]) -> dict[str, Any]:
@@ -288,7 +288,7 @@ def _build_partial_bounded_candidate(asu: dict[str, Any]) -> dict[str, Any]:
         }
         for i, cut in enumerate(asu["shape_only_cuts"])
     ]
-    candidate = {
+    candidate: dict[str, Any] = {
         "planes": list(planes.values()),
         "volume_cuts": volume_cuts,
         "face_rules": face_rules,
@@ -309,7 +309,7 @@ def bounded_asu_to_cctbx_recursive_data(bounded: dict[str, Any]) -> dict[str, An
     planes = {plane["id"]: plane for plane in bounded["planes"]}
     rules = {level: {rule["id"]: rule for rule in bounded[f"{level}_rules"]} for level in ("face", "edge", "vertex")}
 
-    def expr_from_terms(terms: list[dict[str, Any]], op: str) -> dict[str, Any] | None:
+    def expr_from_terms(terms: list[dict[str, Any] | None], op: str) -> dict[str, Any] | None:
         out = terms[0] if terms else None
         for term in terms[1:]:
             out = {"kind": "expr", "op": op, "lhs": out, "rhs": term}

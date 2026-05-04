@@ -122,7 +122,7 @@ def _inv_unimod(m):
 def _validate_reference_settings(spacegroup_data_path: Path):
     data = load_symmetry_basics(spacegroup_data_path)
 
-    refs = {}
+    refs: dict[int, int] = {}
     for payload in data.values():
         if not payload.get("is_reference_setting"):
             continue

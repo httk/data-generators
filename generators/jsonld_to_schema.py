@@ -90,7 +90,7 @@ def field_refs_from_context(context_obj: Mapping[str, Any], schema_base: str) ->
 
         if isinstance(value, Mapping):
             iri = value.get("@id")
-            if is_iri(iri, schema_base):
+            if isinstance(iri, str) and is_iri(iri, schema_base):
                 result[key] = {"$ref": iri_to_schema_ref(iri)}
 
     return result
@@ -126,11 +126,9 @@ def merged_example_schema(values) -> dict[str, Any]:
     if all(schema == first for schema in schemas):
         return first
     types = sorted(
-        {
-            schema.get("type")
-            for schema in schemas
-            if isinstance(schema.get("type"), str)
-        }
+        schema_type
+        for schema in schemas
+        if isinstance((schema_type := schema.get("type")), str)
     )
     if len(types) == 1:
         return {"type": types[0]}
@@ -168,7 +166,7 @@ def schema_for_payload_field(
         nested_context = entry.get("@context")
         container = entry.get("@container")
         iri = entry.get("@id")
-        if is_iri(iri, schema_base):
+        if isinstance(iri, str) and is_iri(iri, schema_base):
             return {"$ref": iri_to_schema_ref(iri)}
 
     if isinstance(value, list):
@@ -194,15 +192,15 @@ def schema_for_payload_field(
     if isinstance(value, dict):
         if container == "@id":
             if isinstance(nested_context, Mapping):
-                item_schema: dict[str, Any] = {
+                mapped_item_schema: dict[str, Any] = {
                     "type": "object",
                     "properties": field_refs_from_context(nested_context, schema_base),
                 }
                 if not allow_unknown_payload_properties:
-                    item_schema["unevaluatedProperties"] = False
+                    mapped_item_schema["unevaluatedProperties"] = False
                 return {
                     "type": "object",
-                    "additionalProperties": item_schema,
+                    "additionalProperties": mapped_item_schema,
                 }
             return {
                 "type": "object",
@@ -226,7 +224,7 @@ def schema_for_payload_field(
 
     if isinstance(entry, Mapping):
         iri = entry.get("@id")
-        if is_iri(iri, schema_base):
+        if isinstance(iri, str) and is_iri(iri, schema_base):
             return {"$ref": iri_to_schema_ref(iri)}
 
     return {}
