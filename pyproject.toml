@@ -13,6 +13,7 @@ license = { file = "LICENSE" }
 dependencies = [
   "numpy",
   "scipy",
+  "pyld",
   "cctbx-base==2025.11",
   "spglib==2.7.0",
   "spgrep==0.5.0",
@@ -21,10 +22,114 @@ dependencies = [
 [project.urls]
 Repository = "https://github.com/httk/data-generators"
 
-[tool.setuptools]
-packages = []
-
 [tool.data_generators.generated_data]
 creator = "Rickard Armiento"
 license = "https://creativecommons.org/licenses/by/4.0/"
 generated_by = "https://github.com/httk/data-generator"
+
+[tool.setuptools.packages.find]
+include = ["generators*"]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0",
+  "black",
+  "ruff",
+  "isort",
+  "pyright",
+  "mypy"
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.isort]
+profile = "black"
+src_paths = ["generators", "tests"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+src = ["generators", "tests"]
+include = [
+  "baernighausen_examples.py",
+  "generators/**/*.py",
+  "tests/**/*.py",
+]
+exclude = [
+  ".venv",
+  "build-data",
+  "data",
+  "dependencies",
+  "schemas",
+]
+
+[tool.black]
+target-version = ["py311"]
+line-length = 120
+skip-string-normalization = true
+extend-exclude = '''
+^/(
+  build-data
+  | data
+  | dependencies
+  | schemas
+)/
+'''
+
+[tool.pyright]
+pythonVersion = "3.11"
+include = [
+  "baernighausen_examples.py",
+  "generators",
+  "tests",
+]
+exclude = [
+  ".venv",
+  "**/__pycache__",
+  "build-data",
+  "data",
+  "dependencies",
+  "schemas",
+]
+reportMissingImports = true
+extraPaths = [".", "generators"]
+
+[tool.mypy]
+python_version = "3.11"
+files = [
+  "baernighausen_examples.py",
+  "generators",
+  "tests",
+]
+mypy_path = [".", "generators"]
+namespace_packages = true
+explicit_package_bases = true
+warn_unused_ignores = true
+exclude = '''(?x)^(
+  build-data/
+  | data/
+  | dependencies/
+  | schemas/
+)'''
+
+[[tool.mypy.overrides]]
+module = [
+  "cctbx",
+  "cctbx.*",
+  "docutils",
+  "docutils.*",
+  "markdown",
+  "pyld",
+  "pyld.*",
+  "scipy",
+  "scipy.*",
+  "scitbx",
+  "scitbx.*",
+  "spglib",
+  "spgrep",
+  "spgrep.*",
+  "yaml",
+]
+ignore_missing_imports = true
