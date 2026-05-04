@@ -117,37 +117,3 @@ exclude = '''(?x)^(
   | dependencies/
   | schemas/
 )'''
-
-[[tool.mypy.overrides]]
-module = [
-  "cctbx",
-  "cctbx.*",
-  "docutils",
-  "docutils.*",
-  "jsonschema",
-  "jsonschema.*",
-  "markdown",
-  "pyld",
-  "pyld.*",
-  "scipy",
-  "scipy.*",
-  "scitbx",
-  "scitbx.*",
-  "spglib",
-  "spgrep",
-  "spgrep.*",
-  "tomli",
-  "yaml",
-]
-ignore_missing_imports = true
-
-[[tool.mypy.overrides]]
-module = [
-  "affine_transformation",
-  "asu",
-  "asu_branch_feasibility",
-  "generate_basics_hall",
-  "json_io",
-  "spglib_default_settings",
-]
-ignore_missing_imports = true
