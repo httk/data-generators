@@ -31,20 +31,15 @@ rerunning the full subgroup search for every Hall entry.
 from __future__ import annotations
 
 import functools
-import sys
 from fractions import Fraction
-from pathlib import Path
-
-
-_GEN_DIR = Path(__file__).resolve().parent
-_ROOT = _GEN_DIR.parents[1]
-sys.path.insert(0, str(_GEN_DIR))
-sys.path.insert(0, str(_ROOT))
 
 import data_generators.baernighausen_hall as _bnh_mod
 from data_generators.affine_transformation import wrap_basis_transform
-from data_generators.baernighausen_hall import _resolve_hall_key, _transform_P, _transform_p
-
+from data_generators.baernighausen_hall import (
+    _resolve_hall_key,
+    _transform_P,
+    _transform_p,
+)
 
 # Reuse the same exact Hall change-of-basis extraction as the Hall
 # Bärnighausen wrapper, but cache it here since this generator calls it for all

@@ -42,24 +42,19 @@ All Fraction values are serialized as exact strings.
 from __future__ import annotations
 
 import argparse
-import json
 import multiprocessing as mp
 import os
-import sys
 import time
 from fractions import Fraction
 from pathlib import Path
 
+from data_generators.affine_transformation import normalize_affine_tree
+from data_generators.baernighausen import baernighausen_step
+from data_generators.json_io import load_json, resolve_output_path, write_jsonld_entries
 
 _GEN_DIR = Path(__file__).resolve().parent
 _ROOT = _GEN_DIR.parents[1]
 _DATA_DIR = _ROOT / "data"
-
-sys.path.insert(0, str(_ROOT))
-
-from data_generators.baernighausen import baernighausen_step
-from data_generators.affine_transformation import normalize_affine_tree
-from data_generators.json_io import load_json, resolve_output_path, write_jsonld_entries
 
 
 def _parse_args():
@@ -73,10 +68,7 @@ def _parse_args():
         "--relations",
         type=Path,
         default=_DATA_DIR / "maximal_subgroup_relations.json.gz",
-        help=(
-            "Path to maximal_subgroup_relations.json.gz "
-            "(falls back to .json if present)"
-        ),
+        help=("Path to maximal_subgroup_relations.json.gz " "(falls back to .json if present)"),
     )
     parser.add_argument(
         "--output",
@@ -137,12 +129,7 @@ def _ordered_pair_work(relations, from_filter):
         from_it = int(from_key)
         if from_filter and from_it not in from_filter:
             continue
-        to_its = sorted(
-            {
-                int(v["it_number"]) if isinstance(v, dict) else int(v)
-                for v in relations[from_key]
-            }
-        )
+        to_its = sorted({int(v["it_number"]) if isinstance(v, dict) else int(v) for v in relations[from_key]})
         if to_its:
             work.append((from_it, to_its))
     return work
@@ -160,8 +147,7 @@ def main():
     workers = max(1, int(args.workers))
 
     print(
-        f"Computing chosen standard-setting transforms for {total} "
-        f"from_it buckets using {workers} worker(s) ...",
+        f"Computing chosen standard-setting transforms for {total} " f"from_it buckets using {workers} worker(s) ...",
         flush=True,
     )
 
@@ -183,8 +169,7 @@ def main():
             rate = done / elapsed if elapsed > 0 else 0.0
             eta = (total - done) / rate if rate > 0 else 0.0
             print(
-                f"  processed {done}/{total} from_it={from_it} "
-                f"elapsed={elapsed:.1f}s eta={eta:.1f}s",
+                f"  processed {done}/{total} from_it={from_it} " f"elapsed={elapsed:.1f}s eta={eta:.1f}s",
                 flush=True,
             )
     finally:
@@ -194,9 +179,7 @@ def main():
 
     payload = {k: output[k] for k in sorted(output, key=int)}
 
-    out_path = resolve_output_path(
-        args.output, str(_DATA_DIR / "baernighausen_std"), args.pretty
-    )
+    out_path = resolve_output_path(args.output, str(_DATA_DIR / "baernighausen_std"), args.pretty)
     print(f"Writing {out_path} ...", flush=True)
     write_jsonld_entries(out_path, payload, pretty=args.pretty, ensure_ascii=False)
 

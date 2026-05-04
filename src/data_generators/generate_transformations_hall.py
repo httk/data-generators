@@ -43,22 +43,10 @@ import time
 from fractions import Fraction
 from math import gcd
 from pathlib import Path
-import sys
 
-from cctbx import sgtbx  # must be imported before numpy
 import numpy as np
+from cctbx import sgtbx  # must be imported before numpy
 
-_GEN_DIR = Path(__file__).resolve().parent
-_ROOT = _GEN_DIR.parents[1]
-sys.path.insert(0, str(_ROOT))
-
-from data_generators.json_io import (
-    load_json,
-    load_symmetry_basics,
-    resolve_output_path,
-    std_to_hall_from_symmetry_basics,
-    write_jsonld_collections,
-)
 from data_generators.affine_transformation import (
     affine_matrix,
     normalize_affine_tree,
@@ -68,6 +56,13 @@ from data_generators.affine_transformation import (
 )
 from data_generators.hall_to_it_std_transform import (
     build_hall_to_it_std_transform,
+)
+from data_generators.json_io import (
+    load_json,
+    load_symmetry_basics,
+    resolve_output_path,
+    std_to_hall_from_symmetry_basics,
+    write_jsonld_collections,
 )
 
 _GEN_DIR = Path(__file__).resolve().parent
@@ -151,9 +146,7 @@ def _lcm(a: int, b: int) -> int:
 
 
 def _frac_matvec(R: np.ndarray, v: np.ndarray) -> np.ndarray:
-    return np.array(
-        [sum(Fraction(int(R[i, j])) * v[j] for j in range(3)) for i in range(3)]
-    )
+    return np.array([sum(Fraction(int(R[i, j])) * v[j] for j in range(3)) for i in range(3)])
 
 
 def _compatible_crystal_systems(R: np.ndarray) -> list[str]:
@@ -162,13 +155,7 @@ def _compatible_crystal_systems(R: np.ndarray) -> list[str]:
     if np.array_equal(R, np.eye(3, dtype=int)) or np.array_equal(R, -np.eye(3, dtype=int)):
         result.append("triclinic")
 
-    if (
-        R[1, 0] == 0
-        and R[1, 2] == 0
-        and abs(R[1, 1]) == 1
-        and R[0, 1] == 0
-        and R[2, 1] == 0
-    ):
+    if R[1, 0] == 0 and R[1, 2] == 0 and abs(R[1, 1]) == 1 and R[0, 1] == 0 and R[2, 1] == 0:
         sub = R[np.ix_([0, 2], [0, 2])]
         if sub[0, 1] == 0 and sub[1, 0] == 0:
             result.append("monoclinic")
@@ -176,24 +163,12 @@ def _compatible_crystal_systems(R: np.ndarray) -> list[str]:
     if all(R[i, j] == 0 for i in range(3) for j in range(3) if i != j):
         result.append("orthorhombic")
 
-    if (
-        R[2, 0] == 0
-        and R[2, 1] == 0
-        and abs(R[2, 2]) == 1
-        and R[0, 2] == 0
-        and R[1, 2] == 0
-    ):
+    if R[2, 0] == 0 and R[2, 1] == 0 and abs(R[2, 2]) == 1 and R[0, 2] == 0 and R[1, 2] == 0:
         sub = R[np.ix_([0, 1], [0, 1])]
         if np.array_equal(sub.T @ sub, np.eye(2, dtype=int)):
             result.append("tetragonal")
 
-    if (
-        R[2, 0] == 0
-        and R[2, 1] == 0
-        and abs(R[2, 2]) == 1
-        and R[0, 2] == 0
-        and R[1, 2] == 0
-    ):
+    if R[2, 0] == 0 and R[2, 1] == 0 and abs(R[2, 2]) == 1 and R[0, 2] == 0 and R[1, 2] == 0:
         sub = R[np.ix_([0, 1], [0, 1])].astype(float)
         g2 = np.array([[1.0, -0.5], [-0.5, 1.0]])
         if np.allclose(sub.T @ g2 @ sub, g2):
@@ -244,9 +219,7 @@ def _det3_int(R: np.ndarray) -> int:
     )
 
 
-_BOUNDED_AFFINE_LINEAR_PARTS = _build_bounded_unimodular_matrices(
-    _MAX_ABS_AFFINE_LINEAR_ENTRY
-)
+_BOUNDED_AFFINE_LINEAR_PARTS = _build_bounded_unimodular_matrices(_MAX_ABS_AFFINE_LINEAR_ENTRY)
 
 
 def _inverse_unimodular_int(R: np.ndarray) -> np.ndarray:
@@ -460,9 +433,7 @@ def _affine_payload_from_candidates(
     representation: str,
     candidate_set: str,
 ) -> dict:
-    all_aff = _find_all_normalizer_elements(
-        ops, pg_set, by_rot, candidate_linear_parts
-    )
+    all_aff = _find_all_normalizer_elements(ops, pg_set, by_rot, candidate_linear_parts)
 
     dedup = {}
     for R, t in all_aff:
@@ -508,9 +479,7 @@ def _affine_payload_from_candidates(
         "n_coset_representatives": n_coset_pre_filter,
         "bounds": {
             "det_abs": 1,
-            "max_abs_linear_entry": int(
-                max(_max_abs_entry(R) for R in candidate_linear_parts)
-            ),
+            "max_abs_linear_entry": int(max(_max_abs_entry(R) for R in candidate_linear_parts)),
         },
         "symops": aff_symops,
     }
@@ -528,9 +497,7 @@ def _extract_for_hall(hall_key: str) -> tuple[dict, dict, dict]:
     pg_set = _point_group_set(ops)
     by_rot = _ops_by_rotation(ops)
 
-    eucl_linear_parts = {
-        tuple(tuple(row) for row in affine_matrix(op)) for op in eucl_symops
-    }
+    eucl_linear_parts = {tuple(tuple(row) for row in affine_matrix(op)) for op in eucl_symops}
 
     euclidean_payload = {
         "normalizer_kind": "euclidean",
@@ -583,10 +550,7 @@ def _parse_args():
         "--continuous-euclidean-normalizer",
         type=Path,
         default=_DATA_DIR / "continuous_euclidean_normalizer_hall.json.gz",
-        help=(
-            "Path to continuous_euclidean_normalizer_hall.json.gz "
-            "(falls back to .json if present)"
-        ),
+        help=("Path to continuous_euclidean_normalizer_hall.json.gz " "(falls back to .json if present)"),
     )
     parser.add_argument(
         "--isomorphic-subgroups",
@@ -604,10 +568,7 @@ def _parse_args():
         "--output",
         type=Path,
         default=None,
-        help=(
-            f"Output path (default: {_DATA_DIR / 'transformations_hall.json.gz'}, "
-            "or .json with --pretty)"
-        ),
+        help=(f"Output path (default: {_DATA_DIR / 'transformations_hall.json.gz'}, " "or .json with --pretty)"),
     )
     parser.add_argument(
         "--workers",
@@ -694,36 +655,33 @@ def main():
     transformations_per_hall = []
     for hk in hall_keys:
         entry = continuous_data[hk]
-        transformations_per_hall.append({
-            "hall_entry": hk,
-            "euclidean_normalizer": euclidean_output[hk],
-            "hall_to_it_std_transform": hall_to_it_std_transform[hk],
-            "orthogonal_affine_normalizer": orthogonal_affine_output[hk],
-            "affine_normalizer": affine_output[hk],
-            "continuous_normalizer": entry["continuous_euclidean_normalizer"],
-            "isomorphic_subgroups": normalize_affine_tree(isomorphic_subgroups_data[hk]),
-            "baernighausen": target_transform_groups(
-                baernighausen_data.get(hk, {}),
-                "target_hall_entry",
-            ),
-        })
+        transformations_per_hall.append(
+            {
+                "hall_entry": hk,
+                "euclidean_normalizer": euclidean_output[hk],
+                "hall_to_it_std_transform": hall_to_it_std_transform[hk],
+                "orthogonal_affine_normalizer": orthogonal_affine_output[hk],
+                "affine_normalizer": affine_output[hk],
+                "continuous_normalizer": entry["continuous_euclidean_normalizer"],
+                "isomorphic_subgroups": normalize_affine_tree(isomorphic_subgroups_data[hk]),
+                "baernighausen": target_transform_groups(
+                    baernighausen_data.get(hk, {}),
+                    "target_hall_entry",
+                ),
+            }
+        )
 
     index_hall_entry_to_transformations_per_hall = {
-        row["hall_entry"]: index
-        for index, row in enumerate(transformations_per_hall)
+        row["hall_entry"]: index for index, row in enumerate(transformations_per_hall)
     }
 
-    out_path = resolve_output_path(
-        args.output, str(_DATA_DIR / "transformations_hall"), args.pretty
-    )
+    out_path = resolve_output_path(args.output, str(_DATA_DIR / "transformations_hall"), args.pretty)
     print(f"Writing {out_path} ...", flush=True)
     write_jsonld_collections(
         out_path,
         {
             "transformations_per_hall": transformations_per_hall,
-            "index_hall_entry_to_transformations_per_hall": (
-                index_hall_entry_to_transformations_per_hall
-            ),
+            "index_hall_entry_to_transformations_per_hall": (index_hall_entry_to_transformations_per_hall),
         },
         pretty=args.pretty,
         ensure_ascii=False,

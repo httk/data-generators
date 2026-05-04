@@ -40,24 +40,20 @@ from __future__ import annotations
 import argparse
 import multiprocessing as mp
 import os
-import sys
 import time
 from fractions import Fraction
 from pathlib import Path
 
-from cctbx import sgtbx
 import numpy as np
-
-
-_GEN_DIR = Path(__file__).resolve().parent
-_ROOT = _GEN_DIR.parents[1]
-_DATA_DIR = _ROOT / "data"
-
-sys.path.insert(0, str(_ROOT))
+from cctbx import sgtbx
 
 from data_generators import baernighausen as _bh
 from data_generators.affine_transformation import wrap_basis_transform
 from data_generators.json_io import resolve_output_path, write_jsonld_entries
+
+_GEN_DIR = Path(__file__).resolve().parent
+_ROOT = _GEN_DIR.parents[1]
+_DATA_DIR = _ROOT / "data"
 
 
 _G_MAX_INDEX = 9
@@ -206,10 +202,7 @@ def _valid_transforms_for_ita(ita):
     p0 = _bh._origin_shifts_p0()[0]
     p0_n = (0, 0, 0)
     p_nontrivial = _bh._origin_shifts_nontrivial()
-    p_nontrivial_pairs = [
-        (p, tuple(int(v * _bh._TRANS_DEN) for v in p))
-        for p in p_nontrivial
-    ]
+    p_nontrivial_pairs = [(p, tuple(int(v * _bh._TRANS_DEN) for v in p)) for p in p_nontrivial]
 
     normalizer_rots = _extract_normalizer_rotations(sgi)
 
@@ -240,9 +233,7 @@ def _valid_transforms_for_ita(ita):
                 valid.append((P, p0))
                 continue
 
-            survivors = _bh._filter_shift_pairs_fast(
-                g_ops_by_rot, prepared_ops, p_nontrivial_pairs
-            )
+            survivors = _bh._filter_shift_pairs_fast(g_ops_by_rot, prepared_ops, p_nontrivial_pairs)
             if survivors:
                 valid.append((P, survivors[0][0]))
 
@@ -315,8 +306,7 @@ def main():
             rate = done / elapsed if elapsed > 0 else 0.0
             eta = (total - done) / rate if rate > 0 else 0.0
             print(
-                f"  [{done:3d}/{total}] IT {ita_key:>3s} "
-                f"elapsed={elapsed:7.1f}s eta={eta:7.1f}s",
+                f"  [{done:3d}/{total}] IT {ita_key:>3s} " f"elapsed={elapsed:7.1f}s eta={eta:7.1f}s",
                 flush=True,
             )
     finally:
@@ -326,9 +316,7 @@ def main():
 
     output = {str(ita): result_map[str(ita)] for ita in ita_numbers}
 
-    out_path = resolve_output_path(
-        args.output, str(_DATA_DIR / "isomorphic_subgroups_std"), args.pretty
-    )
+    out_path = resolve_output_path(args.output, str(_DATA_DIR / "isomorphic_subgroups_std"), args.pretty)
     print(f"Writing {out_path} ...", flush=True)
     write_jsonld_entries(out_path, output, pretty=args.pretty, ensure_ascii=False)
 

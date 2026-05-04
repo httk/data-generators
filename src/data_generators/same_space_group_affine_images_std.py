@@ -64,13 +64,7 @@ def _zero():
 
 
 def _matmul(A, B):
-    return [
-        [
-            sum(A[i][k] * B[k][j] for k in range(3))
-            for j in range(3)
-        ]
-        for i in range(3)
-    ]
+    return [[sum(A[i][k] * B[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
 
 
 def _matvec(A, v):
@@ -152,10 +146,7 @@ def _serialize_op(op):
     A, t = op
     return wrap_basis_transform(
         {
-            "matrix": [
-                [_serialize_fraction(A[i][j]) for j in range(3)]
-                for i in range(3)
-            ],
+            "matrix": [[_serialize_fraction(A[i][j]) for j in range(3)] for i in range(3)],
             "vector": [_serialize_fraction(value) for value in t],
         }
     )
@@ -176,10 +167,7 @@ def _euclidean_symops_for_hall(normalizer_data: dict, hall: str):
 def _euclidean_collection(payload: dict) -> dict:
     per_hall = payload.get("transformations_per_hall")
     if isinstance(per_hall, dict):
-        return {
-            hall: entry["euclidean_normalizer"]
-            for hall, entry in per_hall.items()
-        }
+        return {hall: entry["euclidean_normalizer"] for hall, entry in per_hall.items()}
     return payload["euclidean_normalizer"]
 
 

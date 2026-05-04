@@ -22,36 +22,32 @@ and the default spglib Hall setting.
 It also contains top-level ``pointgroups`` as an ordered list.
 """
 
-import json
-import re
 import argparse
+import re
 from collections import defaultdict
-from pathlib import Path
 from fractions import Fraction
 from itertools import permutations, product
+from pathlib import Path
 
-from cctbx import sgtbx, uctbx
-from cctbx.sgtbx import harker
 import numpy as np
 import spglib
+from cctbx import sgtbx, uctbx
+from cctbx.sgtbx import harker
 
+from data_generators.affine_transformation import wrap_op
+from data_generators.asu import extract_bounded_asu
+from data_generators.asu_branch_feasibility import first_orbit_index_hitting_asu
 from data_generators.json_io import (
     load_json,
     resolve_output_path,
     write_jsonld_collections,
 )
 from data_generators.spglib_default_settings import SPGLIB_SETTINGS
-from data_generators.affine_transformation import wrap_op
-from data_generators.asu_branch_feasibility import first_orbit_index_hitting_asu
-from data_generators.asu import extract_bounded_asu
-
 
 _SIGNED_PERMUTATION_CB_OPS = tuple(
     (
         ",".join(f"{sign}{axis}" for sign, axis in zip(signs, perm)),
-        sgtbx.change_of_basis_op(
-            ",".join(f"{sign}{axis}" for sign, axis in zip(signs, perm))
-        ),
+        sgtbx.change_of_basis_op(",".join(f"{sign}{axis}" for sign, axis in zip(signs, perm))),
     )
     for perm in permutations(("a", "b", "c"))
     for signs in product(("", "-"), repeat=3)
@@ -66,37 +62,68 @@ VARS = ("x", "y", "z")
 
 E_GLIDE_RENAMES = {
     # SG 39
-    "Abm2": "Aem2", "Ac2m": "Ae2m", "Bma2": "Bme2",
-    "Cm2a": "Cm2e", "B2cm": "B2em", "C2mb": "C2me",
+    "Abm2": "Aem2",
+    "Ac2m": "Ae2m",
+    "Bma2": "Bme2",
+    "Cm2a": "Cm2e",
+    "B2cm": "B2em",
+    "C2mb": "C2me",
     # SG 41
-    "Aba2": "Aea2", "Ac2a": "Ae2a", "Bba2": "Bbe2",
-    "Cc2a": "Cc2e", "B2cb": "B2eb", "C2cb": "C2ce",
+    "Aba2": "Aea2",
+    "Ac2a": "Ae2a",
+    "Bba2": "Bbe2",
+    "Cc2a": "Cc2e",
+    "B2cb": "B2eb",
+    "C2cb": "C2ce",
     # SG 64
-    "Cmca": "Cmce", "Ccmb": "Ccme", "Bbcm": "Bbem",
-    "Bmab": "Bmeb", "Abma": "Aema", "Acam": "Aeam",
+    "Cmca": "Cmce",
+    "Ccmb": "Ccme",
+    "Bbcm": "Bbem",
+    "Bmab": "Bmeb",
+    "Abma": "Aema",
+    "Acam": "Aeam",
     # SG 67
-    "Cmma": "Cmme", "Cmmb": "Cmme", "Bmam": "Bmem",
-    "Bmcm": "Bmem", "Abmm": "Aemm", "Acmm": "Aemm",
+    "Cmma": "Cmme",
+    "Cmmb": "Cmme",
+    "Bmam": "Bmem",
+    "Bmcm": "Bmem",
+    "Abmm": "Aemm",
+    "Acmm": "Aemm",
     # SG 68
-    "Ccca": "Ccce", "Cccb": "Ccce", "Bbab": "Bbeb",
-    "Bbcb": "Bbeb", "Abaa": "Aeaa", "Acaa": "Aeaa",
+    "Ccca": "Ccce",
+    "Cccb": "Ccce",
+    "Bbab": "Bbeb",
+    "Bbcb": "Bbeb",
+    "Abaa": "Aeaa",
+    "Acaa": "Aeaa",
 }
 
 # Enantiomorphic pairs: ITA number → ITA number of its mirror-image partner.
 # These 11 pairs are the only space groups whose enantiomorph is a distinct
 # space group (not related by a symmetry operation within the group itself).
 ENANTIOMORPHIC_PARTNER: dict[int, int] = {
-    76: 78, 78: 76,
-    91: 95, 95: 91,
-    92: 96, 96: 92,
-    144: 145, 145: 144,
-    151: 153, 153: 151,
-    152: 154, 154: 152,
-    169: 170, 170: 169,
-    171: 172, 172: 171,
-    178: 179, 179: 178,
-    180: 181, 181: 180,
-    212: 213, 213: 212,
+    76: 78,
+    78: 76,
+    91: 95,
+    95: 91,
+    92: 96,
+    96: 92,
+    144: 145,
+    145: 144,
+    151: 153,
+    153: 151,
+    152: 154,
+    154: 152,
+    169: 170,
+    170: 169,
+    171: 172,
+    172: 171,
+    178: 179,
+    179: 178,
+    180: 181,
+    181: 180,
+    212: 213,
+    213: 212,
 }
 
 SYMMETRY_BASICS_JSONLD_CONTEXT = None
@@ -289,9 +316,7 @@ def _factorize_orbit_by_offsets(wp_entry, offsets):
     factorized_affine = []
     factorized_xyz = []
 
-    for serialized_affine, xyz in zip(
-        wp_entry["orbit_affine"], wp_entry["orbit_xyz"]
-    ):
+    for serialized_affine, xyz in zip(wp_entry["orbit_affine"], wp_entry["orbit_xyz"]):
         affine = _deserialize_affine(serialized_affine)
         linear = _linear_key(affine)
         translation = _translation_vector(affine)
@@ -338,7 +363,7 @@ def _is_parallel(ev, ref):
     """True if integer tuple ev is parallel (or anti-parallel) to ref."""
     a, b, c = ev
     d, e, f = ref
-    return (b * f - c * e == 0 and c * d - a * f == 0 and a * e - b * d == 0)
+    return b * f - c * e == 0 and c * d - a * f == 0 and a * e - b * d == 0
 
 
 def _dir_slot_ortho(ev):
@@ -479,9 +504,14 @@ def _orbit_sym_sort_key(sym):
     Higher-order rotations first, then mirrors, then 2-folds last.
     """
     order = {
-        '6/m': 0, '-6': 1, '6': 2,
-        '4/m': 3, '-4': 4, '4': 5,
-        '-3': 6, '3': 7,
+        '6/m': 0,
+        '-6': 1,
+        '6': 2,
+        '4/m': 3,
+        '-4': 4,
+        '4': 5,
+        '-3': 6,
+        '3': 7,
         '2/m': 8,
         'm': 9,
         '2': 10,
@@ -659,11 +689,15 @@ def _oriented_tetragonal(elements, has_inv, ss):
                 return sym1  # only one has element → write it once
             if sym1 == ".":
                 return sym0
+
             # Both have elements → sort: 2-fold before mirror (tetragonal convention)
             def _tet_sort(s):
-                if s == '2': return 0
-                if s == 'm': return 1
+                if s == '2':
+                    return 0
+                if s == 'm':
+                    return 1
                 return _orbit_sym_sort_key(s)
+
             syms = sorted([sym0, sym1], key=_tet_sort)
             return "".join(syms)
 
@@ -753,9 +787,9 @@ def _oriented_cubic(elements, has_inv, ss):
     Uses orbit-based approach with two-pass abbreviation.
     """
     families = [
-        [(1, 0, 0), (0, 1, 0), (0, 0, 1)],                                            # <100>
-        [(1, 1, 1), (1, 1, -1), (1, -1, 1), (-1, 1, 1)],                               # <111>
-        [(1, 1, 0), (1, -1, 0), (1, 0, 1), (1, 0, -1), (0, 1, 1), (0, 1, -1)],         # <110>
+        [(1, 0, 0), (0, 1, 0), (0, 0, 1)],  # <100>
+        [(1, 1, 1), (1, 1, -1), (1, -1, 1), (-1, 1, 1)],  # <111>
+        [(1, 1, 0), (1, -1, 0), (1, 0, 1), (1, 0, -1), (0, 1, 1), (0, 1, -1)],  # <110>
     ]
 
     ss_matrices = list(ss.matrices())
@@ -804,6 +838,7 @@ def _oriented_cubic(elements, has_inv, ss):
 # Hall symbol entry list (from cctbx iterator)
 # ---------------------------------------------------------------------------
 
+
 def _iterator_n_c(symbol):
     ext = symbol.extension() or ""
     if ext == "\x00":
@@ -851,27 +886,22 @@ def build_hall_entries():
         raw.append((n_c, s.universal_hermann_mauguin(), hall_key))
 
     # Second pass: deduplicate, collecting alias info for duplicate Hall keys
-    seen = {}   # hall_key → index in result
+    seen = {}  # hall_key → index in result
     result = []
-    n_c_alias_map  = {}   # hall_key → [n_c of dropped duplicates]
-    all_hm_map     = {}   # hall_key → [hm of primary, hm of each duplicate]
+    n_c_alias_map = {}  # hall_key → [n_c of dropped duplicates]
+    all_hm_map = {}  # hall_key → [hm of primary, hm of each duplicate]
 
     for n_c, hm, hall_key in raw:
         if hall_key not in seen:
             seen[hall_key] = len(result)
             result.append((n_c, hm, hall_key))
             n_c_alias_map[hall_key] = []
-            all_hm_map[hall_key]    = [hm]
+            all_hm_map[hall_key] = [hm]
         else:
             n_c_alias_map[hall_key].append(n_c)
             all_hm_map[hall_key].append(hm)
 
-    return [
-        (n_c, hm, hall_key,
-         n_c_alias_map[hall_key],
-         all_hm_map[hall_key])
-        for n_c, hm, hall_key in result
-    ]
+    return [(n_c, hm, hall_key, n_c_alias_map[hall_key], all_hm_map[hall_key]) for n_c, hm, hall_key in result]
 
 
 def _hall_key_from_spglib_symbol(hall_symbol: str) -> str:
@@ -894,8 +924,7 @@ def build_spglib_hall_lookup():
             numbers.append(int(hall_number))
             if hall_symbol != existing_symbol:
                 raise RuntimeError(
-                    f"Inconsistent spglib Hall symbol for key {hall_key!r}: "
-                    f"{existing_symbol!r} vs {hall_symbol!r}"
+                    f"Inconsistent spglib Hall symbol for key {hall_key!r}: " f"{existing_symbol!r} vs {hall_symbol!r}"
                 )
             if international_full != existing_full:
                 raise RuntimeError(
@@ -918,7 +947,7 @@ def _short_hm_from_universal(universal_hm, ita):
     """
     raw = universal_hm
     if ":" in raw:
-        raw = raw[:raw.index(":")]
+        raw = raw[: raw.index(":")]
     parts = raw.split()
     if not (ita <= 2 or 143 <= ita <= 167):
         parts = [p for p in parts if p != "1"]
@@ -974,10 +1003,7 @@ def _triplet_markup(latex_text, unicode_text, html_text):
 
 
 def _triplets_markup_list(triplets):
-    return [
-        _triplet_markup(latex_text, unicode_text, html_text)
-        for _, latex_text, unicode_text, html_text in triplets
-    ]
+    return [_triplet_markup(latex_text, unicode_text, html_text) for _, latex_text, unicode_text, html_text in triplets]
 
 
 def _unique_alias_triplets(triplets):
@@ -999,11 +1025,7 @@ def _alias_triplets_from_entry(entry, text_key, markup_key):
     markup_values = list(entry.get(markup_key) or [])
     out = []
     for i, text in enumerate(texts):
-        markup = (
-            markup_values[i]
-            if i < len(markup_values) and isinstance(markup_values[i], dict)
-            else {}
-        )
+        markup = markup_values[i] if i < len(markup_values) and isinstance(markup_values[i], dict) else {}
         latex = markup.get("latex")
         unicode_text = markup.get("unicode")
         html_text = markup.get("html")
@@ -1034,6 +1056,7 @@ def _enumerate_conventional_setting_hall_keys(sgi, current_hall_key):
 # ---------------------------------------------------------------------------
 # HM entry/symbol normalization and LaTeX
 # ---------------------------------------------------------------------------
+
 
 def _hm_entry_to_ascii(hm_entry):
     """Normalize iterator HM text to underscore-separated ASCII.
@@ -1086,7 +1109,7 @@ def _normalize_hm_text(raw, apply_e_glide_rename=True):
         if not raw_line.strip():
             continue
         indent = re.match(r"\s*", raw_line).group(0)
-        content = raw_line[len(indent):].strip()
+        content = raw_line[len(indent) :].strip()
         ascii_line = _normalize_hm_ascii(content, apply_e_glide_rename=apply_e_glide_rename)
         lines.append(indent + ascii_line.replace("_", " "))
     return "\n".join(lines).strip()
@@ -1109,7 +1132,7 @@ def _canonical_hm_text(text):
         if not raw_line.strip():
             continue
         indent = re.match(r"\s*", raw_line).group(0)
-        content = re.sub(r"\s+", " ", raw_line[len(indent):].strip())
+        content = re.sub(r"\s+", " ", raw_line[len(indent) :].strip())
         normalized_lines.append(indent + content)
     return "\n".join(normalized_lines).strip()
 
@@ -1265,13 +1288,7 @@ def hm_to_latex(hm):
             left = overbar_if_needed(left)
             right = overbar_if_needed(right)
             if left and right:
-                return (
-                    r"\displaystyle{"
-                    + screwify(left)
-                    + r" \over "
-                    + screwify(right)
-                    + "}"
-                )
+                return r"\displaystyle{" + screwify(left) + r" \over " + screwify(right) + "}"
             return (screwify(left) if left else "") + "/" + (screwify(right) if right else "")
         return screwify(overbar_if_needed(tok))
 
@@ -1306,13 +1323,13 @@ def universal_hm_to_latex(universal_hm):
     m = re.search(r"\s*(\([^)]+\))\s*$", raw)
     if m:
         transform_suffix = m.group(1)
-        raw = raw[:m.start()].strip()
+        raw = raw[: m.start()].strip()
 
     origin_suffix = ""
     m = re.search(r"\s*:\s*(\d+)\s*$", raw)
     if m:
         origin_suffix = m.group(1)
-        raw = raw[:m.start()].strip()
+        raw = raw[: m.start()].strip()
 
     hm_ascii = re.sub(r"\s+", "_", raw)
     latex = hm_to_latex(hm_ascii)
@@ -1337,22 +1354,68 @@ def universal_hm_to_latex(universal_hm):
 # ---------------------------------------------------------------------------
 
 _SUBSCRIPT_MAP = {
-    "0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄",
-    "5": "₅", "6": "₆", "7": "₇", "8": "₈", "9": "₉",
-    "+": "₊", "-": "₋", "=": "₌", "(": "₍", ")": "₎",
-    "a": "ₐ", "b": "ᵦ", "c": "꜀", "d": "ₔ", "e": "ₑ", "h": "ₕ", "i": "ᵢ", "j": "ⱼ",
-    "k": "ₖ", "l": "ₗ", "m": "ₘ", "n": "ₙ", "o": "ₒ",
-    "p": "ₚ", "r": "ᵣ", "s": "ₛ", "t": "ₜ", "u": "ᵤ",
-    "v": "ᵥ", "w": "ᵩ", "x": "ₓ",
+    "0": "₀",
+    "1": "₁",
+    "2": "₂",
+    "3": "₃",
+    "4": "₄",
+    "5": "₅",
+    "6": "₆",
+    "7": "₇",
+    "8": "₈",
+    "9": "₉",
+    "+": "₊",
+    "-": "₋",
+    "=": "₌",
+    "(": "₍",
+    ")": "₎",
+    "a": "ₐ",
+    "b": "ᵦ",
+    "c": "꜀",
+    "d": "ₔ",
+    "e": "ₑ",
+    "h": "ₕ",
+    "i": "ᵢ",
+    "j": "ⱼ",
+    "k": "ₖ",
+    "l": "ₗ",
+    "m": "ₘ",
+    "n": "ₙ",
+    "o": "ₒ",
+    "p": "ₚ",
+    "r": "ᵣ",
+    "s": "ₛ",
+    "t": "ₜ",
+    "u": "ᵤ",
+    "v": "ᵥ",
+    "w": "ᵩ",
+    "x": "ₓ",
 }
 
 _SUPERSCRIPT_MAP = {
-    "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴",
-    "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹",
-    "+": "⁺", "-": "⁻", "=": "⁼", "(": "⁽", ")": "⁾",
-    "a": "ᵃ", "b": "ᵇ", "c": "ᶜ",
-    "i": "ⁱ", "n": "ⁿ",
-    "x": "ˣ", "y": "ʸ", "z": "ᶻ",
+    "0": "⁰",
+    "1": "¹",
+    "2": "²",
+    "3": "³",
+    "4": "⁴",
+    "5": "⁵",
+    "6": "⁶",
+    "7": "⁷",
+    "8": "⁸",
+    "9": "⁹",
+    "+": "⁺",
+    "-": "⁻",
+    "=": "⁼",
+    "(": "⁽",
+    ")": "⁾",
+    "a": "ᵃ",
+    "b": "ᵇ",
+    "c": "ᶜ",
+    "i": "ⁱ",
+    "n": "ⁿ",
+    "x": "ˣ",
+    "y": "ʸ",
+    "z": "ᶻ",
 }
 
 
@@ -1393,8 +1456,7 @@ def latex_to_unicode(s):
     # Flatten common wrappers used by this generator.
     out = re.sub(r"\\(?:mathrm|mathit)\{([^{}]*)\}", r"\1", out)
     while True:
-        nxt = re.sub(r"\\(?:overline|bar)\{([^{}]*)\}",
-                     lambda m: _overbar_text(m.group(1)), out)
+        nxt = re.sub(r"\\(?:overline|bar)\{([^{}]*)\}", lambda m: _overbar_text(m.group(1)), out)
         if nxt == out:
             break
         out = nxt
@@ -1448,11 +1510,7 @@ def _latex_overline_to_html(s):
         prev = out
         out = re.sub(
             r"\\(?:overline|bar)\{([^{}]*)\}",
-            lambda m: (
-                '<span style="text-decoration: overline;">'
-                + m.group(1)
-                + "</span>"
-            ),
+            lambda m: ('<span style="text-decoration: overline;">' + m.group(1) + "</span>"),
             out,
         )
     return out
@@ -1472,9 +1530,7 @@ def _latex_script_text(s):
 def _replace_tex_over_fractions(s):
     """Convert TeX ``{a \\over b}`` fragments to ``a/b``."""
     out = str(s)
-    pattern = re.compile(
-        r"(?:\\displaystyle\s*)*\{\s*([^{}]+?)\s*\\over\s*([^{}]+?)\s*\}"
-    )
+    pattern = re.compile(r"(?:\\displaystyle\s*)*\{\s*([^{}]+?)\s*\\over\s*([^{}]+?)\s*\}")
     prev = None
     while out != prev:
         prev = out
@@ -1575,16 +1631,12 @@ def latex_to_html(s, stack_fractions=True):
     out = _latex_unwrap_fonts(out)
     out = re.sub(
         r"_\{\s*([^{}]*?)\s*\}",
-        lambda m: "_{"
-        + re.sub(r"\s+", "", re.sub(r"\\rm\s*", "", m.group(1)))
-        + "}",
+        lambda m: "_{" + re.sub(r"\s+", "", re.sub(r"\\rm\s*", "", m.group(1))) + "}",
         out,
     )
     out = re.sub(
         r"\^\{\s*([^{}]*?)\s*\}",
-        lambda m: "^{"
-        + re.sub(r"\s+", "", re.sub(r"\\rm\s*", "", m.group(1)))
-        + "}",
+        lambda m: "^{" + re.sub(r"\s+", "", re.sub(r"\\rm\s*", "", m.group(1))) + "}",
         out,
     )
     out = re.sub(r"\\(?:overline|bar)\{\s*([^{}]*?)\s*\}", r"\\overline{\1}", out)
@@ -1619,9 +1671,7 @@ def _italicize_symbol_html(s):
 
 
 def _hm_latex_to_html(s, stack_fractions=True):
-    return _italicize_symbol_html(
-        latex_to_html(s, stack_fractions=stack_fractions)
-    ).replace("{", "").replace("}", "")
+    return _italicize_symbol_html(latex_to_html(s, stack_fractions=stack_fractions)).replace("{", "").replace("}", "")
 
 
 def _compact_unicode(s):
@@ -1714,12 +1764,9 @@ def _hm_text_to_unicode(text, stack_fractions=True):
         if not raw_line.strip():
             continue
         indent = re.match(r"\s*", raw_line).group(0)
-        content = raw_line[len(indent):].strip()
+        content = raw_line[len(indent) :].strip()
         unicode_lines.append(
-            indent
-            + _compact_unicode(
-                latex_to_unicode(_hm_text_to_latex(content, stack_fractions=stack_fractions))
-            )
+            indent + _compact_unicode(latex_to_unicode(_hm_text_to_latex(content, stack_fractions=stack_fractions)))
         )
     return "\n".join(unicode_lines).strip()
 
@@ -1753,17 +1800,9 @@ def _hm_text_to_html(text, stack_fractions=True):
                 tds.append('<td style="padding:0 0.25em 0 0;vertical-align:top;"></td>')
             else:
                 token_html = _hm_token_to_html(token, stack_fractions=stack_fractions)
-                tds.append(
-                    '<td style="padding:0 0.25em 0 0;vertical-align:top;">'
-                    + token_html
-                    + "</td>"
-                )
+                tds.append('<td style="padding:0 0.25em 0 0;vertical-align:top;">' + token_html + "</td>")
         html_rows.append("<tr>" + "".join(tds) + "</tr>")
-    return (
-        '<table style="border-collapse:collapse;border-spacing:0;">'
-        + "".join(html_rows)
-        + "</table>"
-    )
+    return '<table style="border-collapse:collapse;border-spacing:0;">' + "".join(html_rows) + "</table>"
 
 
 def _hm_token_to_latex(token, stack_fractions=True):
@@ -1852,15 +1891,11 @@ def _set_hm_text_triplet(entry, prefix, text, stack_fractions=True):
     unicode_text = _hm_text_to_unicode(text, stack_fractions=stack_fractions)
     html_text = _hm_text_to_html(text, stack_fractions=stack_fractions)
     entry[prefix] = text
-    entry[f"{prefix}_markup"] = _triplet_markup(
-        latex_text, unicode_text, html_text
-    )
+    entry[f"{prefix}_markup"] = _triplet_markup(latex_text, unicode_text, html_text)
 
 
 def _hm_symbol_triplet(text, stack_fractions=True, apply_e_glide_rename=False):
-    normalized = _normalize_hm_text(
-        text, apply_e_glide_rename=apply_e_glide_rename
-    )
+    normalized = _normalize_hm_text(text, apply_e_glide_rename=apply_e_glide_rename)
     latex_text = _hm_text_to_latex(normalized, stack_fractions=stack_fractions)
     unicode_text = _hm_text_to_unicode(normalized, stack_fractions=stack_fractions)
     html_text = _hm_text_to_html(normalized, stack_fractions=stack_fractions)
@@ -1928,25 +1963,20 @@ def _ordered_spacegroup_keys(output, entries, hm_symbols_by_ita):
                 ordered.append(hall_key)
                 seen.add(hall_key)
         extras = [
-            hall_key
-            for hall_key, entry in output.items()
-            if int(entry["it_number"]) == ita and hall_key not in seen
+            hall_key for hall_key, entry in output.items() if int(entry["it_number"]) == ita and hall_key not in seen
         ]
         for hall_key in sorted(extras, key=lambda key: iterator_index.get(key, 10**9)):
             ordered.append(hall_key)
             seen.add(hall_key)
 
-    ordered.extend(
-        hall_key
-        for hall_key in iterator_order
-        if hall_key in output and hall_key not in seen
-    )
+    ordered.extend(hall_key for hall_key in iterator_order if hall_key in output and hall_key not in seen)
     return ordered
 
 
 # ---------------------------------------------------------------------------
 # Hall symbol → LaTeX
 # ---------------------------------------------------------------------------
+
 
 def _hall_generator_latex(token):
     """LaTeX for one Hall generator token (not the lattice letter).
@@ -1963,7 +1993,7 @@ def _hall_generator_latex(token):
     s = token[1:] if improper else token
 
     if not s or not s[0].isdigit():
-        return token   # shouldn't occur in standard Hall symbols
+        return token  # shouldn't occur in standard Hall symbols
 
     n = s[0]
     rest = s[1:]
@@ -2117,7 +2147,7 @@ def spacegroup_symbol_to_latex(s: str) -> str:
     suffix = ""
     if m:
         suffix = " " + m.group(1)
-        s = s[:m.start()].strip()
+        s = s[: m.start()].strip()
 
     # Normalize any stray TeX
     s = s.replace("$", "").replace(r"\_", "_")
@@ -2128,9 +2158,11 @@ def spacegroup_symbol_to_latex(s: str) -> str:
 
     # Collapse runs of primes to ^{\prime...}
     s = s.replace("′", "'").replace("’", "'")
+
     def primes_repl(m):
         n = len(m.group(0))
         return "^{\\prime" + ("\\prime" * (n - 1)) + "}"
+
     s = re.sub(r"'+", primes_repl, s)
 
     # Rotoinversions: -<digit> -> \overline{<digit>}
@@ -2226,11 +2258,7 @@ def schoenflies_to_html(s: str) -> str:
     if tail:
         html += f"<sub><i>{tail}</i></sub>"
     if sup:
-        html += (
-            '<sup style="position: relative; left: -0.5em; top: -0.4em;">'
-            + sup
-            + "</sup>"
-        )
+        html += '<sup style="position: relative; left: -0.5em; top: -0.4em;">' + sup + "</sup>"
     return html
 
 
@@ -2249,6 +2277,7 @@ def schoenflies_to_cif_ascii(s: str) -> str:
 # Short HM symbol for the specific setting loaded
 # ---------------------------------------------------------------------------
 
+
 def setting_hm_symbol(sgi):
     """Short Hermann-Mauguin symbol for the given space_group_info.
 
@@ -2257,7 +2286,7 @@ def setting_hm_symbol(sgi):
     """
     raw = sgi.type().lookup_symbol()
     if ":" in raw:
-        raw = raw[:raw.index(":")]
+        raw = raw[: raw.index(":")]
     ita = sgi.type().number()
     parts = raw.split()
     # For non-triclinic / non-trigonal groups, strip standalone "1" entries
@@ -2270,6 +2299,7 @@ def setting_hm_symbol(sgi):
 # ---------------------------------------------------------------------------
 # Orbit expression formatting
 # ---------------------------------------------------------------------------
+
 
 def fmt_orbit_row(sol, forms, k):
     """Format one coordinate of an orbit position as an algebraic string.
@@ -2313,6 +2343,7 @@ def fmt_orbit_row(sol, forms, k):
 # Extended Wyckoff extraction: affines + full orbit_xyz strings
 # ---------------------------------------------------------------------------
 
+
 def simplify_wyckoff(wp, sg):
     """Compute Wyckoff data for one position.
 
@@ -2339,10 +2370,10 @@ def simplify_wyckoff(wp, sg):
         c, k = parse_linear(expr)
         sop_parsed.append((c, k))
 
-    forms = []           # list of (cvec_tuple, const_Fraction, param_name)
+    forms = []  # list of (cvec_tuple, const_Fraction, param_name)
     param_names_list = ["x", "y", "z"]
     hasfreedom = [False, False, False]
-    component_map = []   # parallel to sop_parsed
+    component_map = []  # parallel to sop_parsed
 
     for i, (c, k) in enumerate(sop_parsed):
         if not c:
@@ -2379,10 +2410,7 @@ def simplify_wyckoff(wp, sg):
     first_orbit_ita = ",".join(first_orbit_parts)
 
     # Pre-build the coefficient matrix once (used for all ops)
-    A_mat = (
-        [[forms[j][0][vi] for j in range(n_forms)] for vi in range(3)]
-        if n_forms else []
-    )
+    A_mat = [[forms[j][0][vi] for j in range(n_forms)] for vi in range(3)] if n_forms else []
 
     # --- Build (affine, orbit_xyz_string) pairs for each op ---
     pairs = []
@@ -2430,11 +2458,7 @@ def simplify_wyckoff(wp, sg):
         # first_orbit_ita not found verbatim; leave sorted order as-is
         pass
     elif idx != 0:
-        canon_pairs = (
-            [canon_pairs[idx]]
-            + canon_pairs[:idx]
-            + canon_pairs[idx + 1:]
-        )
+        canon_pairs = [canon_pairs[idx]] + canon_pairs[:idx] + canon_pairs[idx + 1 :]
 
     orbit_affine = [a for a, _ in canon_pairs]
     orbit_xyz = [xyz for _, xyz in canon_pairs]
@@ -2445,6 +2469,7 @@ def simplify_wyckoff(wp, sg):
 # ---------------------------------------------------------------------------
 # Per-space-group extraction (one Hall symbol)
 # ---------------------------------------------------------------------------
+
 
 def wyckoff_for_hall(hall_key, sgi):
     """Extract all Wyckoff data for the space group given by its Hall key.
@@ -2473,9 +2498,7 @@ def wyckoff_for_hall(hall_key, sgi):
         if letter == "@":
             letter = "A"
 
-        first_orbit_ita, orbit_affine, hasfreedom, orbit_xyz = simplify_wyckoff(
-            wp, sg
-        )
+        first_orbit_ita, orbit_affine, hasfreedom, orbit_xyz = simplify_wyckoff(wp, sg)
         sitesym = oriented_sitesym(ita, wp, sg)
 
         wyckoff[letter] = {
@@ -2509,10 +2532,7 @@ def wyckoff_for_hall(hall_key, sgi):
 
 def _wyckoff_map_to_list(wyckoff: dict) -> list[dict]:
     """Convert a Wyckoff-letter map to list records with explicit letters."""
-    return [
-        {"letter": str(letter), **entry}
-        for letter, entry in wyckoff.items()
-    ]
+    return [{"letter": str(letter), **entry} for letter, entry in wyckoff.items()]
 
 
 def _flip_x_sign(coord_str):
@@ -2539,10 +2559,7 @@ def _flip_sg98_wp_e(wp_e):
     wp_e["orbit_affine"] = [
         _serialize_affine(a)
         for a in _canonicalize_and_sort_affines(
-            [
-                [[Fraction(str(value)) for value in row] for row in aff]
-                for aff in wp_e["orbit_affine"]
-            ]
+            [[[Fraction(str(value)) for value in row] for row in aff] for aff in wp_e["orbit_affine"]]
         )
     ]
 
@@ -2554,36 +2571,22 @@ def _flip_sg98_wp_e(wp_e):
     wp_e["orbit_xyz"] = new_orbit_xyz
 
     # Move "-x,x,0" to position 0 to preserve first_orbit_ita convention
-    idx = next(
-        (i for i, s in enumerate(wp_e["orbit_xyz"]) if s == "-x,x,0"), None
-    )
+    idx = next((i for i, s in enumerate(wp_e["orbit_xyz"]) if s == "-x,x,0"), None)
     if idx is not None and idx != 0:
-        wp_e["orbit_xyz"] = (
-            [wp_e["orbit_xyz"][idx]]
-            + [s for i, s in enumerate(wp_e["orbit_xyz"]) if i != idx]
-        )
-        wp_e["orbit_affine"] = (
-            [wp_e["orbit_affine"][idx]]
-            + [a for i, a in enumerate(wp_e["orbit_affine"]) if i != idx]
-        )
+        wp_e["orbit_xyz"] = [wp_e["orbit_xyz"][idx]] + [s for i, s in enumerate(wp_e["orbit_xyz"]) if i != idx]
+        wp_e["orbit_affine"] = [wp_e["orbit_affine"][idx]] + [a for i, a in enumerate(wp_e["orbit_affine"]) if i != idx]
 
 
 def _choose_asu_first_orbit(wp_entry, direct_space_asu):
     idx = first_orbit_index_hitting_asu(wp_entry["orbit_xyz"], direct_space_asu)
     if idx is None:
-        raise ValueError(
-            f"No orbit member for {wp_entry['first_orbit_ita']!r} intersects the canonical ASU"
-        )
+        raise ValueError(f"No orbit member for {wp_entry['first_orbit_ita']!r} intersects the canonical ASU")
     if idx != 0:
         wp_entry["orbit_xyz"] = (
-            [wp_entry["orbit_xyz"][idx]]
-            + wp_entry["orbit_xyz"][:idx]
-            + wp_entry["orbit_xyz"][idx + 1:]
+            [wp_entry["orbit_xyz"][idx]] + wp_entry["orbit_xyz"][:idx] + wp_entry["orbit_xyz"][idx + 1 :]
         )
         wp_entry["orbit_affine"] = (
-            [wp_entry["orbit_affine"][idx]]
-            + wp_entry["orbit_affine"][:idx]
-            + wp_entry["orbit_affine"][idx + 1:]
+            [wp_entry["orbit_affine"][idx]] + wp_entry["orbit_affine"][:idx] + wp_entry["orbit_affine"][idx + 1 :]
         )
     wp_entry["first_orbit"] = wp_entry["orbit_xyz"][0]
 
@@ -2618,10 +2621,7 @@ def _wp_orbit(x_float, sg):
     for op in sg:
         r = list(op.r().as_double())
         t = list(op.t().as_double())
-        y = tuple(
-            (sum(r[3 * i + j] * x_float[j] for j in range(3)) + t[i]) % 1.0
-            for i in range(3)
-        )
+        y = tuple((sum(r[3 * i + j] * x_float[j] for j in range(3)) + t[i]) % 1.0 for i in range(3))
         key = _wp_pos_key(y)
         if key not in seen:
             seen.add(key)
@@ -2644,10 +2644,7 @@ def _wp_find_wyckoff(wt, sg, x_float):
         r = list(sop.r().as_double())
         t = list(sop.t().as_double())
         for y in orbit:
-            sop_y = tuple(
-                (sum(r[3 * k + j] * y[j] for j in range(3)) + t[k]) % 1.0
-                for k in range(3)
-            )
+            sop_y = tuple((sum(r[3 * k + j] * y[j] for j in range(3)) + t[k]) % 1.0 for k in range(3))
             if _wp_pos_key(sop_y) == _wp_pos_key(y):
                 letter = wp.letter()
                 return "A" if letter == "@" else letter
@@ -2688,23 +2685,20 @@ def wyckoff_sets_for_sg(sgi):
         sop = wp.special_op()
         r = list(sop.r().as_double())
         t = list(sop.t().as_double())
-        x = [
-            (sum(r[3 * k + j] * _WP_GEN[j] for j in range(3)) + t[k]) % 1.0
-            for k in range(3)
-        ]
+        x = [(sum(r[3 * k + j] * _WP_GEN[j] for j in range(3)) + t[k]) % 1.0 for k in range(3)]
         reps[letter] = x
 
     # Euclidean normalizer as a (finite) space group
     eucl_sg = sg_type.expand_addl_generators_of_euclidean_normalizer(True, True)
 
     # Union-Find
-    parent = {l: l for l in letters}
+    parent = {letter: letter for letter in letters}
 
-    def find(l):
-        while parent[l] != l:
-            parent[l] = parent[parent[l]]
-            l = parent[l]
-        return l
+    def find(letter):
+        while parent[letter] != letter:
+            parent[letter] = parent[parent[letter]]
+            letter = parent[letter]
+        return letter
 
     def union(a, b):
         ra, rb = find(a), find(b)
@@ -2716,10 +2710,7 @@ def wyckoff_sets_for_sg(sgi):
         r = list(op.r().as_double())
         t = list(op.t().as_double())
         for letter, x in reps.items():
-            y = [
-                (sum(r[3 * k + j] * x[j] for j in range(3)) + t[k]) % 1.0
-                for k in range(3)
-            ]
+            y = [(sum(r[3 * k + j] * x[j] for j in range(3)) + t[k]) % 1.0 for k in range(3)]
             target = _wp_find_wyckoff(wt, sg, y)
             if target != letter:
                 union(letter, target)
@@ -2738,23 +2729,30 @@ def wyckoff_sets_for_sg(sgi):
 # ---------------------------------------------------------------------------
 
 LAUE_CLASS_TO_CRYSTAL_SYSTEM = {
-    "-1":    "triclinic",
-    "2/m":   "monoclinic",
-    "mmm":   "orthorhombic",
-    "4/m":   "tetragonal",
+    "-1": "triclinic",
+    "2/m": "monoclinic",
+    "mmm": "orthorhombic",
+    "4/m": "tetragonal",
     "4/mmm": "tetragonal",
-    "-3":    "trigonal",
-    "-3m":   "trigonal",
-    "6/m":   "hexagonal",
+    "-3": "trigonal",
+    "-3m": "trigonal",
+    "6/m": "hexagonal",
     "6/mmm": "hexagonal",
-    "m-3":   "cubic",
-    "m-3m":  "cubic",
+    "m-3": "cubic",
+    "m-3m": "cubic",
 }
 
 _ROT_TYPE_LABELS = {
-    1: "1", -1: "-1", 2: "2", -2: "m",
-    3: "3", -3: "-3", 4: "4", -4: "-4",
-    6: "6", -6: "-6",
+    1: "1",
+    -1: "-1",
+    2: "2",
+    -2: "m",
+    3: "3",
+    -3: "-3",
+    4: "4",
+    -4: "-4",
+    6: "6",
+    -6: "-6",
 }
 
 
@@ -2764,10 +2762,7 @@ def _rot_type_str(r_type):
 
 def _symop_affine_matrix(s):
     vals = s.r().as_double()
-    return [
-        [str(int(round(vals[3 * i + j]))) for j in range(3)]
-        for i in range(3)
-    ]
+    return [[str(int(round(vals[3 * i + j]))) for j in range(3)] for i in range(3)]
 
 
 def _symop_affine_vector(s):
@@ -2787,15 +2782,15 @@ def _extract_symops(sg):
         ops.append(
             wrap_op(
                 {
-                    "xyz":          s.as_xyz(),
-                    "matrix":       _symop_affine_matrix(s),
-                    "vector":       _symop_affine_vector(s),
-                    "det":          int(s.r().determinant()),
+                    "xyz": s.as_xyz(),
+                    "matrix": _symop_affine_matrix(s),
+                    "vector": _symop_affine_vector(s),
+                    "det": int(s.r().determinant()),
                     "is_orthogonal": True,
-                    "rot_type":     _rot_type_str(ri.type()),
-                    "sense":        ri.sense(),
-                    "axis":         list(ri.ev()),
-                    "screw_glide":  _format_cctbx_fraction_vector(ti.intrinsic_part()),
+                    "rot_type": _rot_type_str(ri.type()),
+                    "sense": ri.sense(),
+                    "axis": list(ri.ev()),
+                    "screw_glide": _format_cctbx_fraction_vector(ti.intrinsic_part()),
                     "origin_shift": _format_cctbx_fraction_vector(ti.origin_shift()),
                 }
             )
@@ -2826,15 +2821,15 @@ def _extract_symops_representative(sg):
         ops.append(
             wrap_op(
                 {
-                    "xyz":          s.as_xyz(),
-                    "matrix":       _symop_affine_matrix(s),
-                    "vector":       _symop_affine_vector(s),
-                    "det":          int(s.r().determinant()),
+                    "xyz": s.as_xyz(),
+                    "matrix": _symop_affine_matrix(s),
+                    "vector": _symop_affine_vector(s),
+                    "det": int(s.r().determinant()),
                     "is_orthogonal": True,
-                    "rot_type":     _rot_type_str(ri.type()),
-                    "sense":        ri.sense(),
-                    "axis":         list(ri.ev()),
-                    "screw_glide":  _format_cctbx_fraction_vector(ti.intrinsic_part()),
+                    "rot_type": _rot_type_str(ri.type()),
+                    "sense": ri.sense(),
+                    "axis": list(ri.ev()),
+                    "screw_glide": _format_cctbx_fraction_vector(ti.intrinsic_part()),
                     "origin_shift": _format_cctbx_fraction_vector(ti.origin_shift()),
                 }
             )
@@ -2861,22 +2856,15 @@ def _compute_generator_indices(sorted_ops) -> list[int]:
     DEN = _GENERATOR_DEN
 
     def _to_int(s):
-        r_int = tuple(s.r().num())                              # denominator 1
-        t_int = tuple(int(v) % DEN for v in s.t().num())       # denominator 12
+        r_int = tuple(s.r().num())  # denominator 1
+        t_int = tuple(int(v) % DEN for v in s.t().num())  # denominator 12
         return r_int, t_int
 
     def _compose(a, b):
         aW, aw = a
         bW, bw = b
-        cW = tuple(
-            sum(aW[i * 3 + k] * bW[k * 3 + j] for k in range(3))
-            for i in range(3)
-            for j in range(3)
-        )
-        cw = tuple(
-            (sum(aW[i * 3 + k] * bw[k] for k in range(3)) + aw[i]) % DEN
-            for i in range(3)
-        )
+        cW = tuple(sum(aW[i * 3 + k] * bW[k * 3 + j] for k in range(3)) for i in range(3) for j in range(3))
+        cw = tuple((sum(aW[i * 3 + k] * bw[k] for k in range(3)) + aw[i]) % DEN for i in range(3))
         return cW, cw
 
     int_ops = [_to_int(s) for s in sorted_ops]
@@ -2898,10 +2886,10 @@ def _compute_generator_indices(sorted_ops) -> list[int]:
             new_frontier = []
             for elem in frontier:
                 for g in gen_int_ops:
-                    for product in (_compose(elem, g), _compose(g, elem)):
-                        if product not in generated:
-                            generated.add(product)
-                            new_frontier.append(product)
+                    for candidate in (_compose(elem, g), _compose(g, elem)):
+                        if candidate not in generated:
+                            generated.add(candidate)
+                            new_frontier.append(candidate)
             frontier = new_frontier
             if len(generated) >= target_size:
                 break
@@ -2922,20 +2910,25 @@ def _extract_symops_generators(sg):
     for s in sg:
         ri = sgtbx.rot_mx_info(s.r())
         ti = sgtbx.translation_part_info(s)
-        ops_data.append((s, wrap_op(
-            {
-                "xyz":          s.as_xyz(),
-                "matrix":       _symop_affine_matrix(s),
-                "vector":       _symop_affine_vector(s),
-                "det":          int(s.r().determinant()),
-                "is_orthogonal": True,
-                "rot_type":     _rot_type_str(ri.type()),
-                "sense":        ri.sense(),
-                "axis":         list(ri.ev()),
-                "screw_glide":  _format_cctbx_fraction_vector(ti.intrinsic_part()),
-                "origin_shift": _format_cctbx_fraction_vector(ti.origin_shift()),
-            }
-        )))
+        ops_data.append(
+            (
+                s,
+                wrap_op(
+                    {
+                        "xyz": s.as_xyz(),
+                        "matrix": _symop_affine_matrix(s),
+                        "vector": _symop_affine_vector(s),
+                        "det": int(s.r().determinant()),
+                        "is_orthogonal": True,
+                        "rot_type": _rot_type_str(ri.type()),
+                        "sense": ri.sense(),
+                        "axis": list(ri.ev()),
+                        "screw_glide": _format_cctbx_fraction_vector(ti.intrinsic_part()),
+                        "origin_shift": _format_cctbx_fraction_vector(ti.origin_shift()),
+                    }
+                ),
+            )
+        )
     ops_data.sort(key=lambda item: item[1]["affine_transformation"]["xyz"])
     gen_indices = set(_compute_generator_indices([s for s, _ in ops_data]))
     return [d for i, (_, d) in enumerate(ops_data) if i in gen_indices]
@@ -2950,8 +2943,8 @@ def _extract_harker_planes(sg):
     return [
         {
             "algebraic": plane.algebraic(),
-            "normal":    list(plane.n),
-            "point":     _format_cctbx_fraction_vector(plane.p),
+            "normal": list(plane.n),
+            "point": _format_cctbx_fraction_vector(plane.p),
         }
         for plane in hp.list
     ]
@@ -3110,12 +3103,8 @@ def extract_sg_properties(sgi):
     ss = sgtbx.structure_seminvariants(sg)
     eucl_sg = sg_type.expand_addl_generators_of_euclidean_normalizer(True, True)
     symops, symops_xyz = _split_symops_xyz(_extract_symops(sg))
-    symops_representative, symops_representative_xyz = _split_symops_xyz(
-        _extract_symops_representative(sg)
-    )
-    symops_generators, symops_generators_xyz = _split_symops_xyz(
-        _extract_symops_generators(sg)
-    )
+    symops_representative, symops_representative_xyz = _split_symops_xyz(_extract_symops_representative(sg))
+    symops_generators, symops_generators_xyz = _split_symops_xyz(_extract_symops_generators(sg))
 
     universal_hm = sg_type.universal_hermann_mauguin_symbol()
     setting = _extract_setting_from_universal_hm(universal_hm)
@@ -3131,28 +3120,28 @@ def extract_sg_properties(sgi):
 
     return {
         # Labels and classification
-        "schoenflies":       schoenflies,
+        "schoenflies": schoenflies,
         "schoenflies_markup": _string_markup(
             latex=schoenflies_latex,
             unicode=latex_to_unicode(schoenflies_latex),
             html=schoenflies_html,
         ),
-        "setting":           setting,
+        "setting": setting,
         "hm_cctbx_universal": universal_hm,
-        "point_group":       sg.point_group_type(),
-        "laue_class":        laue_class,
-        "crystal_system":    LAUE_CLASS_TO_CRYSTAL_SYSTEM.get(laue_class, "unknown"),
+        "point_group": sg.point_group_type(),
+        "laue_class": laue_class,
+        "crystal_system": LAUE_CLASS_TO_CRYSTAL_SYSTEM.get(laue_class, "unknown"),
         # Counts
         "n_centering_translations": sg.n_ltr(),
-        "n_pointgroup_symops":       sg.n_smx(),
-        "n_symops":                  sg.order_z(),
+        "n_pointgroup_symops": sg.n_smx(),
+        "n_symops": sg.order_z(),
         # Flags
-        "is_centric":        bool(sg.is_centric()),
-        "is_chiral":         bool(sg.is_chiral()),
+        "is_centric": bool(sg.is_centric()),
+        "is_chiral": bool(sg.is_chiral()),
         "is_enantiomorphic": bool(sg_type.is_enantiomorphic()),
         "is_reference_setting": bool(sgi.is_reference_setting()),
         # Asymmetric unit
-        "asu":  extract_bounded_asu(sgi),
+        "asu": extract_bounded_asu(sgi),
         "asu_str": asu_str,
         "asu_markup": _string_markup(
             latex=_asu_str_to_latex(asu_str),
@@ -3164,31 +3153,26 @@ def extract_sg_properties(sgi):
             unicode=_asu_str_to_unicode(asu_shape_only_str),
         ),
         # Full symmetry operations
-        "symops":            symops,
-        "symops_xyz":        symops_xyz,
+        "symops": symops,
+        "symops_xyz": symops_xyz,
         # Centring offsets used to factorize Wyckoff orbits
         "centering_translations": [_format_vector(vec) for vec in _centering_offsets(sg)],
-        "centering_translations_xyz": [
-            _format_vector_xyz(vec) for vec in _centering_offsets(sg)
-        ],
+        "centering_translations_xyz": [_format_vector_xyz(vec) for vec in _centering_offsets(sg)],
         # Representative symmetry operations (one per coset of centering translations)
         "symops_representative": symops_representative,
         "symops_representative_xyz": symops_representative_xyz,
         # Minimal generating subset of the full symmetry operations
-        "symops_generators":     symops_generators,
+        "symops_generators": symops_generators,
         "symops_generators_xyz": symops_generators_xyz,
         # Harker planes (Patterson map)
-        "harker_planes":     _extract_harker_planes(sg),
+        "harker_planes": _extract_harker_planes(sg),
         # Structure seminvariants
-        "structure_seminvariants": [
-            {"vector": list(vm.v), "modulus": int(vm.m)}
-            for vm in ss.vectors_and_moduli()
-        ],
+        "structure_seminvariants": [{"vector": list(vm.v), "modulus": int(vm.m)} for vm in ss.vectors_and_moduli()],
         # Grid factors for the space group, ss-vectors, and Euclidean normalizer
         "cctbx_fft_grid_factors": {
             "space_group": list(sg.gridding()),
             "seminvariant": list(ss.gridding()),
-            "euclidean":   list(eucl_sg.refine_gridding(ss.gridding())),
+            "euclidean": list(eucl_sg.refine_gridding(ss.gridding())),
         },
     }
 
@@ -3196,6 +3180,7 @@ def extract_sg_properties(sgi):
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
+
 
 def main():
     parser = argparse.ArgumentParser()
@@ -3222,10 +3207,7 @@ def main():
         "--output",
         type=Path,
         default=None,
-        help=(
-            "Output path (default: symmetry_basics.json.gz, "
-            "or symmetry_basics.json with --pretty)"
-        ),
+        help=("Output path (default: symmetry_basics.json.gz, " "or symmetry_basics.json with --pretty)"),
     )
     parser.add_argument(
         "--pretty",
@@ -3236,9 +3218,7 @@ def main():
 
     entries = build_hall_entries()
     hall_alias_map = load_json(args.hall_aliases)
-    hm_symbols_by_nc, hm_symbols_by_hall, hm_symbols_by_ita = _load_hm_symbols(
-        args.hm_symbols
-    )
+    hm_symbols_by_nc, hm_symbols_by_hall, hm_symbols_by_ita = _load_hm_symbols(args.hm_symbols)
     pointgroups = load_json(args.point_group_basics)
     spglib_default_settings = {str(i): SPGLIB_SETTINGS[str(i)] for i in range(1, 231)}
     if not isinstance(hall_alias_map, dict):
@@ -3252,10 +3232,7 @@ def main():
         elif isinstance(dst, list):
             dst_values = [str(v) for v in dst]
         else:
-            raise TypeError(
-                "hall_aliases values must be a string or list of strings: "
-                f"{src_key!r} -> {dst!r}"
-            )
+            raise TypeError("hall_aliases values must be a string or list of strings: " f"{src_key!r} -> {dst!r}")
         normalized_hall_alias_map[src_key] = dst_values
 
     reverse_hall_aliases: dict[str, list[str]] = {}
@@ -3290,48 +3267,32 @@ def main():
         )
         if hm_symbol_row is not None:
             hm_full = hm_symbol_row["hm_full"]
-            hm_full_ascii = _hm_text_first_line_ascii(hm_full)
             hm_extended = hm_symbol_row["hm_extended"]
-            hm_extended_ascii = hm_extended
         (
             hm_full_std,
             hm_full_std_ascii,
             hm_short_std,
             hm_short_std_ascii,
-        ) = hm_std_cache.setdefault(
-            int(ita), _build_hm_std_for_ita(ita)
-        )
+        ) = hm_std_cache.setdefault(int(ita), _build_hm_std_for_ita(ita))
 
-        print(f"[{idx:3d}/{total}] {hall_key:<32s} ITA {ita:3d}  {hm_short}",
-              flush=True)
+        print(f"[{idx:3d}/{total}] {hall_key:<32s} ITA {ita:3d}  {hm_short}", flush=True)
 
         wyckoff = wyckoff_for_hall(hall_key, sgi)
         wsets = wyckoff_sets_for_sg(sgi)
         # Mirror the i↔j label swap applied to the wyckoff dict for SG 224:2
         if hall_key == "-p_4bc_2bc_3":
-            wsets = [
-                ["j" if l == "i" else "i" if l == "j" else l for l in grp]
-                for grp in wsets
-            ]
+            wsets = [["j" if letter == "i" else "i" if letter == "j" else letter for letter in grp] for grp in wsets]
         props = extract_sg_properties(sgi)
         crystal_system = str(props.get("crystal_system", "")).strip().lower()
         short_stack = False
         # Full HM uses stacked fractions only for SG 3-74 (monoclinic + orthorhombic).
         full_stack = 3 <= int(ita) <= 74
         extended_stack = crystal_system == "monoclinic"
-        conventional_alias_hall_keys[hall_key] = _enumerate_conventional_setting_hall_keys(
-            sgi, hall_key
-        )
+        conventional_alias_hall_keys[hall_key] = _enumerate_conventional_setting_hall_keys(sgi, hall_key)
 
-        raw_setting_ascii = _normalize_hm_ascii(
-            sgi.type().lookup_symbol(), apply_e_glide_rename=False
-        )
+        raw_setting_ascii = _normalize_hm_ascii(sgi.type().lookup_symbol(), apply_e_glide_rename=False)
         raw_short_ascii = hm_extended_to_short_ascii(raw_setting_ascii, ita=ita)
-        raw_full_ascii = _normalize_hm_ascii(
-            sgi.type().lookup_symbol(), apply_e_glide_rename=False
-        )
         legacy_short_changed = raw_short_ascii != hm_short_ascii
-        legacy_full_changed = raw_full_ascii != hm_full_ascii
 
         # Apply the same rename to the universal HM when needed, recording
         # the old form for the aliases list.
@@ -3376,25 +3337,15 @@ def main():
             "spglib_hall_numbers": spglib_hall_numbers,
             "spglib_hall": spglib_hall,
             "hm_extended": hm_extended,
-            "hm_extended_markup": _triplet_markup(
-                hm_extended_latex, hm_extended_unicode, hm_extended_html
-            ),
+            "hm_extended_markup": _triplet_markup(hm_extended_latex, hm_extended_unicode, hm_extended_html),
             "hm_full": hm_full,
-            "hm_full_markup": _triplet_markup(
-                hm_full_latex, hm_full_unicode, hm_full_html
-            ),
+            "hm_full_markup": _triplet_markup(hm_full_latex, hm_full_unicode, hm_full_html),
             "hm_full_std": hm_full_std,
-            "hm_full_std_markup": _triplet_markup(
-                hm_full_std_latex, hm_full_std_unicode, hm_full_std_html
-            ),
+            "hm_full_std_markup": _triplet_markup(hm_full_std_latex, hm_full_std_unicode, hm_full_std_html),
             "hm_short": hm_short,
-            "hm_short_markup": _triplet_markup(
-                hm_short_latex, hm_short_unicode, hm_short_html
-            ),
+            "hm_short_markup": _triplet_markup(hm_short_latex, hm_short_unicode, hm_short_html),
             "hm_short_std": hm_short_std,
-            "hm_short_std_markup": _triplet_markup(
-                hm_short_std_latex, hm_short_std_unicode, hm_short_std_html
-            ),
+            "hm_short_std_markup": _triplet_markup(hm_short_std_latex, hm_short_std_unicode, hm_short_std_html),
             "hall_markup": _string_markup(
                 latex=hall_latex,
                 unicode=latex_to_unicode(hall_latex),
@@ -3443,31 +3394,25 @@ def main():
 
         if short_aliases:
             entry["hm_short_aliases"] = short_aliases
-            short_alias_triplets = [
-                _hm_symbol_triplet(s, stack_fractions=False) for s in short_aliases
-            ]
-            entry["hm_short_aliases_markup"] = _triplets_markup_list(
-                short_alias_triplets
-            )
+            short_alias_triplets = [_hm_symbol_triplet(s, stack_fractions=False) for s in short_aliases]
+            entry["hm_short_aliases_markup"] = _triplets_markup_list(short_alias_triplets)
         if full_aliases:
             entry["hm_full_aliases"] = full_aliases
-            full_alias_triplets = [
-                _hm_symbol_triplet(s, stack_fractions=full_stack) for s in full_aliases
-            ]
-            entry["hm_full_aliases_markup"] = _triplets_markup_list(
-                full_alias_triplets
-            )
+            full_alias_triplets = [_hm_symbol_triplet(s, stack_fractions=full_stack) for s in full_aliases]
+            entry["hm_full_aliases_markup"] = _triplets_markup_list(full_alias_triplets)
         if universal_aliases:
             entry["hm_extended_aliases"] = universal_aliases
-            entry["hm_extended_aliases_markup"] = _triplets_markup_list([
-                (
-                    h,
-                    universal_hm_to_latex(h),
-                    _compact_unicode(latex_to_unicode(universal_hm_to_latex(h))),
-                    _hm_latex_to_html(universal_hm_to_latex(h)),
-                )
-                for h in universal_aliases
-            ])
+            entry["hm_extended_aliases_markup"] = _triplets_markup_list(
+                [
+                    (
+                        h,
+                        universal_hm_to_latex(h),
+                        _compact_unicode(latex_to_unicode(universal_hm_to_latex(h))),
+                        _hm_latex_to_html(universal_hm_to_latex(h)),
+                    )
+                    for h in universal_aliases
+                ]
+            )
         hall_aliases = set()
         for mapped in normalized_hall_alias_map.get(hall_key, []):
             if mapped != hall_key:
@@ -3477,9 +3422,7 @@ def main():
                 hall_aliases.add(alias)
         if hall_aliases:
             sorted_aliases = sorted(hall_aliases)
-            entry["hall_aliases"] = [
-                hall_key_to_ascii(a) for a in sorted_aliases
-            ]
+            entry["hall_aliases"] = [hall_key_to_ascii(a) for a in sorted_aliases]
             entry["hall_aliases_markup"] = [
                 _string_markup(
                     latex=hall_key_to_latex(a),
@@ -3527,26 +3470,16 @@ def main():
         full_stack = 3 <= int(entry["it_number"]) <= 74
         extended_stack = crystal_system == "monoclinic"
 
-        short_alias_triplets = _alias_triplets_from_entry(
-            entry, "hm_short_aliases", "hm_short_aliases_markup"
-        )
-        full_alias_triplets = _alias_triplets_from_entry(
-            entry, "hm_full_aliases", "hm_full_aliases_markup"
-        )
+        short_alias_triplets = _alias_triplets_from_entry(entry, "hm_short_aliases", "hm_short_aliases_markup")
+        full_alias_triplets = _alias_triplets_from_entry(entry, "hm_full_aliases", "hm_full_aliases_markup")
         universal_alias_triplets = _alias_triplets_from_entry(
             entry, "hm_extended_aliases", "hm_extended_aliases_markup"
         )
         for tabulated_row in hm_symbols_by_hall.get(hall_key, []):
-            short_alias_triplets.append(
-                _hm_symbol_triplet(tabulated_row["hm_short"], stack_fractions=False)
-            )
-            full_alias_triplets.append(
-                _hm_symbol_triplet(tabulated_row["hm_full"], stack_fractions=full_stack)
-            )
+            short_alias_triplets.append(_hm_symbol_triplet(tabulated_row["hm_short"], stack_fractions=False))
+            full_alias_triplets.append(_hm_symbol_triplet(tabulated_row["hm_full"], stack_fractions=full_stack))
             universal_alias_triplets.append(
-                _hm_symbol_triplet(
-                    tabulated_row["hm_extended"], stack_fractions=extended_stack
-                )
+                _hm_symbol_triplet(tabulated_row["hm_extended"], stack_fractions=extended_stack)
             )
             if tabulated_row.get("hm_extended_old"):
                 universal_alias_triplets.append(
@@ -3561,12 +3494,8 @@ def main():
                 # Only orthorhombic ITA settings (16-74) use the extended
                 # first line as an expected short-symbol alias.
                 if 16 <= int(entry["it_number"]) <= 74:
-                    short_alias_triplets.append(
-                        _hm_symbol_triplet(extended_first_line, stack_fractions=False)
-                    )
-                full_alias_triplets.append(
-                    _hm_symbol_triplet(extended_first_line, stack_fractions=full_stack)
-                )
+                    short_alias_triplets.append(_hm_symbol_triplet(extended_first_line, stack_fractions=False))
+                full_alias_triplets.append(_hm_symbol_triplet(extended_first_line, stack_fractions=full_stack))
 
         primary_short = _canonical_hm_text(entry["hm_short"])
         primary_full = _canonical_hm_text(entry["hm_full"])
@@ -3590,32 +3519,20 @@ def main():
 
         if short_alias_triplets:
             entry["hm_short_aliases"] = [t for t, _, _, _ in short_alias_triplets]
-            entry["hm_short_aliases_markup"] = _triplets_markup_list(
-                short_alias_triplets
-            )
+            entry["hm_short_aliases_markup"] = _triplets_markup_list(short_alias_triplets)
 
         if full_alias_triplets:
             entry["hm_full_aliases"] = [t for t, _, _, _ in full_alias_triplets]
-            entry["hm_full_aliases_markup"] = _triplets_markup_list(
-                full_alias_triplets
-            )
+            entry["hm_full_aliases_markup"] = _triplets_markup_list(full_alias_triplets)
 
         if universal_alias_triplets:
             entry["hm_extended_aliases"] = [t for t, _, _, _ in universal_alias_triplets]
-            entry["hm_extended_aliases_markup"] = _triplets_markup_list(
-                universal_alias_triplets
-            )
+            entry["hm_extended_aliases_markup"] = _triplets_markup_list(universal_alias_triplets)
 
     ordered_spacegroup_keys = _ordered_spacegroup_keys(output, entries, hm_symbols_by_ita)
     spacegroups = [output[hall_key] for hall_key in ordered_spacegroup_keys]
-    index_hall_entry_to_spacegroups = {
-        entry["hall_entry"]: index
-        for index, entry in enumerate(spacegroups)
-    }
-    index_setting_it_nc_to_spacegroups = {
-        entry["setting_it_nc"]: index
-        for index, entry in enumerate(spacegroups)
-    }
+    index_hall_entry_to_spacegroups = {entry["hall_entry"]: index for index, entry in enumerate(spacegroups)}
+    index_setting_it_nc_to_spacegroups = {entry["setting_it_nc"]: index for index, entry in enumerate(spacegroups)}
     index_it_number_to_std_spacegroups = {}
     for index, entry in enumerate(spacegroups):
         if entry.get("is_reference_setting"):
@@ -3632,17 +3549,10 @@ def main():
     for it_number, hall_key in spglib_default_settings.items():
         if hall_key not in index_hall_entry_to_spacegroups:
             raise RuntimeError(
-                f"spglib default Hall entry {hall_key!r} for IT {it_number} "
-                "is not present in spacegroups"
+                f"spglib default Hall entry {hall_key!r} for IT {it_number} " "is not present in spacegroups"
             )
-        index_it_number_to_spglib_default_spacegroups[str(int(it_number))] = (
-            index_hall_entry_to_spacegroups[hall_key]
-        )
-    missing_spglib = [
-        str(i)
-        for i in range(1, 231)
-        if str(i) not in index_it_number_to_spglib_default_spacegroups
-    ]
+        index_it_number_to_spglib_default_spacegroups[str(int(it_number))] = index_hall_entry_to_spacegroups[hall_key]
+    missing_spglib = [str(i) for i in range(1, 231) if str(i) not in index_it_number_to_spglib_default_spacegroups]
     if missing_spglib:
         raise RuntimeError(
             "Missing spglib default setting index for IT numbers: "
@@ -3660,9 +3570,7 @@ def main():
             "index_hall_entry_to_spacegroups": index_hall_entry_to_spacegroups,
             "index_setting_it_nc_to_spacegroups": index_setting_it_nc_to_spacegroups,
             "index_it_number_to_std_spacegroups": index_it_number_to_std_spacegroups,
-            "index_it_number_to_spglib_default_spacegroups": (
-                index_it_number_to_spglib_default_spacegroups
-            ),
+            "index_it_number_to_spglib_default_spacegroups": (index_it_number_to_spglib_default_spacegroups),
         },
         pretty=args.pretty,
         ensure_ascii=False,
@@ -3670,8 +3578,7 @@ def main():
     )
 
     alias_count = sum(1 for v in output.values() if "hm_short_aliases" in v)
-    print(f"\nWrote {out_path}  ({len(output)} Hall symbol entries, "
-          f"{alias_count} with legacy HM alias fields)")
+    print(f"\nWrote {out_path}  ({len(output)} Hall symbol entries, " f"{alias_count} with legacy HM alias fields)")
 
 
 if __name__ == "__main__":

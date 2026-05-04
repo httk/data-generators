@@ -49,22 +49,17 @@ builder can reconstruct them as ``Fraction`` values without ambiguity.
 from __future__ import annotations
 
 import argparse
-import json
 import multiprocessing as mp
 import os
-import sys
 import time
 from pathlib import Path
 
+from data_generators.baernighausen import baernighausen_choice_pairs
+from data_generators.json_io import load_json, resolve_output_path, write_json
 
 _GEN_DIR = Path(__file__).resolve().parent
 _ROOT = _GEN_DIR.parents[1]
 _DATA_DIR = _ROOT / "data"
-
-sys.path.insert(0, str(_ROOT))
-
-from data_generators.baernighausen import baernighausen_choice_pairs
-from data_generators.json_io import load_json, resolve_output_path, write_json
 
 
 def _parse_args():
@@ -79,10 +74,7 @@ def _parse_args():
         "--relations",
         type=Path,
         default=_DATA_DIR / "maximal_subgroup_relations.json.gz",
-        help=(
-            "Path to maximal_subgroup_relations.json.gz "
-            "(falls back to .json if present)"
-        ),
+        help=("Path to maximal_subgroup_relations.json.gz " "(falls back to .json if present)"),
     )
     parser.add_argument(
         "--output",
@@ -109,10 +101,7 @@ def _parse_args():
 
 def _normalize_matrix_key(P):
     """Convert one matrix into a hashable exact-string key."""
-    return tuple(
-        tuple(str(value) for value in row)
-        for row in P
-    )
+    return tuple(tuple(str(value) for value in row) for row in P)
 
 
 def _normalize_shift_key(p):
@@ -122,10 +111,7 @@ def _normalize_shift_key(p):
 
 def _normalize_choice_pairs(choice_pairs):
     """Convert one exact candidate list into compact hashable exact-string pairs."""
-    return [
-        (_normalize_matrix_key(P), _normalize_shift_key(p))
-        for P, p in choice_pairs
-    ]
+    return [(_normalize_matrix_key(P), _normalize_shift_key(p)) for P, p in choice_pairs]
 
 
 def _intern_matrix(matrix_key, matrix_ids, matrix_pool):
@@ -148,8 +134,7 @@ def _intern_shift(shift_key, shift_ids, shift_pool):
     return shift_idx
 
 
-def _intern_choice_pair(choice_pair, matrix_ids, matrix_pool,
-                        shift_ids, shift_pool, pair_ids, pair_pool):
+def _intern_choice_pair(choice_pair, matrix_ids, matrix_pool, shift_ids, shift_pool, pair_ids, pair_pool):
     """Return the global exact-pair index for one normalized ``(P, p)`` pair."""
     pair_idx = pair_ids.get(choice_pair)
     if pair_idx is not None:
@@ -183,10 +168,7 @@ def _process_from_it(work_item):
         choice_map = baernighausen_choice_pairs(from_it, to_it)
         if not choice_map:
             continue
-        row[str(to_it)] = {
-            str(index): _normalize_choice_pairs(choice_map[index])
-            for index in sorted(choice_map)
-        }
+        row[str(to_it)] = {str(index): _normalize_choice_pairs(choice_map[index]) for index in sorted(choice_map)}
     return from_it, row
 
 
@@ -195,10 +177,7 @@ def _ordered_pair_work(relations):
     work = []
     for from_key in sorted(relations, key=int):
         to_its = sorted(
-            {
-                int(value["it_number"]) if isinstance(value, dict) else int(value)
-                for value in relations[from_key]
-            }
+            {int(value["it_number"]) if isinstance(value, dict) else int(value) for value in relations[from_key]}
         )
         if to_its:
             work.append((int(from_key), to_its))
@@ -248,9 +227,12 @@ def main():
                             tuple(
                                 _intern_choice_pair(
                                     choice_pair,
-                                    matrix_ids, matrix_pool,
-                                    shift_ids, shift_pool,
-                                    pair_ids, pair_pool,
+                                    matrix_ids,
+                                    matrix_pool,
+                                    shift_ids,
+                                    shift_pool,
+                                    pair_ids,
+                                    pair_pool,
                                 )
                                 for choice_pair in choice_pairs
                             ),
@@ -265,8 +247,7 @@ def main():
             remaining = total - done
             eta = remaining / rate if rate > 0 else float("inf")
             print(
-                f"  processed {done}/{total} from_it={from_it} "
-                f"elapsed={elapsed:.1f}s eta={eta:.1f}s",
+                f"  processed {done}/{total} from_it={from_it} " f"elapsed={elapsed:.1f}s eta={eta:.1f}s",
                 flush=True,
             )
     finally:
@@ -280,15 +261,10 @@ def main():
         "shifts": shift_pool,
         "choice_pairs": pair_pool,
         "choice_lists": choice_list_pool,
-        "pairs": {
-            key: pairs[key]
-            for key in sorted(pairs, key=int)
-        },
+        "pairs": {key: pairs[key] for key in sorted(pairs, key=int)},
     }
 
-    out_path = resolve_output_path(
-        args.output, str(_DATA_DIR / "baernighausen_std_all"), args.pretty
-    )
+    out_path = resolve_output_path(args.output, str(_DATA_DIR / "baernighausen_std_all"), args.pretty)
     print(f"Writing {out_path} ...", flush=True)
     write_json(out_path, payload, pretty=args.pretty)
 

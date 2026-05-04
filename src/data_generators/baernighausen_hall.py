@@ -33,21 +33,20 @@ transport logic is mathematically explicit and safe.
 """
 
 from fractions import Fraction
-import json
 from pathlib import Path
 
 from cctbx import sgtbx, uctbx
 
-# Import from the core baernighausen module (no numpy needed here)
-from .json_io import load_symmetry_basics
 from .baernighausen import (
-    baernighausen_step,
-    affine_to_xyz_str,          # re-exported for convenience
-    _det3, _mul3, _mv3, _frac_mat,
-    _find_wyckoff,
     _GEN,
+    _frac_mat,
+    _mul3,
+    _mv3,
+    baernighausen_step,
 )
 
+# Import from the core baernighausen module (no numpy needed here)
+from .json_io import load_symmetry_basics
 
 # ---------------------------------------------------------------------------
 # Lazy-loaded symmetry_basics.json
@@ -77,15 +76,14 @@ def _get_sg_data():
                 _SG_DATA = load_symmetry_basics(data_path)
                 break
         if _SG_DATA is None:
-            raise FileNotFoundError(
-                "Could not locate symmetry_basics.json in the package source directory or data/."
-            )
+            raise FileNotFoundError("Could not locate symmetry_basics.json in the package source directory or data/.")
     return _SG_DATA
 
 
 # ---------------------------------------------------------------------------
 # Hall key resolution
 # ---------------------------------------------------------------------------
+
 
 def _resolve_hall_key(hall_key):
     """Resolve a stored Hall key to ``(ita_number, cctbx_hall_symbol)``.
@@ -105,6 +103,7 @@ def _resolve_hall_key(hall_key):
 # Change-of-basis operator extraction
 # ---------------------------------------------------------------------------
 
+
 def _cb_op_matrices(hall_symbol):
     """Extract the Hall<->reference change-of-basis operators from cctbx.
 
@@ -120,16 +119,15 @@ def _cb_op_matrices(hall_symbol):
     cb_op = sgi.change_of_basis_op_to_reference_setting()
 
     def _extract(c):
-        r_mx  = c.r()
+        r_mx = c.r()
         r_den = r_mx.den()
-        r_vals = r_mx.as_double()   # already divided by r_den; multiply back for int
-        T = [[Fraction(round(r_vals[3*i + j] * r_den), r_den)
-              for j in range(3)] for i in range(3)]
+        r_vals = r_mx.as_double()  # already divided by r_den; multiply back for int
+        T = [[Fraction(round(r_vals[3 * i + j] * r_den), r_den) for j in range(3)] for i in range(3)]
         t_vals = c.t().as_double()  # stored with denominator 12 in cctbx
         t = [Fraction(round(x * 12), 12) for x in t_vals]
         return T, t
 
-    T,     t     = _extract(cb_op.c())
+    T, t = _extract(cb_op.c())
     T_inv, t_inv = _extract(cb_op.c_inv())
     return T, t, T_inv, t_inv
 
@@ -137,6 +135,7 @@ def _cb_op_matrices(hall_symbol):
 # ---------------------------------------------------------------------------
 # Coordinate transformation helpers
 # ---------------------------------------------------------------------------
+
 
 def _transform_P(P_std, T_G_inv, T_H):
     """Transport the basis matrix from standard settings to Hall settings.
@@ -201,16 +200,16 @@ def _transform_affine(affine_std, T_G, t_G, T_H_inv, t_H_inv):
     transformed matrix in Hall coordinates lands on the canonical Hall-setting
     representative of the target Wyckoff orbit.
     """
-    M_rot   = [[affine_std[i][j] for j in range(3)] for i in range(3)]
-    M_trans = [affine_std[i][3]                     for i in range(3)]
+    M_rot = [[affine_std[i][j] for j in range(3)] for i in range(3)]
+    M_trans = [affine_std[i][3] for i in range(3)]
 
     # Rotation part: T_H_inv @ M_rot @ T_G
     new_rot = _mul3(T_H_inv, _mul3(M_rot, T_G))
 
     # Translation part: T_H_inv @ (M_rot @ t_G + M_trans) + t_H_inv  mod 1
-    Mrot_tG  = _mv3(M_rot, t_G)
-    inner_t  = [Mrot_tG[k] + M_trans[k] for k in range(3)]
-    Tinv_it  = _mv3(T_H_inv, inner_t)
+    Mrot_tG = _mv3(M_rot, t_G)
+    inner_t = [Mrot_tG[k] + M_trans[k] for k in range(3)]
+    Tinv_it = _mv3(T_H_inv, inner_t)
     new_trans = [(Tinv_it[k] + t_H_inv[k]) % 1 for k in range(3)]
 
     return [[new_rot[i][j] for j in range(3)] + [new_trans[i]] for i in range(3)]
@@ -219,6 +218,7 @@ def _transform_affine(affine_std, T_G, t_G, T_H_inv, t_H_inv):
 # ---------------------------------------------------------------------------
 # Wyckoff label mapping: ITA standard ↔ Hall setting
 # ---------------------------------------------------------------------------
+
 
 def _build_wp_label_map(sgi_hall, sg_hall, T_std_to_hall, t_std_to_hall):
     """Build the exact Wyckoff-letter correspondence from standard to Hall.
@@ -244,36 +244,32 @@ def _build_wp_label_map(sgi_hall, sg_hall, T_std_to_hall, t_std_to_hall):
     sides of the splitting may relabel under the Hall change of basis.
     """
     ita_number = sgi_hall.type().number()
-    sgi_std    = sgtbx.space_group_info(number=ita_number)
-    wt_std     = sgi_std.wyckoff_table()
-    wt_hall    = sgi_hall.wyckoff_table()
+    sgi_std = sgtbx.space_group_info(number=ita_number)
+    wt_std = sgi_std.wyckoff_table()
+    wt_hall = sgi_hall.wyckoff_table()
 
     uc = uctbx.unit_cell('500 500 500 90 90 90')
 
     # Float versions for the fast numerical WP search
     T_f = [[float(T_std_to_hall[i][j]) for j in range(3)] for i in range(3)]
-    t_f = [float(t_std_to_hall[k])     for k in range(3)]
+    t_f = [float(t_std_to_hall[k]) for k in range(3)]
 
     mapping = {}
     for i in range(wt_std.size()):
-        wp_std       = wt_std.position(i)
-        letter_std   = wp_std.letter()
+        wp_std = wt_std.position(i)
+        letter_std = wp_std.letter()
         if letter_std == '@':
             letter_std = 'A'
 
         # Representative in std coords (apply special_op to generic _GEN point)
-        sop   = wp_std.special_op()
+        sop = wp_std.special_op()
         r_sop = list(sop.r().as_double())
         t_sop = list(sop.t().as_double())
-        x_std = [sum(r_sop[3*k + j] * _GEN[j] for j in range(3)) + t_sop[k]
-                 for k in range(3)]
+        x_std = [sum(r_sop[3 * k + j] * _GEN[j] for j in range(3)) + t_sop[k] for k in range(3)]
 
         # Transform to Hall coords (no % 1.0 — unreduced coords work correctly
         # with cctbx's site_symmetry for WPs with rotational special_ops)
-        x_hall = tuple(
-            sum(T_f[k][j] * x_std[j] for j in range(3)) + t_f[k]
-            for k in range(3)
-        )
+        x_hall = tuple(sum(T_f[k][j] * x_std[j] for j in range(3)) + t_f[k] for k in range(3))
 
         # Use cctbx native WP identification
         ss = sgtbx.site_symmetry(uc, sg_hall, x_hall)
@@ -290,9 +286,8 @@ def _build_wp_label_map(sgi_hall, sg_hall, T_std_to_hall, t_std_to_hall):
 # Wyckoff splitting transformation
 # ---------------------------------------------------------------------------
 
-def _transform_splitting(splitting_std, g_label_map, h_label_map,
-                          hall_wyckoff_H,
-                          T_G, t_G, T_H_inv, t_H_inv):
+
+def _transform_splitting(splitting_std, g_label_map, h_label_map, hall_wyckoff_H, T_G, t_G, T_H_inv, t_H_inv):
     """Transport a full Wyckoff splitting from standard to Hall coordinates.
 
     Parameters
@@ -319,14 +314,14 @@ def _transform_splitting(splitting_std, g_label_map, h_label_map,
     for g_std_letter, h_list in splitting_std.items():
         g_hall_letter = g_label_map.get(g_std_letter, g_std_letter)
         new_h_list = []
-        for (h_std_letter, first_orbit_std, affine_std) in h_list:
+        for h_std_letter, first_orbit_std, affine_std in h_list:
             h_hall_letter = h_label_map.get(h_std_letter, h_std_letter)
 
             # first_orbit from symmetry_basics.json for the Hall H setting
             if h_hall_letter in hall_wyckoff_H:
                 first_orbit_hall = hall_wyckoff_H[h_hall_letter]['first_orbit']
             else:
-                first_orbit_hall = first_orbit_std   # fallback (shouldn't happen)
+                first_orbit_hall = first_orbit_std  # fallback (shouldn't happen)
 
             affine_hall = _transform_affine(affine_std, T_G, t_G, T_H_inv, t_H_inv)
             new_h_list.append((h_hall_letter, first_orbit_hall, affine_hall))
@@ -338,6 +333,7 @@ def _transform_splitting(splitting_std, g_label_map, h_label_map,
 # ---------------------------------------------------------------------------
 # Main API
 # ---------------------------------------------------------------------------
+
 
 def baernighausen_step_hall(from_hall_key, to_hall_key):
     """Compute a Bärnighausen step between arbitrary Hall settings.
@@ -372,13 +368,13 @@ def baernighausen_step_hall(from_hall_key, to_hall_key):
     sg_data = _get_sg_data()
 
     from_ita, from_hall_symbol = _resolve_hall_key(from_hall_key)
-    to_ita,   to_hall_symbol   = _resolve_hall_key(to_hall_key)
+    to_ita, to_hall_symbol = _resolve_hall_key(to_hall_key)
 
     # Change-of-basis operators
     #   T_G, t_G         : hall_G → std  (forward)
     #   T_G_inv, t_G_inv : std → hall_G  (inverse)
-    T_G,   t_G,   T_G_inv, t_G_inv = _cb_op_matrices(from_hall_symbol)
-    T_H,   t_H,   T_H_inv, t_H_inv = _cb_op_matrices(to_hall_symbol)
+    T_G, t_G, T_G_inv, t_G_inv = _cb_op_matrices(from_hall_symbol)
+    T_H, t_H, T_H_inv, t_H_inv = _cb_op_matrices(to_hall_symbol)
 
     # Core computation in IT std settings (untouched)
     std_results = baernighausen_step(from_ita, to_ita)
@@ -388,8 +384,8 @@ def baernighausen_step_hall(from_hall_key, to_hall_key):
     # Hall-setting space group objects for WP label mapping
     sgi_G_hall = sgtbx.space_group_info(symbol='Hall: ' + from_hall_symbol)
     sgi_H_hall = sgtbx.space_group_info(symbol='Hall: ' + to_hall_symbol)
-    sg_G_hall  = sgi_G_hall.type().group()
-    sg_H_hall  = sgi_H_hall.type().group()
+    sg_G_hall = sgi_G_hall.type().group()
+    sg_H_hall = sgi_H_hall.type().group()
 
     # Build WP label maps: std letter → hall letter
     g_label_map = _build_wp_label_map(sgi_G_hall, sg_G_hall, T_G_inv, t_G_inv)
@@ -407,16 +403,22 @@ def baernighausen_step_hall(from_hall_key, to_hall_key):
 
         splitting_hall = _transform_splitting(
             r['wyckoff_splitting'],
-            g_label_map, h_label_map,
+            g_label_map,
+            h_label_map,
             hall_wyckoff_H,
-            T_G, t_G, T_H_inv, t_H_inv,
+            T_G,
+            t_G,
+            T_H_inv,
+            t_H_inv,
         )
 
-        results.append({
-            'index':                r['index'],
-            'P': P_hall,
-            'p': p_hall,
-            'wyckoff_splitting':     splitting_hall,
-        })
+        results.append(
+            {
+                'index': r['index'],
+                'P': P_hall,
+                'p': p_hall,
+                'wyckoff_splitting': splitting_hall,
+            }
+        )
 
     return results

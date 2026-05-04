@@ -13,7 +13,6 @@ from scipy.optimize import linprog
 
 from data_generators.asu import asu_as_cctbx_recursive_data
 
-
 VARS = ("x", "y", "z")
 
 
@@ -126,9 +125,7 @@ def build_first_orbit_parameterization(first_orbit: str) -> dict:
         for form_idx, (fvec, fconst) in enumerate(forms):
             ratio = _proportional_ratio(cvec, fvec)
             if ratio is not None:
-                components.append(
-                    {"form_idx": form_idx, "ratio": ratio, "const": const - ratio * fconst}
-                )
+                components.append({"form_idx": form_idx, "ratio": ratio, "const": const - ratio * fconst})
                 break
         else:
             form_idx = len(forms)
@@ -142,9 +139,7 @@ def build_full_coord_from_wyckoff(first_orbit: str, dof_values) -> np.ndarray:
     param = build_first_orbit_parameterization(first_orbit)
     n_params = len(param["forms"])
     if len(dof_values) != n_params:
-        raise ValueError(
-            f"Expected {n_params} dof values for first_orbit {first_orbit!r}, got {len(dof_values)}"
-        )
+        raise ValueError(f"Expected {n_params} dof values for first_orbit {first_orbit!r}, got {len(dof_values)}")
 
     dofs = [Fraction(str(value)) for value in dof_values]
     out = []
@@ -185,12 +180,7 @@ def _candidate_wraps(A: np.ndarray, d: np.ndarray) -> list[tuple[int, int, int]]
         k_hi = math.ceil(hi) + 1
         ranges.append(range(k_lo, k_hi + 1))
 
-    return [
-        (kx, ky, kz)
-        for kx in ranges[0]
-        for ky in ranges[1]
-        for kz in ranges[2]
-    ]
+    return [(kx, ky, kz) for kx in ranges[0] for ky in ranges[1] for kz in ranges[2]]
 
 
 def _cut_linear_form(cut: dict, A: np.ndarray, shifted_offset: np.ndarray) -> tuple[np.ndarray, float]:
@@ -281,15 +271,13 @@ def _branch_states(expr: dict, desired_truth: bool, state, A: np.ndarray, shifte
                 for left_state in _branch_states(expr["lhs"], True, state, A, shifted_offset, tol):
                     out.extend(_branch_states(expr["rhs"], True, left_state, A, shifted_offset, tol))
                 return out
-            return (
-                _branch_states(expr["lhs"], False, state, A, shifted_offset, tol)
-                + _branch_states(expr["rhs"], False, state, A, shifted_offset, tol)
+            return _branch_states(expr["lhs"], False, state, A, shifted_offset, tol) + _branch_states(
+                expr["rhs"], False, state, A, shifted_offset, tol
             )
         if op == "|":
             if desired_truth:
-                return (
-                    _branch_states(expr["lhs"], True, state, A, shifted_offset, tol)
-                    + _branch_states(expr["rhs"], True, state, A, shifted_offset, tol)
+                return _branch_states(expr["lhs"], True, state, A, shifted_offset, tol) + _branch_states(
+                    expr["rhs"], True, state, A, shifted_offset, tol
                 )
             out = []
             for left_state in _branch_states(expr["lhs"], False, state, A, shifted_offset, tol):
@@ -301,7 +289,9 @@ def _branch_states(expr: dict, desired_truth: bool, state, A: np.ndarray, shifte
     return [next_state] if next_state is not None else []
 
 
-def _asu_feasible_for_wrapped_branch(A: np.ndarray, shifted_offset: np.ndarray, direct_space_asu: dict, tol: float) -> bool:
+def _asu_feasible_for_wrapped_branch(
+    A: np.ndarray, shifted_offset: np.ndarray, direct_space_asu: dict, tol: float
+) -> bool:
     states: list[tuple[list[Any], list[Any], int]] = [([], [], A.shape[1])]
     for cut in direct_space_asu["cuts"]:
         next_states = []

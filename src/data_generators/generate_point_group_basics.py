@@ -27,12 +27,10 @@ from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
-
 import spgrep
 
 from data_generators.affine_transformation import wrap_op
 from data_generators.json_io import resolve_output_path, write_jsonld_entries
-
 
 # ---------------------------------------------------------------------------
 # Point group metadata
@@ -40,77 +38,109 @@ from data_generators.json_io import resolve_output_path, write_jsonld_entries
 
 # (HM symbol, representative SG number, Schoenflies, crystal system)
 _PG_TABLE = [
-    ("1",     1,   "C1",  "triclinic"),
-    ("-1",    2,   "Ci",  "triclinic"),
-    ("2",     3,   "C2",  "monoclinic"),
-    ("m",     6,   "Cs",  "monoclinic"),
-    ("2/m",   10,  "C2h", "monoclinic"),
-    ("222",   16,  "D2",  "orthorhombic"),
-    ("mm2",   25,  "C2v", "orthorhombic"),
-    ("mmm",   47,  "D2h", "orthorhombic"),
-    ("4",     75,  "C4",  "tetragonal"),
-    ("-4",    81,  "S4",  "tetragonal"),
-    ("4/m",   83,  "C4h", "tetragonal"),
-    ("422",   89,  "D4",  "tetragonal"),
-    ("4mm",   99,  "C4v", "tetragonal"),
-    ("-42m",  111, "D2d", "tetragonal"),
+    ("1", 1, "C1", "triclinic"),
+    ("-1", 2, "Ci", "triclinic"),
+    ("2", 3, "C2", "monoclinic"),
+    ("m", 6, "Cs", "monoclinic"),
+    ("2/m", 10, "C2h", "monoclinic"),
+    ("222", 16, "D2", "orthorhombic"),
+    ("mm2", 25, "C2v", "orthorhombic"),
+    ("mmm", 47, "D2h", "orthorhombic"),
+    ("4", 75, "C4", "tetragonal"),
+    ("-4", 81, "S4", "tetragonal"),
+    ("4/m", 83, "C4h", "tetragonal"),
+    ("422", 89, "D4", "tetragonal"),
+    ("4mm", 99, "C4v", "tetragonal"),
+    ("-42m", 111, "D2d", "tetragonal"),
     ("4/mmm", 123, "D4h", "tetragonal"),
-    ("3",     143, "C3",  "trigonal"),
-    ("-3",    147, "S6",  "trigonal"),
-    ("32",    149, "D3",  "trigonal"),
-    ("3m",    156, "C3v", "trigonal"),
-    ("-3m",   162, "D3d", "trigonal"),
-    ("6",     168, "C6",  "hexagonal"),
-    ("-6",    174, "C3h", "hexagonal"),
-    ("6/m",   175, "C6h", "hexagonal"),
-    ("622",   177, "D6",  "hexagonal"),
-    ("6mm",   183, "C6v", "hexagonal"),
-    ("-62m",  187, "D3h", "hexagonal"),
+    ("3", 143, "C3", "trigonal"),
+    ("-3", 147, "S6", "trigonal"),
+    ("32", 149, "D3", "trigonal"),
+    ("3m", 156, "C3v", "trigonal"),
+    ("-3m", 162, "D3d", "trigonal"),
+    ("6", 168, "C6", "hexagonal"),
+    ("-6", 174, "C3h", "hexagonal"),
+    ("6/m", 175, "C6h", "hexagonal"),
+    ("622", 177, "D6", "hexagonal"),
+    ("6mm", 183, "C6v", "hexagonal"),
+    ("-62m", 187, "D3h", "hexagonal"),
     ("6/mmm", 191, "D6h", "hexagonal"),
-    ("23",    195, "T",   "cubic"),
-    ("m-3",   200, "Th",  "cubic"),
-    ("432",   207, "O",   "cubic"),
-    ("-43m",  215, "Td",  "cubic"),
-    ("m-3m",  221, "Oh",  "cubic"),
+    ("23", 195, "T", "cubic"),
+    ("m-3", 200, "Th", "cubic"),
+    ("432", 207, "O", "cubic"),
+    ("-43m", 215, "Td", "cubic"),
+    ("m-3m", 221, "Oh", "cubic"),
 ]
 
 # Schoenflies LaTeX/Unicode
 _SCHOENFLIES_LATEX = {
-    "C1": r"\mathit{C}_{1}", "Ci": r"\mathit{C}_{i}",
-    "C2": r"\mathit{C}_{2}", "Cs": r"\mathit{C}_{s}",
-    "C2h": r"\mathit{C}_{2h}", "D2": r"\mathit{D}_{2}",
-    "C2v": r"\mathit{C}_{2v}", "D2h": r"\mathit{D}_{2h}",
-    "C4": r"\mathit{C}_{4}", "S4": r"\mathit{S}_{4}",
-    "C4h": r"\mathit{C}_{4h}", "D4": r"\mathit{D}_{4}",
-    "C4v": r"\mathit{C}_{4v}", "D2d": r"\mathit{D}_{2d}",
-    "D4h": r"\mathit{D}_{4h}", "C3": r"\mathit{C}_{3}",
-    "S6": r"\mathit{S}_{6}", "D3": r"\mathit{D}_{3}",
-    "C3v": r"\mathit{C}_{3v}", "D3d": r"\mathit{D}_{3d}",
-    "C6": r"\mathit{C}_{6}", "C3h": r"\mathit{C}_{3h}",
-    "C6h": r"\mathit{C}_{6h}", "D6": r"\mathit{D}_{6}",
-    "C6v": r"\mathit{C}_{6v}", "D3h": r"\mathit{D}_{3h}",
-    "D6h": r"\mathit{D}_{6h}", "T": r"\mathit{T}",
-    "Th": r"\mathit{T}_{h}", "O": r"\mathit{O}",
-    "Td": r"\mathit{T}_{d}", "Oh": r"\mathit{O}_{h}",
+    "C1": r"\mathit{C}_{1}",
+    "Ci": r"\mathit{C}_{i}",
+    "C2": r"\mathit{C}_{2}",
+    "Cs": r"\mathit{C}_{s}",
+    "C2h": r"\mathit{C}_{2h}",
+    "D2": r"\mathit{D}_{2}",
+    "C2v": r"\mathit{C}_{2v}",
+    "D2h": r"\mathit{D}_{2h}",
+    "C4": r"\mathit{C}_{4}",
+    "S4": r"\mathit{S}_{4}",
+    "C4h": r"\mathit{C}_{4h}",
+    "D4": r"\mathit{D}_{4}",
+    "C4v": r"\mathit{C}_{4v}",
+    "D2d": r"\mathit{D}_{2d}",
+    "D4h": r"\mathit{D}_{4h}",
+    "C3": r"\mathit{C}_{3}",
+    "S6": r"\mathit{S}_{6}",
+    "D3": r"\mathit{D}_{3}",
+    "C3v": r"\mathit{C}_{3v}",
+    "D3d": r"\mathit{D}_{3d}",
+    "C6": r"\mathit{C}_{6}",
+    "C3h": r"\mathit{C}_{3h}",
+    "C6h": r"\mathit{C}_{6h}",
+    "D6": r"\mathit{D}_{6}",
+    "C6v": r"\mathit{C}_{6v}",
+    "D3h": r"\mathit{D}_{3h}",
+    "D6h": r"\mathit{D}_{6h}",
+    "T": r"\mathit{T}",
+    "Th": r"\mathit{T}_{h}",
+    "O": r"\mathit{O}",
+    "Td": r"\mathit{T}_{d}",
+    "Oh": r"\mathit{O}_{h}",
 }
 
 _SCHOENFLIES_UNICODE = {
-    "C1": "C\u2081", "Ci": "C\u1d62",
-    "C2": "C\u2082", "Cs": "C\u209b",
-    "C2h": "C\u2082\u2095", "D2": "D\u2082",
-    "C2v": "C\u2082\u1d65", "D2h": "D\u2082\u2095",
-    "C4": "C\u2084", "S4": "S\u2084",
-    "C4h": "C\u2084\u2095", "D4": "D\u2084",
-    "C4v": "C\u2084\u1d65", "D2d": "D\u2082\u1d48",
-    "D4h": "D\u2084\u2095", "C3": "C\u2083",
-    "S6": "S\u2086", "D3": "D\u2083",
-    "C3v": "C\u2083\u1d65", "D3d": "D\u2083\u1d48",
-    "C6": "C\u2086", "C3h": "C\u2083\u2095",
-    "C6h": "C\u2086\u2095", "D6": "D\u2086",
-    "C6v": "C\u2086\u1d65", "D3h": "D\u2083\u2095",
-    "D6h": "D\u2086\u2095", "T": "T",
-    "Th": "T\u2095", "O": "O",
-    "Td": "T\u1d48", "Oh": "O\u2095",
+    "C1": "C\u2081",
+    "Ci": "C\u1d62",
+    "C2": "C\u2082",
+    "Cs": "C\u209b",
+    "C2h": "C\u2082\u2095",
+    "D2": "D\u2082",
+    "C2v": "C\u2082\u1d65",
+    "D2h": "D\u2082\u2095",
+    "C4": "C\u2084",
+    "S4": "S\u2084",
+    "C4h": "C\u2084\u2095",
+    "D4": "D\u2084",
+    "C4v": "C\u2084\u1d65",
+    "D2d": "D\u2082\u1d48",
+    "D4h": "D\u2084\u2095",
+    "C3": "C\u2083",
+    "S6": "S\u2086",
+    "D3": "D\u2083",
+    "C3v": "C\u2083\u1d65",
+    "D3d": "D\u2083\u1d48",
+    "C6": "C\u2086",
+    "C3h": "C\u2083\u2095",
+    "C6h": "C\u2086\u2095",
+    "D6": "D\u2086",
+    "C6v": "C\u2086\u1d65",
+    "D3h": "D\u2083\u2095",
+    "D6h": "D\u2086\u2095",
+    "T": "T",
+    "Th": "T\u2095",
+    "O": "O",
+    "Td": "T\u1d48",
+    "Oh": "O\u2095",
 }
 
 
@@ -187,7 +217,8 @@ def _extract_cctbx_data(pg_reps: dict[str, int]) -> dict:
     arg = json.dumps({k: str(v) for k, v in pg_reps.items()})
     proc = subprocess.run(
         [sys.executable, "-c", _CCTBX_SCRIPT, arg],
-        capture_output=True, text=True,
+        capture_output=True,
+        text=True,
     )
     if proc.returncode != 0:
         raise RuntimeError(f"cctbx subprocess failed:\n{proc.stderr}")
@@ -198,10 +229,9 @@ def _extract_cctbx_data(pg_reps: dict[str, int]) -> dict:
 # Unicode helpers
 # ---------------------------------------------------------------------------
 
+
 def _sub(s: str) -> str:
     """Convert chars to Unicode subscripts."""
-    t = str.maketrans("0123456789abcdefghijklmnopqrstuvwxyz",
-                      "₀₁₂₃₄₅₆₇₈₉ₐ♭꜀ₔₑ♭₉ₕᵢⱼₖₗₘₙₒₚ૧ᵣₛₜᵤᵥwₓᵧ₂")
     # Only safe for digits
     return s.translate(str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉"))
 
@@ -214,6 +244,7 @@ def _sup(s: str) -> str:
 # ---------------------------------------------------------------------------
 # Conjugacy classes
 # ---------------------------------------------------------------------------
+
 
 def _compute_conjugacy_classes(rotations: np.ndarray) -> list[list[int]]:
     """Return list of conjugacy classes (each a sorted list of op indices)."""
@@ -372,6 +403,7 @@ def _find_principal_axis(op_infos: list[dict]) -> np.ndarray:
 # Irrep matching via sorting
 # ---------------------------------------------------------------------------
 
+
 def _irrep_sort_key(
     chi: list[complex],
     dim: int,
@@ -399,9 +431,7 @@ def _irrep_sort_key(
     principal_cn_idx = None
     principal_order = 0
     c2_prime_idx = None  # C2' (single-component axis)
-    c2_dprime_idx = None  # C2'' (multi-component axis)
     sigma_v_idx = None
-    sigma_d_idx = None
 
     # Also track all C2 classes by their axis for D2-type matching
     c2_z_idx = None
@@ -417,7 +447,7 @@ def _irrep_sort_key(
         elif kind == "sigma_v":
             sigma_v_idx = ci
         elif kind == "sigma_d":
-            sigma_d_idx = ci
+            pass
         elif kind == "identity":
             pass
         elif kind.startswith("C") and kind != "C2'" and kind != "C2''":
@@ -433,7 +463,7 @@ def _irrep_sort_key(
         elif kind == "C2'":
             c2_prime_idx = ci
         elif kind == "C2''":
-            c2_dprime_idx = ci
+            pass
 
         # Track C2 axes specifically for D2-type groups
         if cl["op_type"] == 2:
@@ -574,8 +604,12 @@ def _sort_and_label_irreps(
     sort_keys = []
     for ii in range(n_irreps):
         key = _irrep_sort_key(
-            chars_per_class[ii], dims[ii], fs_indicators[ii],
-            classes, op_infos, rotations,
+            chars_per_class[ii],
+            dims[ii],
+            fs_indicators[ii],
+            classes,
+            op_infos,
+            rotations,
         )
         sort_keys.append((key, ii))
 
@@ -583,19 +617,19 @@ def _sort_and_label_irreps(
     sort_keys.sort()
     sorted_indices = [idx for _, idx in sort_keys]
 
-    assert len(mulliken_labels) == n_irreps, (
-        f"Label count mismatch for {hm}: {len(mulliken_labels)} vs {n_irreps}"
-    )
+    assert len(mulliken_labels) == n_irreps, f"Label count mismatch for {hm}: {len(mulliken_labels)} vs {n_irreps}"
 
     result = []
     for li, ii in enumerate(sorted_indices):
         chi_list = _format_characters(chars_per_class[ii])
-        result.append({
-            "label": mulliken_labels[li],
-            "dimension": dims[ii],
-            "characters": chi_list,
-            "frobenius_schur_indicator": fs_indicators[ii],
-        })
+        result.append(
+            {
+                "label": mulliken_labels[li],
+                "dimension": dims[ii],
+                "characters": chi_list,
+                "frobenius_schur_indicator": fs_indicators[ii],
+            }
+        )
 
     return result
 
@@ -609,7 +643,6 @@ def _sort_and_label_real_irreps(
     hm: str,
 ) -> list[dict]:
     """Sort real irreps into Mulliken order and assign labels."""
-    order = len(rotations)
     n_irreps = len(irreps_real)
 
     chars_per_class = []
@@ -624,26 +657,30 @@ def _sort_and_label_real_irreps(
     sort_keys = []
     for ii in range(n_irreps):
         key = _irrep_sort_key(
-            chars_per_class[ii], dims[ii], 1,  # fs=1 for real
-            classes, op_infos, rotations,
+            chars_per_class[ii],
+            dims[ii],
+            1,  # fs=1 for real
+            classes,
+            op_infos,
+            rotations,
         )
         sort_keys.append((key, ii))
 
     sort_keys.sort()
     sorted_indices = [idx for _, idx in sort_keys]
 
-    assert len(real_labels) == n_irreps, (
-        f"Real label count mismatch for {hm}: {len(real_labels)} vs {n_irreps}"
-    )
+    assert len(real_labels) == n_irreps, f"Real label count mismatch for {hm}: {len(real_labels)} vs {n_irreps}"
 
     result = []
     for li, ii in enumerate(sorted_indices):
         chi_list = [_format_real(c.real) for c in chars_per_class[ii]]
-        result.append({
-            "label": real_labels[li],
-            "dimension": dims[ii],
-            "characters": chi_list,
-        })
+        result.append(
+            {
+                "label": real_labels[li],
+                "dimension": dims[ii],
+                "characters": chi_list,
+            }
+        )
 
     return result
 
@@ -653,40 +690,38 @@ def _sort_and_label_real_irreps(
 # ---------------------------------------------------------------------------
 
 _MULLIKEN_LABELS = {
-    "1":     ["A"],
-    "-1":    ["Ag", "Au"],
-    "2":     ["A", "B"],
-    "m":     ["A'", "A''"],
-    "2/m":   ["Ag", "Bg", "Au", "Bu"],
-    "222":   ["A", "B1", "B2", "B3"],
-    "mm2":   ["A1", "A2", "B1", "B2"],
-    "mmm":   ["Ag", "B1g", "B2g", "B3g", "Au", "B1u", "B2u", "B3u"],
-    "4":     ["A", "B", "E_a", "E_b"],
-    "-4":    ["A", "B", "E_a", "E_b"],
-    "4/m":   ["Ag", "Bg", "E_ag", "E_bg", "Au", "Bu", "E_au", "E_bu"],
-    "422":   ["A1", "A2", "B1", "B2", "E"],
-    "4mm":   ["A1", "A2", "B1", "B2", "E"],
-    "-42m":  ["A1", "A2", "B1", "B2", "E"],
+    "1": ["A"],
+    "-1": ["Ag", "Au"],
+    "2": ["A", "B"],
+    "m": ["A'", "A''"],
+    "2/m": ["Ag", "Bg", "Au", "Bu"],
+    "222": ["A", "B1", "B2", "B3"],
+    "mm2": ["A1", "A2", "B1", "B2"],
+    "mmm": ["Ag", "B1g", "B2g", "B3g", "Au", "B1u", "B2u", "B3u"],
+    "4": ["A", "B", "E_a", "E_b"],
+    "-4": ["A", "B", "E_a", "E_b"],
+    "4/m": ["Ag", "Bg", "E_ag", "E_bg", "Au", "Bu", "E_au", "E_bu"],
+    "422": ["A1", "A2", "B1", "B2", "E"],
+    "4mm": ["A1", "A2", "B1", "B2", "E"],
+    "-42m": ["A1", "A2", "B1", "B2", "E"],
     "4/mmm": ["A1g", "A2g", "B1g", "B2g", "Eg", "A1u", "A2u", "B1u", "B2u", "Eu"],
-    "3":     ["A", "E_a", "E_b"],
-    "-3":    ["Ag", "E_ag", "E_bg", "Au", "E_au", "E_bu"],
-    "32":    ["A1", "A2", "E"],
-    "3m":    ["A1", "A2", "E"],
-    "-3m":   ["A1g", "A2g", "Eg", "A1u", "A2u", "Eu"],
-    "6":     ["A", "B", "E1_a", "E1_b", "E2_a", "E2_b"],
-    "-6":    ["A'", "E'_a", "E'_b", "A''", "E''_a", "E''_b"],
-    "6/m":   ["Ag", "Bg", "E1_ag", "E1_bg", "E2_ag", "E2_bg",
-              "Au", "Bu", "E1_au", "E1_bu", "E2_au", "E2_bu"],
-    "622":   ["A1", "A2", "B1", "B2", "E1", "E2"],
-    "6mm":   ["A1", "A2", "B1", "B2", "E1", "E2"],
-    "-62m":  ["A1'", "A2'", "E'", "A1''", "A2''", "E''"],
-    "6/mmm": ["A1g", "A2g", "B1g", "B2g", "E1g", "E2g",
-              "A1u", "A2u", "B1u", "B2u", "E1u", "E2u"],
-    "23":    ["A", "E_a", "E_b", "T"],
-    "m-3":   ["Ag", "E_ag", "E_bg", "Tg", "Au", "E_au", "E_bu", "Tu"],
-    "432":   ["A1", "A2", "E", "T1", "T2"],
-    "-43m":  ["A1", "A2", "E", "T1", "T2"],
-    "m-3m":  ["A1g", "A2g", "Eg", "T1g", "T2g", "A1u", "A2u", "Eu", "T1u", "T2u"],
+    "3": ["A", "E_a", "E_b"],
+    "-3": ["Ag", "E_ag", "E_bg", "Au", "E_au", "E_bu"],
+    "32": ["A1", "A2", "E"],
+    "3m": ["A1", "A2", "E"],
+    "-3m": ["A1g", "A2g", "Eg", "A1u", "A2u", "Eu"],
+    "6": ["A", "B", "E1_a", "E1_b", "E2_a", "E2_b"],
+    "-6": ["A'", "E'_a", "E'_b", "A''", "E''_a", "E''_b"],
+    "6/m": ["Ag", "Bg", "E1_ag", "E1_bg", "E2_ag", "E2_bg", "Au", "Bu", "E1_au", "E1_bu", "E2_au", "E2_bu"],
+    "622": ["A1", "A2", "B1", "B2", "E1", "E2"],
+    "6mm": ["A1", "A2", "B1", "B2", "E1", "E2"],
+    "-62m": ["A1'", "A2'", "E'", "A1''", "A2''", "E''"],
+    "6/mmm": ["A1g", "A2g", "B1g", "B2g", "E1g", "E2g", "A1u", "A2u", "B1u", "B2u", "E1u", "E2u"],
+    "23": ["A", "E_a", "E_b", "T"],
+    "m-3": ["Ag", "E_ag", "E_bg", "Tg", "Au", "E_au", "E_bu", "Tu"],
+    "432": ["A1", "A2", "E", "T1", "T2"],
+    "-43m": ["A1", "A2", "E", "T1", "T2"],
+    "m-3m": ["A1g", "A2g", "Eg", "T1g", "T2g", "A1u", "A2u", "Eu", "T1u", "T2u"],
 }
 
 
@@ -710,6 +745,7 @@ def _real_mulliken_labels(complex_labels: list[str]) -> list[str]:
 # ---------------------------------------------------------------------------
 # Character formatting
 # ---------------------------------------------------------------------------
+
 
 def _format_characters(chars: list[complex]) -> list:
     """Format complex characters as exact real/imaginary components."""
@@ -758,6 +794,7 @@ def _format_irrational(x: float) -> str:
 # ---------------------------------------------------------------------------
 # Mulliken label formatting
 # ---------------------------------------------------------------------------
+
 
 def _mulliken_latex(label: str) -> str:
     """Convert Mulliken label to LaTeX."""
@@ -834,6 +871,7 @@ def _mulliken_unicode(label: str) -> str:
 # Basis function analysis
 # ---------------------------------------------------------------------------
 
+
 def _sym2_rep_matrix(r: np.ndarray) -> np.ndarray:
     """6x6 representation matrix for symmetric rank-2 tensors.
     Basis: xx, yy, zz, xy, xz, yz.
@@ -883,8 +921,7 @@ def _build_basis_functions(
         return proj
 
     basis: dict[str, dict[str, list[str]]] = {
-        ir["label"]: {"linear": [], "rotation": [], "quadratic": []}
-        for ir in real_irreps
+        ir["label"]: {"linear": [], "rotation": [], "quadratic": []} for ir in real_irreps
     }
 
     linear_names = ["x", "y", "z"]
@@ -918,6 +955,7 @@ def _build_basis_functions(
 # ---------------------------------------------------------------------------
 # Symop formatting
 # ---------------------------------------------------------------------------
+
 
 def _format_symops(rotations: np.ndarray, op_infos: list[dict]) -> list[dict]:
     """Format symmetry operations for JSON output."""
@@ -968,12 +1006,14 @@ def _format_symops(rotations: np.ndarray, op_infos: list[dict]) -> list[dict]:
 # Main entry builder
 # ---------------------------------------------------------------------------
 
+
 def _sort_classes(classes: list[dict]) -> list[dict]:
     """Sort conjugacy classes into conventional order.
 
     Order: E, proper rotations (highest order first, then C2', C2''),
     inversion, improper rotations (Sn), mirrors (σh, σv, σd).
     """
+
     def sort_key(cls):
         kind = cls.get("class_kind", "")
         op_type = cls["op_type"]
@@ -1029,13 +1069,21 @@ def _build_entry(
     mulliken = _MULLIKEN_LABELS[hm]
     complex_table = _sort_and_label_irreps(
         spgrep.get_crystallographic_pointgroup_irreps_from_symmetry(rotations, real=False),
-        classes, op_infos, rotations, mulliken, hm,
+        classes,
+        op_infos,
+        rotations,
+        mulliken,
+        hm,
     )
 
     real_labels = _real_mulliken_labels(mulliken)
     real_table = _sort_and_label_real_irreps(
         spgrep.get_crystallographic_pointgroup_irreps_from_symmetry(rotations, real=True),
-        classes, op_infos, rotations, real_labels, hm,
+        classes,
+        op_infos,
+        rotations,
+        real_labels,
+        hm,
     )
 
     # Basis functions
@@ -1053,18 +1101,20 @@ def _build_entry(
     # Format class info for output
     classes_out = []
     for cls in classes:
-        classes_out.append({
-            "label": {
-                "ascii": cls["label_ascii"],
-                "unicode": cls["label_unicode"],
-                "latex": cls["label_latex"],
-            },
-            "size": cls["size"],
-            "members": cls["members"],
-            "representative": cls["representative"],
-            "op_type": cls["op_type"],
-            "op_axis": cls["op_axis"],
-        })
+        classes_out.append(
+            {
+                "label": {
+                    "ascii": cls["label_ascii"],
+                    "unicode": cls["label_unicode"],
+                    "latex": cls["label_latex"],
+                },
+                "size": cls["size"],
+                "members": cls["members"],
+                "representative": cls["representative"],
+                "op_type": cls["op_type"],
+                "op_axis": cls["op_axis"],
+            }
+        )
 
     # Format character table entries with LaTeX/Unicode
     for entry in complex_table:
@@ -1103,16 +1153,18 @@ def _build_entry(
 # CLI
 # ---------------------------------------------------------------------------
 
+
 def _parse_args():
-    parser = argparse.ArgumentParser(
-        description="Generate point_group_basics.json.gz with character tables."
-    )
+    parser = argparse.ArgumentParser(description="Generate point_group_basics.json.gz with character tables.")
     parser.add_argument(
-        "--output", type=Path, default=None,
+        "--output",
+        type=Path,
+        default=None,
         help="Output path (default: point_group_basics.json.gz)",
     )
     parser.add_argument(
-        "--pretty", action="store_true",
+        "--pretty",
+        action="store_true",
         help="Pretty-print JSON output",
     )
     return parser.parse_args()

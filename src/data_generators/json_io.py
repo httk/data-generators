@@ -28,9 +28,7 @@ def resolve_input_path(path: Path | str) -> Path:
         if candidate.exists():
             return candidate
 
-    raise FileNotFoundError(
-        f"Could not locate JSON input {path!s} or compressed/uncompressed variant."
-    )
+    raise FileNotFoundError(f"Could not locate JSON input {path!s} or compressed/uncompressed variant.")
 
 
 def load_json(path: Path | str):
@@ -49,11 +47,7 @@ def load_json(path: Path | str):
         if len(data) == 1 and "maximal_subgroup_relations" in data:
             return _maximal_subgroup_records_to_map(data["maximal_subgroup_relations"])
         if len(data) == 1 and "transformations_per_hall" in data:
-            return {
-                "transformations_per_hall": _records_to_keyed_map(
-                    data["transformations_per_hall"], "hall_entry"
-                )
-            }
+            return {"transformations_per_hall": _records_to_keyed_map(data["transformations_per_hall"], "hall_entry")}
         if len(data) == 1 and "transformations_per_it_number" in data:
             return {
                 "transformations_per_it_number": _records_to_keyed_map(
@@ -64,10 +58,7 @@ def load_json(path: Path | str):
         if isinstance(coset_data, list):
             index = indicies.get("hall_symbol_to_affine_normalizer_coset_data")
             if isinstance(index, dict):
-                return {
-                    str(hall_key): coset_data[int(position)]
-                    for hall_key, position in index.items()
-                }
+                return {str(hall_key): coset_data[int(position)] for hall_key, position in index.items()}
             return {
                 str(entry["hall_entry"]): entry
                 for entry in coset_data
@@ -123,11 +114,13 @@ def _denormalize_wyckoff_splits(value):
     rows = []
     for row in value:
         if isinstance(row, dict) and {"letter", "xyz", "affine"}.issubset(row):
-            rows.append([
-                row["letter"],
-                row["xyz"],
-                _denormalize_dynamic_lists(row["affine"]),
-            ])
+            rows.append(
+                [
+                    row["letter"],
+                    row["xyz"],
+                    _denormalize_dynamic_lists(row["affine"]),
+                ]
+            )
         else:
             rows.append(_denormalize_dynamic_lists(row))
     return rows
@@ -145,9 +138,11 @@ def _denormalize_criteria_constraints(value):
         roles = out.get("roles")
         if isinstance(roles, list):
             out["roles"] = [
-                [role["letter"], role["index"]]
-                if isinstance(role, dict) and "letter" in role and "index" in role
-                else role
+                (
+                    [role["letter"], role["index"]]
+                    if isinstance(role, dict) and "letter" in role and "index" in role
+                    else role
+                )
                 for role in roles
             ]
         rows.append(out)
@@ -252,9 +247,7 @@ def symmetry_basics_entries(payload):
             index = indicies.get("index_hall_entry_to_spacegroups")
             if isinstance(index, dict):
                 return {
-                    str(hall_key): _denormalize_dynamic_lists(
-                        spacegroups[int(position)]
-                    )
+                    str(hall_key): _denormalize_dynamic_lists(spacegroups[int(position)])
                     for hall_key, position in index.items()
                 }
             return {
@@ -273,9 +266,7 @@ def symmetry_basics_entries(payload):
         index = payload.get("index_hall_entry_to_spacegroups")
         if isinstance(index, dict):
             return {
-                str(hall_key): _denormalize_dynamic_lists(
-                    spacegroups[int(position)]
-                )
+                str(hall_key): _denormalize_dynamic_lists(spacegroups[int(position)])
                 for hall_key, position in index.items()
             }
         return {
@@ -302,9 +293,7 @@ def std_to_hall_from_symmetry_basics(symmetry_basics: dict) -> dict[str, str]:
         ita = str(int(payload["it_number"]))
         previous = mapping.get(ita)
         if previous is not None and previous != hall_key:
-            raise RuntimeError(
-                f"Multiple reference settings for IT {ita}: {previous!r}, {hall_key!r}"
-            )
+            raise RuntimeError(f"Multiple reference settings for IT {ita}: {previous!r}, {hall_key!r}")
         mapping[ita] = str(hall_key)
 
     missing = [str(i) for i in range(1, 231) if str(i) not in mapping]
@@ -508,15 +497,11 @@ def _provider_entrytype_for_field(field: str) -> str | None:
 
 
 def _inject_collection_terms(context: dict | list, collections: dict[str, object]):
-    known_fields = _provider_symmetry_fields()
     collection_terms = {}
     for k, value in collections.items():
         entrytype = _provider_entrytype_for_field(k)
         term: dict[str, Any] = {
-            "@id": (
-                ANYTERIAL_DATASET_COLLECTIONS.get(k)
-                or (_provider_field_iri(k, entrytype) if entrytype else k)
-            ),
+            "@id": (ANYTERIAL_DATASET_COLLECTIONS.get(k) or (_provider_field_iri(k, entrytype) if entrytype else k)),
         }
         if isinstance(value, dict):
             term["@container"] = "@id"
@@ -526,10 +511,7 @@ def _inject_collection_terms(context: dict | list, collections: dict[str, object
             if scoped_fields is None:
                 term["@context"] = _entrytype_context(entrytype)
             else:
-                term["@context"] = {
-                    field: _provider_field_iri(field, entrytype)
-                    for field in sorted(scoped_fields)
-                }
+                term["@context"] = {field: _provider_field_iri(field, entrytype) for field in sorted(scoped_fields)}
         else:
             scoped_context = _collection_scoped_context(value, entrytype)
             if scoped_context:
@@ -554,11 +536,7 @@ def _collection_item_field_names(value) -> set[str]:
     for item in iterable:
         if isinstance(item, dict):
             fields.update(
-                key
-                for key in item
-                if isinstance(key, str)
-                and not key.startswith("@")
-                and _looks_like_field_name(key)
+                key for key in item if isinstance(key, str) and not key.startswith("@") and _looks_like_field_name(key)
             )
     return fields
 
@@ -582,6 +560,7 @@ ANYTERIAL_PROPERTY_BASES = {
 }
 ANYTERIAL_SYMMETRY_PROPERTY_BASE = ANYTERIAL_PROPERTY_BASES["spacegroups"]
 
+
 @functools.lru_cache(maxsize=None)
 def _provider_fields(entrytype: str) -> frozenset[str]:
     """Return fields with source definitions for one Anyterial entry type.
@@ -590,20 +569,10 @@ def _provider_fields(entrytype: str) -> frozenset[str]:
     Anyterial schema submodule has compiled property definitions.
     """
     provider_dir = (
-        _repo_root()
-        / "dependencies"
-        / "schemas"
-        / "anyterial-schemas"
-        / "defs"
-        / "v0.1"
-        / "properties"
-        / entrytype
+        _repo_root() / "dependencies" / "schemas" / "anyterial-schemas" / "defs" / "v0.1" / "properties" / entrytype
     )
     if not provider_dir.is_dir():
-        raise FileNotFoundError(
-            "Could not locate Anyterial property definitions at "
-            f"{provider_dir}"
-        )
+        raise FileNotFoundError("Could not locate Anyterial property definitions at " f"{provider_dir}")
     return frozenset(path.stem for path in provider_dir.glob("*.json"))
 
 
@@ -626,9 +595,7 @@ def _provider_field_iri(field: str, entrytype: str | None = None) -> str:
     if entrytype is not None:
         if field in _provider_fields(entrytype):
             return f"{ANYTERIAL_PROPERTY_BASES[entrytype]}{field}"
-        raise KeyError(
-            f"No Anyterial {entrytype} property definition for field: {field}"
-        )
+        raise KeyError(f"No Anyterial {entrytype} property definition for field: {field}")
     for candidate in ("spacegroups", "pointgroups"):
         if field in _provider_fields(candidate):
             return f"{ANYTERIAL_PROPERTY_BASES[candidate]}{field}"
@@ -641,10 +608,7 @@ def _entrytype_context(entrytype: str) -> dict[str, str]:
     # ``asu_cut`` is a reusable inherited schema component, not an emitted
     # space-group field.
     fields.discard("asu_cut")
-    return {
-        field: _provider_field_iri(field, entrytype)
-        for field in sorted(fields)
-    }
+    return {field: _provider_field_iri(field, entrytype) for field in sorted(fields)}
 
 
 def anyterial_symmetry_context(*fields: str) -> dict[str, str]:
@@ -652,11 +616,9 @@ def anyterial_symmetry_context(*fields: str) -> dict[str, str]:
     known = _provider_symmetry_fields()
     missing = sorted(set(fields) - known)
     if missing:
-        raise KeyError(
-            "No Anyterial symmetry property definitions for fields: "
-            + ", ".join(missing)
-        )
+        raise KeyError("No Anyterial symmetry property definitions for fields: " + ", ".join(missing))
     return {field: _provider_field_iri(field) for field in fields}
+
 
 _FIELD_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _HALL_KEY_RE = re.compile(r"^-?[pabcifr](?:_|$).*[0-9-]", re.IGNORECASE)
@@ -697,9 +659,7 @@ def _build_jsonld_header(
     dataset_id: str | None,
 ):
     stem = _dataset_stem(path)
-    default_title, default_description, default_libraries = _DATASET_METADATA.get(
-        stem, (None, None, ())
-    )
+    default_title, default_description, default_libraries = _DATASET_METADATA.get(stem, (None, None, ()))
     libraries = tuple(default_libraries)
     library_links = {
         "cctbx": "[cctbx](https://cctbx.github.io/)",
@@ -727,10 +687,7 @@ def _build_jsonld_header(
         "dcterms:title": title or default_title or stem,
         "dcterms:created": created,
         "dcterms:issued": issued,
-        "rdfs:comment": (
-            (description or default_description or f"{stem} generated dataset.")
-            + library_sentence
-        ),
+        "rdfs:comment": ((description or default_description or f"{stem} generated dataset.") + library_sentence),
     }
     if dataset_version:
         payload["version"] = dataset_version
@@ -786,11 +743,7 @@ def _load_project_metadata() -> dict[str, str | None]:
 
     project = payload.get("project", {})
     urls = project.get("urls", {})
-    tool_metadata = (
-        payload.get("tool", {})
-        .get("data_generators", {})
-        .get("generated_data", {})
-    )
+    tool_metadata = payload.get("tool", {}).get("data_generators", {}).get("generated_data", {})
 
     authors = project.get("authors") or []
     creator = tool_metadata.get("creator")
@@ -873,16 +826,8 @@ def write_jsonld_collections(
         description=description,
         dataset_id=dataset_id,
     )
-    data_collections = {
-        key: value
-        for key, value in collections.items()
-        if key not in _INDEX_COLLECTION_FIELDS
-    }
-    index_collections = {
-        key: value
-        for key, value in collections.items()
-        if key in _INDEX_COLLECTION_FIELDS
-    }
+    data_collections = {key: value for key, value in collections.items() if key not in _INDEX_COLLECTION_FIELDS}
+    index_collections = {key: value for key, value in collections.items() if key in _INDEX_COLLECTION_FIELDS}
     payload["@context"] = _inject_collection_terms(
         payload["@context"],
         data_collections,

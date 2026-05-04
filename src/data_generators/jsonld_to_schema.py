@@ -29,7 +29,6 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-
 SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"
 DEFAULT_SCHEMA_BASE = "https://schemas.anyterial.se/defs/v0.1"
 
@@ -125,11 +124,7 @@ def merged_example_schema(values) -> dict[str, Any]:
     first = schemas[0]
     if all(schema == first for schema in schemas):
         return first
-    types = sorted(
-        schema_type
-        for schema in schemas
-        if isinstance((schema_type := schema.get("type")), str)
-    )
+    types = sorted(schema_type for schema in schemas if isinstance((schema_type := schema.get("type")), str))
     if len(types) == 1:
         return {"type": types[0]}
     return {}
@@ -290,50 +285,39 @@ def build_indicies_schema(
 def metadata_properties() -> dict[str, Any]:
     return {
         "@context": {"type": "object"},
-
         "@id": {
             "type": "string",
         },
-
         "@type": {
             "const": "dcat:Dataset",
         },
-
         "dcterms:title": {
             "type": "string",
         },
-
         "dcterms:created": {
             "type": "string",
             "format": "date-time",
         },
-
         "dcterms:issued": {
             "type": "string",
             "format": "date",
         },
-
         "rdfs:comment": {
             "type": "string",
         },
-
         "version": {
             "type": "string",
         },
-
         "versionNotes": {
             "type": "string",
         },
-
         "creator": {
             "$ref": "#/$defs/creator",
         },
-
         "dcterms:license": {
             "type": "string",
             "format": "uri",
         },
-
         "prov:wasGeneratedBy": {
             "$ref": "#/$defs/softwareAgent",
         },
@@ -465,8 +449,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="generate-dataset-schema",
         description=(
-            "Generate a JSON Schema for a JSON-LD dataset file "
-            "with top-level metadata and a top-level data object."
+            "Generate a JSON Schema for a JSON-LD dataset file " "with top-level metadata and a top-level data object."
         ),
     )
 
@@ -489,8 +472,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--schema-id",
         help=(
-            "Value for the generated schema's $id. Defaults to "
-            "'{schema-base}/datasets/{input-stem}.schema.json'."
+            "Value for the generated schema's $id. Defaults to " "'{schema-base}/datasets/{input-stem}.schema.json'."
         ),
     )
 

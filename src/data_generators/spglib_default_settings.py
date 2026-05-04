@@ -6,7 +6,6 @@ spglib default-setting index without maintaining a standalone generated file.
 
 from __future__ import annotations
 
-
 SPGLIB_SETTINGS = {
     "1": "p_1",
     "2": "-p_1",
@@ -237,5 +236,5 @@ SPGLIB_SETTINGS = {
     "227": "f_4d_2_3_-1d",
     "228": "f_4d_2_3_-1ad",
     "229": "-i_4_2_3",
-    "230": "-i_4bd_2c_3"
+    "230": "-i_4bd_2c_3",
 }

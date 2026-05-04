@@ -40,24 +40,24 @@ from __future__ import annotations
 import argparse
 import multiprocessing as mp
 import os
-import sys
 import time
 from fractions import Fraction
 from pathlib import Path
 
-from cctbx import sgtbx
 import numpy as np
+from cctbx import sgtbx
 
+from data_generators import baernighausen as _bh
+from data_generators.affine_transformation import wrap_basis_transform
+from data_generators.json_io import (
+    load_symmetry_basics,
+    resolve_output_path,
+    write_jsonld_entries,
+)
 
 _GEN_DIR = Path(__file__).resolve().parent
 _ROOT = _GEN_DIR.parents[1]
 _DATA_DIR = _ROOT / "data"
-
-sys.path.insert(0, str(_ROOT))
-
-from data_generators import baernighausen as _bh
-from data_generators.affine_transformation import wrap_basis_transform
-from data_generators.json_io import load_symmetry_basics, resolve_output_path, write_jsonld_entries
 
 
 # Worker globals
@@ -75,10 +75,7 @@ def _parse_args():
         "--spacegroup-data",
         type=Path,
         default=_DATA_DIR / "symmetry_basics.json.gz",
-        help=(
-            "Path to symmetry_basics.json.gz "
-            "(falls back to .json if present)"
-        ),
+        help=("Path to symmetry_basics.json.gz " "(falls back to .json if present)"),
     )
     parser.add_argument(
         "--output",
@@ -105,10 +102,7 @@ def _parse_args():
         "--hall-key",
         action="append",
         default=[],
-        help=(
-            "Optional Hall key to process (repeatable). "
-            "If omitted, all Hall keys are processed."
-        ),
+        help=("Optional Hall key to process (repeatable). " "If omitted, all Hall keys are processed."),
     )
     parser.add_argument(
         "--pretty",
@@ -221,10 +215,7 @@ def _valid_transforms_for_hall(hall_key):
     p0 = _bh._origin_shifts_p0()[0]
     p0_n = (0, 0, 0)
     p_nontrivial = _bh._origin_shifts_nontrivial()
-    p_nontrivial_pairs = [
-        (p, tuple(int(v * _bh._TRANS_DEN) for v in p))
-        for p in p_nontrivial
-    ]
+    p_nontrivial_pairs = [(p, tuple(int(v * _bh._TRANS_DEN) for v in p)) for p in p_nontrivial]
 
     normalizer_rots = _extract_normalizer_rotations(sgi)
 
@@ -258,9 +249,7 @@ def _valid_transforms_for_hall(hall_key):
                 valid.append((P, p0))
                 continue
 
-            survivors = _bh._filter_shift_pairs_fast(
-                g_ops_by_rot, prepared_ops, p_nontrivial_pairs
-            )
+            survivors = _bh._filter_shift_pairs_fast(g_ops_by_rot, prepared_ops, p_nontrivial_pairs)
             if survivors:
                 valid.append((P, survivors[0][0]))
 
@@ -336,8 +325,7 @@ def main():
             rate = done / elapsed if elapsed > 0 else 0.0
             eta = (total - done) / rate if rate > 0 else 0.0
             print(
-                f"  [{done:3d}/{total}] {hall_key:<28s} "
-                f"elapsed={elapsed:7.1f}s eta={eta:7.1f}s",
+                f"  [{done:3d}/{total}] {hall_key:<28s} " f"elapsed={elapsed:7.1f}s eta={eta:7.1f}s",
                 flush=True,
             )
     finally:
@@ -347,9 +335,7 @@ def main():
 
     output = {hk: result_map[hk] for hk in hall_keys}
 
-    out_path = resolve_output_path(
-        args.output, str(_DATA_DIR / "isomorphic_subgroups_hall"), args.pretty
-    )
+    out_path = resolve_output_path(args.output, str(_DATA_DIR / "isomorphic_subgroups_hall"), args.pretty)
     print(f"Writing {out_path} ...", flush=True)
     write_jsonld_entries(out_path, output, pretty=args.pretty, ensure_ascii=False)
 

@@ -93,8 +93,10 @@ from itertools import permutations, product
 from math import gcd
 from pathlib import Path
 
-from cctbx import sgtbx, uctbx
 import numpy as np  # must be imported after cctbx (native library conflict)
+from cctbx import sgtbx, uctbx
+
+from .generate_basics_hall import simplify_wyckoff as _simplify_wyckoff
 
 # Dummy unit cell for site_symmetry lookups (only fractional coords matter;
 # must be large enough that symmetry-equivalent images are > 0.5 Å apart)
@@ -105,19 +107,20 @@ _DUMMY_UC = uctbx.unit_cell('500 500 500 90 90 90')
 # exact support for the 1/8 and 3/8 origin shifts used in ITA tables.
 _TRANS_DEN = 24
 
-from .generate_basics_hall import simplify_wyckoff as _simplify_wyckoff
-
 
 # ---------------------------------------------------------------------------
 # 3*3 integer / rational matrix utilities
 # ---------------------------------------------------------------------------
 
+
 def _det3(M):
     """Determinant of a 3*3 matrix (integer or Fraction entries)."""
     a = M
-    return (a[0][0] * (a[1][1]*a[2][2] - a[1][2]*a[2][1])
-          - a[0][1] * (a[1][0]*a[2][2] - a[1][2]*a[2][0])
-          + a[0][2] * (a[1][0]*a[2][1] - a[1][1]*a[2][0]))
+    return (
+        a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1])
+        - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0])
+        + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0])
+    )
 
 
 def _adj3(M):
@@ -126,14 +129,14 @@ def _adj3(M):
     d, e, f = M[1][0], M[1][1], M[1][2]
     g, h, i = M[2][0], M[2][1], M[2][2]
     return [
-        [e*i - f*h,  c*h - b*i,  b*f - c*e],
-        [f*g - d*i,  a*i - c*g,  c*d - a*f],
-        [d*h - e*g,  b*g - a*h,  a*e - b*d],
+        [e * i - f * h, c * h - b * i, b * f - c * e],
+        [f * g - d * i, a * i - c * g, c * d - a * f],
+        [d * h - e * g, b * g - a * h, a * e - b * d],
     ]
 
 
 def _mul3(A, B):
-    """Return the exact adjugate of a 3x3 matrix (integer or Fraction entries)."""    
+    """Return the exact adjugate of a 3x3 matrix (integer or Fraction entries)."""
     a00, a01, a02 = A[0][0], A[0][1], A[0][2]
     a10, a11, a12 = A[1][0], A[1][1], A[1][2]
     a20, a21, a22 = A[2][0], A[2][1], A[2][2]
@@ -144,19 +147,19 @@ def _mul3(A, B):
 
     return [
         [
-            a00*b00 + a01*b10 + a02*b20,
-            a00*b01 + a01*b11 + a02*b21,
-            a00*b02 + a01*b12 + a02*b22,
+            a00 * b00 + a01 * b10 + a02 * b20,
+            a00 * b01 + a01 * b11 + a02 * b21,
+            a00 * b02 + a01 * b12 + a02 * b22,
         ],
         [
-            a10*b00 + a11*b10 + a12*b20,
-            a10*b01 + a11*b11 + a12*b21,
-            a10*b02 + a11*b12 + a12*b22,
+            a10 * b00 + a11 * b10 + a12 * b20,
+            a10 * b01 + a11 * b11 + a12 * b21,
+            a10 * b02 + a11 * b12 + a12 * b22,
         ],
         [
-            a20*b00 + a21*b10 + a22*b20,
-            a20*b01 + a21*b11 + a22*b21,
-            a20*b02 + a21*b12 + a22*b22,
+            a20 * b00 + a21 * b10 + a22 * b20,
+            a20 * b01 + a21 * b11 + a22 * b21,
+            a20 * b02 + a21 * b12 + a22 * b22,
         ],
     ]
 
@@ -173,9 +176,9 @@ def _mv3(M, v):
     m20, m21, m22 = M[2][0], M[2][1], M[2][2]
     v0, v1, v2 = v
     return [
-        m00*v0 + m01*v1 + m02*v2,
-        m10*v0 + m11*v1 + m12*v2,
-        m20*v0 + m21*v1 + m22*v2,
+        m00 * v0 + m01 * v1 + m02 * v2,
+        m10 * v0 + m11 * v1 + m12 * v2,
+        m20 * v0 + m21 * v1 + m22 * v2,
     ]
 
 
@@ -197,6 +200,7 @@ def _frac_mat(M):
 # Centering vector extraction
 # ---------------------------------------------------------------------------
 
+
 def _centering_vecs(sg):
     """Return centering translation vectors (Fraction tuples) including (0,0,0).
 
@@ -205,10 +209,7 @@ def _centering_vecs(sg):
     vecs = []
     for op in sg:
         r = list(op.r().as_double())
-        is_id = all(
-            abs(r[3*i+j] - (1 if i == j else 0)) < 1e-10
-            for i in range(3) for j in range(3)
-        )
+        is_id = all(abs(r[3 * i + j] - (1 if i == j else 0)) < 1e-10 for i in range(3) for j in range(3))
         if is_id:
             t = list(op.t().as_double())
             tv = tuple(Fraction(round(x * _TRANS_DEN), _TRANS_DEN) for x in t)
@@ -218,10 +219,7 @@ def _centering_vecs(sg):
 
 def _centering_num_tuples(cen_vecs):
     """Encode centering vectors on the common _TRANS_DEN grid."""
-    return [
-        tuple(int(v[i] * _TRANS_DEN) % _TRANS_DEN for i in range(3))
-        for v in cen_vecs
-    ]
+    return [tuple(int(v[i] * _TRANS_DEN) % _TRANS_DEN for i in range(3)) for v in cen_vecs]
 
 
 def _get_z_matrices(sg):
@@ -236,12 +234,12 @@ def _get_z_matrices(sg):
     r_fwd = cb.c().r()
     d = r_fwd.den()
     n = r_fwd.num()
-    Z = [[Fraction(n[3*i+j], d) for j in range(3)] for i in range(3)]
+    Z = [[Fraction(n[3 * i + j], d) for j in range(3)] for i in range(3)]
 
     r_inv = cb.c_inv().r()
     d2 = r_inv.den()
     n2 = r_inv.num()
-    Z_inv = [[Fraction(n2[3*i+j], d2) for j in range(3)] for i in range(3)]
+    Z_inv = [[Fraction(n2[3 * i + j], d2) for j in range(3)] for i in range(3)]
 
     return Z, Z_inv
 
@@ -249,6 +247,7 @@ def _get_z_matrices(sg):
 # ---------------------------------------------------------------------------
 # Candidate P matrix enumeration
 # ---------------------------------------------------------------------------
+
 
 def _hermite_normal_forms(n):
     """All 3*3 upper-triangular HNF integer matrices with determinant n.
@@ -277,7 +276,7 @@ def _signed_perm_det1():
     mats = []
     for perm in permutations([0, 1, 2]):
         for sgns in product([-1, 1], repeat=3):
-            M = [[0]*3 for _ in range(3)]
+            M = [[0] * 3 for _ in range(3)]
             for i, j in enumerate(perm):
                 M[i][j] = sgns[i]
             if _det3(M) == 1:
@@ -285,7 +284,7 @@ def _signed_perm_det1():
     return mats
 
 
-_SIGNED_PERMS = None   # cached
+_SIGNED_PERMS = None  # cached
 _UNIMOD_BOUNDED = None  # cached
 
 
@@ -319,22 +318,22 @@ def _get_unimodular_bounded(max_entry=1):
     if _UNIMOD_BOUNDED is not None:
         return _UNIMOD_BOUNDED
     from itertools import product as iprod
+
     result = []
     for entries in iprod(range(-max_entry, max_entry + 1), repeat=9):
         e = entries
-        det = (e[0]*(e[4]*e[8] - e[5]*e[7])
-               - e[1]*(e[3]*e[8] - e[5]*e[6])
-               + e[2]*(e[3]*e[7] - e[4]*e[6]))
+        det = (
+            e[0] * (e[4] * e[8] - e[5] * e[7]) - e[1] * (e[3] * e[8] - e[5] * e[6]) + e[2] * (e[3] * e[7] - e[4] * e[6])
+        )
         if det == 1:
-            result.append([[e[3*i+j] for j in range(3)] for i in range(3)])
+            result.append([[e[3 * i + j] for j in range(3)] for i in range(3)])
     _UNIMOD_BOUNDED = result
     return result
 
 
 def _p_identity_dev(M):
     """Deviation of M from identity: 0 for I, >0 for others.  Used for sorting."""
-    return (sum((M[i][i] - 1)**2 for i in range(3))
-            + sum(M[i][j]**2 for i in range(3) for j in range(3) if i != j))
+    return sum((M[i][i] - 1) ** 2 for i in range(3)) + sum(M[i][j] ** 2 for i in range(3) for j in range(3) if i != j)
 
 
 def _is_signed_perm(P):
@@ -446,24 +445,18 @@ def _target_metric_penalty(to_sg, basis_metric):
 
     if sys == 'monoclinic':
         return (
-            abs(m01), abs(m10),
-            abs(m12), abs(m21),
+            abs(m01),
+            abs(m10),
+            abs(m12),
+            abs(m21),
             abs(m02) + abs(m20),
         )
 
     if sys == 'orthorhombic':
-        return (
-            abs(m01) + abs(m10) +
-            abs(m02) + abs(m20) +
-            abs(m12) + abs(m21),
-        )
+        return (abs(m01) + abs(m10) + abs(m02) + abs(m20) + abs(m12) + abs(m21),)
 
     if sys == 'tetragonal':
-        off_diag = (
-            abs(m01) + abs(m10) +
-            abs(m02) + abs(m20) +
-            abs(m12) + abs(m21)
-        )
+        off_diag = abs(m01) + abs(m10) + abs(m02) + abs(m20) + abs(m12) + abs(m21)
         return (off_diag, abs(m00 - m11), abs(m22 - m00))
 
     if sys == 'hexagonal':
@@ -473,11 +466,7 @@ def _target_metric_penalty(to_sg, basis_metric):
         return (c_coupling, equal_ab, hex_angle)
 
     if sys == 'cubic':
-        off_diag = (
-            abs(m01) + abs(m10) +
-            abs(m02) + abs(m20) +
-            abs(m12) + abs(m21)
-        )
+        off_diag = abs(m01) + abs(m10) + abs(m02) + abs(m20) + abs(m12) + abs(m21)
         equal_axes = abs(m00 - m11) + abs(m11 - m22) + abs(m00 - m22)
         return (off_diag, equal_axes)
 
@@ -711,9 +700,7 @@ def _extra_index_bases(n):
             ((7, 0, -12), (0, 1, 0), (0, 0, 1)),
             ((2, 1, 0), (-1, 3, 0), (0, 0, 1)),
         ),
-        9: (
-            ((2, -1, 0), (1, 1, 0), (0, 0, 3)),
-        ),
+        9: (((2, -1, 0), (1, 1, 0), (0, 0, 3)),),
     }
     return extra.get(n, ())
 
@@ -808,20 +795,21 @@ def _point_group_rots(sg):
         if r.den() != 1:
             continue
         R = tuple(r.num())
-        det = (R[0]*(R[4]*R[8] - R[5]*R[7])
-               - R[1]*(R[3]*R[8] - R[5]*R[6])
-               + R[2]*(R[3]*R[7] - R[4]*R[6]))
+        det = (
+            R[0] * (R[4] * R[8] - R[5] * R[7]) - R[1] * (R[3] * R[8] - R[5] * R[6]) + R[2] * (R[3] * R[7] - R[4] * R[6])
+        )
         if det != 1:
             continue
         if R not in seen:
             seen.add(R)
-            rots.append([[R[3*i+j] for j in range(3)] for i in range(3)])
+            rots.append([[R[3 * i + j] for j in range(3)] for i in range(3)])
     return rots
 
 
 # ---------------------------------------------------------------------------
 # Lattice compatibility pre-filter
 # ---------------------------------------------------------------------------
+
 
 def _lattice_compat(P, cen_G, cen_H):
     """Check that P * v_H is a G-centering vector for every H-centering v_H.
@@ -833,7 +821,7 @@ def _lattice_compat(P, cen_G, cen_H):
 
     for v_H in cen_H:
         if all(x == Fraction(0) for x in v_H):
-            continue   # (0,0,0) always maps to (0,0,0)
+            continue  # (0,0,0) always maps to (0,0,0)
         Pv = _mv3(P_frac, list(v_H))
         Pv_mod = tuple(x % 1 for x in Pv)
         if Pv_mod not in cen_G_set:
@@ -848,10 +836,7 @@ def _lattice_compat_scaled(P_int_np, scale, cen_G_nums, cen_H_nums):
     are encoded on the _TRANS_DEN grid.
     """
     mod = scale * _TRANS_DEN
-    cen_G_scaled = {
-        tuple((scale * v[i]) % mod for i in range(3))
-        for v in cen_G_nums
-    }
+    cen_G_scaled = {tuple((scale * v[i]) % mod for i in range(3)) for v in cen_G_nums}
     zero = (0, 0, 0)
 
     for v_H in cen_H_nums:
@@ -869,6 +854,7 @@ def _lattice_compat_scaled(P_int_np, scale, cen_G_nums, cen_H_nums):
 # Subgroup check via numpy integer arithmetic (fast)
 # ---------------------------------------------------------------------------
 
+
 def _precompute_g_ops(sg_G):
     """Encode G's symmetry operations into exact integer lookup keys.
 
@@ -883,8 +869,7 @@ def _precompute_g_ops(sg_G):
     ops = set()
     for op in sg_G:
         r = tuple(int(round(x)) for x in op.r().as_double())
-        t = tuple(int(round(x * _TRANS_DEN)) % _TRANS_DEN
-                  for x in op.t().as_double())
+        t = tuple(int(round(x * _TRANS_DEN)) % _TRANS_DEN for x in op.t().as_double())
         ops.add((r, t))
     return ops
 
@@ -913,10 +898,8 @@ def _precompute_h_ops(sg_H):
     """
     ops = []
     for op in sg_H:
-        R = np.array([round(x) for x in op.r().as_double()],
-                     dtype=np.int64).reshape(3, 3)
-        t_n = np.array([round(x * _TRANS_DEN) for x in op.t().as_double()],
-                       dtype=np.int64)
+        R = np.array([round(x) for x in op.r().as_double()], dtype=np.int64).reshape(3, 3)
+        t_n = np.array([round(x * _TRANS_DEN) for x in op.t().as_double()], dtype=np.int64)
         ops.append((R, t_n))
     return ops
 
@@ -934,14 +917,13 @@ def _rot_and_inject_ok(h_ops_np, P):
     det = _det3(P)
     if det == 0:
         return False
-    P_np = np.array([[P[i][j] for j in range(3)] for i in range(3)],
-                    dtype=np.int64)
+    P_np = np.array([[P[i][j] for j in range(3)] for i in range(3)], dtype=np.int64)
     P_adj = np.array(_adj3(P), dtype=np.int64)
 
-    for (R_H, t_H_n) in h_ops_np:
+    for R_H, t_H_n in h_ops_np:
         R_G_det = P_np @ R_H @ P_adj
         if np.any(R_G_det % det != 0):
-            return False                        # non-integer rotation
+            return False  # non-integer rotation
     return True
 
 
@@ -988,21 +970,47 @@ def _prepare_candidate_ops_precomputed(h_ops_np, P_np, P_adj, det, mod_base):
 
     for R_H, t_H_n in h_ops_np:
         R_G_det = P_np @ R_H @ P_adj
-        g00 = int(R_G_det[0, 0]); g01 = int(R_G_det[0, 1]); g02 = int(R_G_det[0, 2])
-        g10 = int(R_G_det[1, 0]); g11 = int(R_G_det[1, 1]); g12 = int(R_G_det[1, 2])
-        g20 = int(R_G_det[2, 0]); g21 = int(R_G_det[2, 1]); g22 = int(R_G_det[2, 2])
-        if (g00 % det or g01 % det or g02 % det or
-                g10 % det or g11 % det or g12 % det or
-                g20 % det or g21 % det or g22 % det):
+        g00 = int(R_G_det[0, 0])
+        g01 = int(R_G_det[0, 1])
+        g02 = int(R_G_det[0, 2])
+        g10 = int(R_G_det[1, 0])
+        g11 = int(R_G_det[1, 1])
+        g12 = int(R_G_det[1, 2])
+        g20 = int(R_G_det[2, 0])
+        g21 = int(R_G_det[2, 1])
+        g22 = int(R_G_det[2, 2])
+        if (
+            g00 % det
+            or g01 % det
+            or g02 % det
+            or g10 % det
+            or g11 % det
+            or g12 % det
+            or g20 % det
+            or g21 % det
+            or g22 % det
+        ):
             return False, None, None
-        r00 = g00 // det; r01 = g01 // det; r02 = g02 // det
-        r10 = g10 // det; r11 = g11 // det; r12 = g12 // det
-        r20 = g20 // det; r21 = g21 // det; r22 = g22 // det
+        r00 = g00 // det
+        r01 = g01 // det
+        r02 = g02 // det
+        r10 = g10 // det
+        r11 = g11 // det
+        r12 = g12 // det
+        r20 = g20 // det
+        r21 = g21 // det
+        r22 = g22 // det
         r_key = (r00, r01, r02, r10, r11, r12, r20, r21, r22)
         A_flat = (
-            1 - r00, -r01, -r02,
-            -r10, 1 - r11, -r12,
-            -r20, -r21, 1 - r22,
+            1 - r00,
+            -r01,
+            -r02,
+            -r10,
+            1 - r11,
+            -r12,
+            -r20,
+            -r21,
+            1 - r22,
         )
         base = P_np @ t_H_n
         base_3 = (int(base[0]), int(base[1]), int(base[2]))
@@ -1155,31 +1163,28 @@ def _check_subgroup_fast(g_ops_set, h_ops_np, P, p):
     p : list of 3 Fraction
         Origin shift in G fractional coordinates.
     """
-    det = _det3(P)   # exact integer via cofactor expansion
+    det = _det3(P)  # exact integer via cofactor expansion
     if det == 0:
         return False
 
-    P_np = np.array([[P[i][j] for j in range(3)] for i in range(3)],
-                    dtype=np.int64)
-    P_adj = np.array(_adj3(P), dtype=np.int64)   # exact integer adjugate
+    P_np = np.array([[P[i][j] for j in range(3)] for i in range(3)], dtype=np.int64)
+    P_adj = np.array(_adj3(P), dtype=np.int64)  # exact integer adjugate
 
     # Encode p exactly on the common translation grid.
     p_n = np.array([int(Fraction(v) * _TRANS_DEN) for v in p], dtype=np.int64)
-    return _check_subgroup_fast_precomputed(
-        g_ops_set, h_ops_np, P_np, P_adj, det, p_n
-    )
+    return _check_subgroup_fast_precomputed(g_ops_set, h_ops_np, P_np, P_adj, det, p_n)
 
 
 def _check_subgroup_fast_precomputed(g_ops_set, h_ops_np, P_np, P_adj, det, p_n):
     """Prepared-matrix variant of _check_subgroup_fast."""
-    for (R_H, t_H_n) in h_ops_np:
+    for R_H, t_H_n in h_ops_np:
         # R_G * det = P @ R_H @ P_adj  (all-integer product)
         R_G_det = P_np @ R_H @ P_adj
 
         # R_G must be integer: every entry of R_G_det must be divisible by det
         if np.any(R_G_det % det != 0):
             return False
-        R_G_n = R_G_det // det   # the actual integer rotation matrix of G
+        R_G_n = R_G_det // det  # the actual integer rotation matrix of G
 
         # t_G * den = (I - R_G) @ p*den + P @ t_H*den   (mod den)
         t_G_den = ((_I3_NP - R_G_n) @ p_n + P_np @ t_H_n) % _TRANS_DEN
@@ -1211,7 +1216,7 @@ def _scale_P_to_int(P_frac):
     """
     lcd = _frac_lcd(P_frac)
     P_int = [[int(P_frac[i][j] * lcd) for j in range(3)] for i in range(3)]
-    det_int = _det3(P_int)   # = det(P_frac) * lcd^3, always integer
+    det_int = _det3(P_int)  # = det(P_frac) * lcd^3, always integer
     P_np = np.array(P_int, dtype=np.int64)
     P_adj_np = np.array(_adj3(P_int), dtype=np.int64)
     return P_np, P_adj_np, det_int, lcd
@@ -1228,7 +1233,7 @@ def _rot_and_inject_ok_frac(h_ops_np, P_frac):
         return False
     P_np, P_adj_np, det_int, _lcd = _scale_P_to_int(P_frac)
 
-    for (R_H_np, _t_H_n_np) in h_ops_np:
+    for R_H_np, _t_H_n_np in h_ops_np:
         R_G_det = P_np @ R_H_np @ P_adj_np
         if np.any(R_G_det % det_int != 0):
             return False
@@ -1251,9 +1256,7 @@ def _rot_inject_dedup_key(h_ops_np, P_list):
         return False, None
     P_np = np.array(P_list, dtype=np.int64)
     P_adj = np.array(_adj3(P_list), dtype=np.int64)
-    return _rot_inject_dedup_key_precomputed(
-        h_ops_np, P_np, P_adj, det, _TRANS_DEN
-    )
+    return _rot_inject_dedup_key_precomputed(h_ops_np, P_np, P_adj, det, _TRANS_DEN)
 
 
 def _check_subgroup_frac(g_ops_set, h_ops_np, P_frac, p_frac):
@@ -1273,19 +1276,14 @@ def _check_subgroup_frac(g_ops_set, h_ops_np, P_frac, p_frac):
     P_np, P_adj_np, det_int, lcd = _scale_P_to_int(P_frac)
 
     # p encoded as *den * lcd integers
-    p_den_lcd = np.array([int(Fraction(v) * _TRANS_DEN * lcd) for v in p_frac],
-                         dtype=np.int64)
-    return _check_subgroup_frac_precomputed(
-        g_ops_set, h_ops_np, P_np, P_adj_np, det_int, lcd, p_den_lcd
-    )
+    p_den_lcd = np.array([int(Fraction(v) * _TRANS_DEN * lcd) for v in p_frac], dtype=np.int64)
+    return _check_subgroup_frac_precomputed(g_ops_set, h_ops_np, P_np, P_adj_np, det_int, lcd, p_den_lcd)
 
 
-def _check_subgroup_frac_precomputed(
-    g_ops_set, h_ops_np, P_np, P_adj_np, det_int, lcd, p_den_lcd
-):
+def _check_subgroup_frac_precomputed(g_ops_set, h_ops_np, P_np, P_adj_np, det_int, lcd, p_den_lcd):
     """Prepared-matrix variant of _check_subgroup_frac."""
 
-    for (R_H_np, t_H_n_np) in h_ops_np:
+    for R_H_np, t_H_n_np in h_ops_np:
         # R_G * det_int = P_int @ R_H @ P_adj_int
         R_G_det = P_np @ R_H_np @ P_adj_np
         if np.any(R_G_det % det_int != 0):
@@ -1328,19 +1326,13 @@ def _get_orbit_float(wp, sg_G):
     t_sop = list(sop.t().as_double())
 
     # Apply sop to generic point → constrained site
-    site = [
-        sum(r_sop[3*i+j] * _GEN[j] for j in range(3)) + t_sop[i]
-        for i in range(3)
-    ]
+    site = [sum(r_sop[3 * i + j] * _GEN[j] for j in range(3)) + t_sop[i] for i in range(3)]
 
     positions = set()
     for op in sg_G:
         r = list(op.r().as_double())
         t = list(op.t().as_double())
-        pos = tuple(
-            (sum(r[3*i+j] * site[j] for j in range(3)) + t[i]) % 1.0
-            for i in range(3)
-        )
+        pos = tuple((sum(r[3 * i + j] * site[j] for j in range(3)) + t[i]) % 1.0 for i in range(3))
         positions.add(pos)
 
     return list(positions)
@@ -1356,22 +1348,16 @@ def _get_orbit_with_ops(wp, sg_G):
     r_sop = list(sop.r().as_double())
     t_sop = list(sop.t().as_double())
 
-    site = [
-        sum(r_sop[3*i+j] * _GEN[j] for j in range(3)) + t_sop[i]
-        for i in range(3)
-    ]
+    site = [sum(r_sop[3 * i + j] * _GEN[j] for j in range(3)) + t_sop[i] for i in range(3)]
 
-    seen = {}   # pos_key → (pos_float, R_int, t_frac)
+    seen = {}  # pos_key → (pos_float, R_int, t_frac)
     for op in sg_G:
         r = list(op.r().as_double())
         t = list(op.t().as_double())
-        pos = tuple(
-            (sum(r[3*i+j] * site[j] for j in range(3)) + t[i]) % 1.0
-            for i in range(3)
-        )
+        pos = tuple((sum(r[3 * i + j] * site[j] for j in range(3)) + t[i]) % 1.0 for i in range(3))
         key = _pos_key(pos)
         if key not in seen:
-            R_int = [[round(r[3*i+j]) for j in range(3)] for i in range(3)]
+            R_int = [[round(r[3 * i + j]) for j in range(3)] for i in range(3)]
             t_frac = [Fraction(round(x * _TRANS_DEN), _TRANS_DEN) for x in t]
             seen[key] = (pos, R_int, t_frac)
     return list(seen.values())
@@ -1381,7 +1367,7 @@ def _get_orbit_with_ops(wp, sg_G):
 # H-WP identification
 # ---------------------------------------------------------------------------
 
-_SNAP_DEN = 24     # snap grid for exact crystallographic positions
+_SNAP_DEN = 24  # snap grid for exact crystallographic positions
 _FLOAT_EPS = 1e-5  # tolerance for float position comparisons
 
 
@@ -1420,10 +1406,7 @@ def _h_orbit(x_H_float, sg_H):
     for op in sg_H:
         r = list(op.r().as_double())
         t = list(op.t().as_double())
-        y = tuple(
-            (sum(r[3*i+j] * x_H_float[j] for j in range(3)) + t[i]) % 1.0
-            for i in range(3)
-        )
+        y = tuple((sum(r[3 * i + j] * x_H_float[j] for j in range(3)) + t[i]) % 1.0 for i in range(3))
         key = _pos_key(y)
         if key not in seen:
             seen.add(key)
@@ -1461,7 +1444,7 @@ def _find_wyckoff_with_h_op(wt_H, sg_H, x_H_float):
 
     sym = wm.sym_op()
     r_vals = list(sym.r().as_double())
-    R_H_int = [[round(r_vals[3*k+j]) for j in range(3)] for k in range(3)]
+    R_H_int = [[round(r_vals[3 * k + j]) for j in range(3)] for k in range(3)]
     t_vals = list(sym.t().as_double())
     t_H_frac = [Fraction(round(x * _TRANS_DEN), _TRANS_DEN) for x in t_vals]
 
@@ -1471,6 +1454,7 @@ def _find_wyckoff_with_h_op(wt_H, sg_H, x_H_float):
 # ---------------------------------------------------------------------------
 # G-lattice images in H-cell (for k-subgroups)
 # ---------------------------------------------------------------------------
+
 
 def _g_lattice_images_in_h_cell(P):
     """Return all G-lattice points that fall in [0,1)^3 expressed in H-coords.
@@ -1512,6 +1496,7 @@ def _g_lattice_images_in_h_cell(P):
 # Affine map computation and formatting
 # ---------------------------------------------------------------------------
 
+
 def _compose_affine_3x4(R_G_int, t_G_frac, R_H_int, t_H_frac, P_adj_frac, det, p):
     """Compute 3*4 Fraction affine matrix M such that:
 
@@ -1530,21 +1515,17 @@ def _compose_affine_3x4(R_G_int, t_G_frac, R_H_int, t_H_frac, P_adj_frac, det, p
     R_H_frac = [[Fraction(R_H_int[i][j]) for j in range(3)] for i in range(3)]
 
     # P_inv @ R_G  (3*3, Fraction)
-    PiRG = [[sum(P_adj_frac[i][k] * R_G_frac[k][j] for k in range(3)) / det_f
-             for j in range(3)] for i in range(3)]
+    PiRG = [[sum(P_adj_frac[i][k] * R_G_frac[k][j] for k in range(3)) / det_f for j in range(3)] for i in range(3)]
 
     # R_H @ PiRG  (3*3, rotation part of composed map)
-    rot = [[sum(R_H_frac[i][k] * PiRG[k][j] for k in range(3))
-            for j in range(3)] for i in range(3)]
+    rot = [[sum(R_H_frac[i][k] * PiRG[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
 
     # P_inv @ (t_G_eff − p)  (3-vector, Fraction)
     t_sub = [t_G_frac[k] - p[k] for k in range(3)]
-    Pit = [sum(P_adj_frac[i][k] * t_sub[k] for k in range(3)) / det_f
-           for i in range(3)]
+    Pit = [sum(P_adj_frac[i][k] * t_sub[k] for k in range(3)) / det_f for i in range(3)]
 
     # R_H @ Pit + t_H  mod 1  (3-vector, translation part)
-    trans = [(sum(R_H_frac[i][k] * Pit[k] for k in range(3)) + t_H_frac[i]) % 1
-             for i in range(3)]
+    trans = [(sum(R_H_frac[i][k] * Pit[k] for k in range(3)) + t_H_frac[i]) % 1 for i in range(3)]
 
     return [[rot[i][j] for j in range(3)] + [trans[i]] for i in range(3)]
 
@@ -1602,6 +1583,7 @@ def affine_to_xyz_str(affine_3x4, var_names=('x', 'y', 'z')):
 # Wyckoff splitting computation
 # ---------------------------------------------------------------------------
 
+
 def _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H, P, p):
     """Compute the full Wyckoff splitting for transformation (P, p).
 
@@ -1631,14 +1613,13 @@ def _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H, P, p):
     # P_inv = P_adj / det  for mapping x_G → x_H = P_inv*(x_G - p)
     det = _det3(P)
     P_adj_frac = _frac_mat(_adj3(P))
-    det_f = Fraction(det)
     p_float = [float(v) for v in p]
 
     # Fraction P for computing lattice-image shifts in G fractional coords
     P_frac_ws = _frac_mat(P)
 
     # G-lattice images in H-cell (one image for det=1, det images otherwise)
-    g_images = _g_lattice_images_in_h_cell(P)   # list of Fraction 3-tuples
+    g_images = _g_lattice_images_in_h_cell(P)  # list of Fraction 3-tuples
 
     splitting = {}
 
@@ -1659,32 +1640,26 @@ def _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H, P, p):
         # h_letter → dict{ canonical_pos_key → (R_G_int, t_G_eff, R_H_int, t_H_frac) }
         witnesses = {}
 
-        seen_tp = set()   # dedup positions that collapse under centering change
-        for (x_G, R_G_int, t_G_frac) in orbit_G_with_ops:
+        seen_tp = set()  # dedup positions that collapse under centering change
+        for x_G, R_G_int, t_G_frac in orbit_G_with_ops:
             # Map to H coords: x_H = P_inv * (x_G - p)  (as float)
             x_sub_p = [x_G[k] - p_float[k] for k in range(3)]
-            x_H_raw = [
-                sum(float(P_adj_frac[k][j]) * x_sub_p[j] for j in range(3)) / det
-                for k in range(3)
-            ]
+            x_H_raw = [sum(float(P_adj_frac[k][j]) * x_sub_p[j] for j in range(3)) / det for k in range(3)]
 
             # Enumerate all G-lattice images of this point in [0,1)^3 of H-cell
             for img in g_images:
                 tp = tuple((x_H_raw[k] + float(img[k])) % 1.0 for k in range(3))
                 tp_key = _pos_key(tp)
                 if tp_key in seen_tp:
-                    continue      # centering translate collapsed to same H-position
+                    continue  # centering translate collapsed to same H-position
                 seen_tp.add(tp_key)
-                h_letter, R_H_int, t_H_frac = _find_wyckoff_with_h_op(
-                    wt_H, sg_H, tp)
+                h_letter, R_H_int, t_H_frac = _find_wyckoff_with_h_op(wt_H, sg_H, tp)
                 h_count[h_letter] += 1
 
                 # Compute the canonical H position (fixed point of sop_H) that
                 # (R_H, t_H) maps tp to — used to identify the distinct H-orbit.
                 x_H_can = tuple(
-                    (sum(R_H_int[k][j] * tp[j] for j in range(3))
-                     + float(t_H_frac[k])) % 1.0
-                    for k in range(3)
+                    (sum(R_H_int[k][j] * tp[j] for j in range(3)) + float(t_H_frac[k])) % 1.0 for k in range(3)
                 )
                 can_key = _pos_key(x_H_can)
 
@@ -1693,8 +1668,7 @@ def _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H, P, p):
                 if can_key not in witnesses[h_letter]:
                     # Effective G-translation includes the lattice image shift.
                     # t_G_eff = t_G + P @ img  (P maps H-img back to G-coords)
-                    P_img = [sum(P_frac_ws[k][j] * img[j] for j in range(3))
-                             for k in range(3)]
+                    P_img = [sum(P_frac_ws[k][j] * img[j] for j in range(3)) for k in range(3)]
                     t_G_eff = [t_G_frac[k] + P_img[k] for k in range(3)]
                     witnesses[h_letter][can_key] = (R_G_int, t_G_eff, R_H_int, t_H_frac)
 
@@ -1710,8 +1684,7 @@ def _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H, P, p):
                 orbit_witnesses.append(orbit_witnesses[0])
             for i in range(n_orbits):
                 R_G_int, t_G_eff, R_H_int, t_H_frac = orbit_witnesses[i]
-                affine = _compose_affine_3x4(
-                    R_G_int, t_G_eff, R_H_int, t_H_frac, P_adj_frac, det, p)
+                affine = _compose_affine_3x4(R_G_int, t_G_eff, R_H_int, t_H_frac, P_adj_frac, det, p)
                 result_list.append((h_letter, expr, affine))
 
         splitting[g_letter] = result_list
@@ -1722,6 +1695,7 @@ def _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H, P, p):
 # ---------------------------------------------------------------------------
 # Splitting signature for deduplication
 # ---------------------------------------------------------------------------
+
 
 def _splitting_signature(splitting):
     """Canonical hashable key for a splitting dict (ignores repr_xyz and affine).
@@ -1738,6 +1712,7 @@ def _splitting_signature(splitting):
 # ---------------------------------------------------------------------------
 # Origin shift candidates
 # ---------------------------------------------------------------------------
+
 
 def _origin_shifts_p0():
     """Return the trivial p=0 origin shift."""
@@ -1762,8 +1737,13 @@ def _origin_shifts_nontrivial():
     shifts = []
     seen = set()
     vals_eighths = [
-        Fraction(1, 8), Fraction(1, 4), Fraction(3, 8), Fraction(1, 2),
-        Fraction(5, 8), Fraction(3, 4), Fraction(7, 8),
+        Fraction(1, 8),
+        Fraction(1, 4),
+        Fraction(3, 8),
+        Fraction(1, 2),
+        Fraction(5, 8),
+        Fraction(3, 4),
+        Fraction(7, 8),
     ]
     vals_sixths = [Fraction(1, 6), Fraction(5, 6)]
     vals_thirds = [Fraction(1, 3), Fraction(2, 3)]
@@ -1825,9 +1805,7 @@ def _origin_shifts_nontrivial():
 # Editorial IT representative choices are data, not algorithm.  They live in
 # ``baernighausen_IT_editorial_choices.json`` next to this module so the search
 # code remains separate from the evolving set of ITA-specific conventions.
-_IT_EDITORIAL_CHOICES_PATH = Path(__file__).with_name(
-    'baernighausen_IT_editorial_choices.json'
-)
+_IT_EDITORIAL_CHOICES_PATH = Path(__file__).with_name('baernighausen_IT_editorial_choices.json')
 
 
 def _parse_ita_editorial_key(key_str):
@@ -1850,9 +1828,7 @@ def _load_ita_editorial_choices():
 
     version = raw.get('format_version')
     if version != 1:
-        raise ValueError(
-            f'Unsupported IT editorial choice file version: {version!r}'
-        )
+        raise ValueError(f'Unsupported IT editorial choice file version: {version!r}')
 
     choice_ranks = {}
     for key_str, rank in raw.get('choice_ranks', {}).items():
@@ -1861,10 +1837,7 @@ def _load_ita_editorial_choices():
     explicit_hints = {}
     for key_str, payload in raw.get('explicit_hints', {}).items():
         key = _parse_ita_editorial_key(key_str)
-        P = [
-            [Fraction(value) for value in row]
-            for row in payload['pmat']
-        ]
+        P = [[Fraction(value) for value in row] for row in payload['pmat']]
         p = [Fraction(value) for value in payload['pvec']]
         explicit_hints[key] = (P, p)
 
@@ -1910,8 +1883,7 @@ def _relabel_splitting(splitting, from_sg, to_sg):
     for g_letter, h_list in splitting.items():
         g_out = g_map.get(g_letter, g_letter) if g_map else g_letter
         if h_map:
-            h_list = [(h_map.get(hl, hl), expr, affine)
-                      for hl, expr, affine in h_list]
+            h_list = [(h_map.get(hl, hl), expr, affine) for hl, expr, affine in h_list]
         result[g_out] = h_list
     return result
 
@@ -1919,6 +1891,7 @@ def _relabel_splitting(splitting, from_sg, to_sg):
 # ---------------------------------------------------------------------------
 # Main API
 # ---------------------------------------------------------------------------
+
 
 def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
     """Compute the chosen subgroup representatives for ``from_sg -> to_sg``.
@@ -2004,16 +1977,16 @@ def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
 
     order_G = sg_G.order_z()
     order_H = sg_H.order_z()
-    n_ltr_G = len(cen_G)        # centering multiplicity
+    n_ltr_G = len(cen_G)  # centering multiplicity
     n_ltr_H = len(cen_H)
-    n_smx_G = order_G // n_ltr_G   # point-group order
+    n_smx_G = order_G // n_ltr_G  # point-group order
     n_smx_H = order_H // n_ltr_H
 
     # idx_ratio as Fraction to handle centering changes
     idx_ratio = Fraction(order_G, order_H)
 
     # Centering-change detection: different centering vectors
-    is_centering_change = (set(cen_G) != set(cen_H))
+    is_centering_change = set(cen_G) != set(cen_H)
     Z_G_inv = Z_H = None
     z_G_inv_np = z_H_np = None
     total_z_scale = 1
@@ -2025,12 +1998,8 @@ def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
         lcd_G_inv = _frac_lcd(Z_G_inv)
         lcd_H = _frac_lcd(Z_H)
         total_z_scale = lcd_G_inv * lcd_H
-        z_G_inv_np = np.array(
-            [[int(Z_G_inv[i][j] * lcd_G_inv) for j in range(3)]
-             for i in range(3)], dtype=np.int64)
-        z_H_np = np.array(
-            [[int(Z_H[i][j] * lcd_H) for j in range(3)]
-             for i in range(3)], dtype=np.int64)
+        z_G_inv_np = np.array([[int(Z_G_inv[i][j] * lcd_G_inv) for j in range(3)] for i in range(3)], dtype=np.int64)
+        z_H_np = np.array([[int(Z_H[i][j] * lcd_H) for j in range(3)] for i in range(3)], dtype=np.int64)
 
     # -----------------------------------------------------------------------
     # For each det level, collect ALL valid (P, p) pairs and pick the best
@@ -2044,22 +2013,16 @@ def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
     results = []
     choice_pairs_by_index = {} if _return_choice_pairs else None
 
-    p0 = _origin_shifts_p0()[0]          # [Fraction(0), Fraction(0), Fraction(0)]
+    p0 = _origin_shifts_p0()[0]  # [Fraction(0), Fraction(0), Fraction(0)]
     p0_n = (0, 0, 0)
     p_nontrivial = _origin_shifts_nontrivial()
-    p_nontrivial_n = [
-        tuple(int(v * _TRANS_DEN) for v in p)
-        for p in p_nontrivial
-    ]
+    p_nontrivial_n = [tuple(int(v * _TRANS_DEN) for v in p) for p in p_nontrivial]
     p_nontrivial_pairs = list(zip(p_nontrivial, p_nontrivial_n))
     cen_G_nums = _centering_num_tuples(cen_G)
     cen_H_nums = _centering_num_tuples(cen_H)
     if is_centering_change:
         p0_scaled_n = tuple(v * total_z_scale for v in p0_n)
-        p_nontrivial_scaled_n = [
-            tuple(v * total_z_scale for v in p_n)
-            for p_n in p_nontrivial_n
-        ]
+        p_nontrivial_scaled_n = [tuple(v * total_z_scale for v in p_n) for p_n in p_nontrivial_n]
         p_nontrivial_scaled_pairs = list(zip(p_nontrivial, p_nontrivial_scaled_n))
     else:
         p0_scaled_n = None
@@ -2088,40 +2051,36 @@ def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
             # Verify that the hint is a valid subgroup transformation.
             # Use Fraction path for fractional P (centering-change hints).
             _hint_has_frac = any(
-                isinstance(hint_P[i][j], Fraction) and hint_P[i][j].denominator > 1
-                for i in range(3) for j in range(3)
+                isinstance(hint_P[i][j], Fraction) and hint_P[i][j].denominator > 1 for i in range(3) for j in range(3)
             )
             if _hint_has_frac:
-                _hint_ok = _check_subgroup_frac(
-                    g_ops_set, h_ops_np, hint_P, hint_p)
+                _hint_ok = _check_subgroup_frac(g_ops_set, h_ops_np, hint_P, hint_p)
             else:
-                _hint_ok = _check_subgroup_fast(
-                    g_ops_set, h_ops_np, hint_P, hint_p)
+                _hint_ok = _check_subgroup_fast(g_ops_set, h_ops_np, hint_P, hint_p)
             if not _hint_ok:
                 raise RuntimeError(
                     f"Editorial hint for SG{from_sg}→SG{to_sg} idx={index} "
                     f"(P={hint_P}, p={hint_p}) failed subgroup verification"
                 )
-            splitting = _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H,
-                                          hint_P, hint_p)
+            splitting = _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H, hint_P, hint_p)
             splitting = _relabel_splitting(splitting, from_sg, to_sg)
-            subgroup_type, k_subtype = _subgroup_classification(
-                n_smx_G, n_smx_H, n_ltr_G, n_ltr_H, hint_P
+            subgroup_type, k_subtype = _subgroup_classification(n_smx_G, n_smx_H, n_ltr_G, n_ltr_H, hint_P)
+            results.append(
+                {
+                    "index": index,
+                    "subgroup_type": subgroup_type,
+                    "k_subtype": k_subtype,
+                    "pmat": _exact_matrix_strings(hint_P),
+                    "pvec": _exact_vector_strings(hint_p),
+                    "wyckoff_splitting": splitting,
+                }
             )
-            results.append({
-                "index": index,
-                "subgroup_type": subgroup_type,
-                "k_subtype": k_subtype,
-                "pmat": _exact_matrix_strings(hint_P),
-                "pvec": _exact_vector_strings(hint_p),
-                "wyckoff_splitting": splitting,
-            })
             if choice_pairs_by_index is not None:
                 choice_pairs_by_index[index] = [(hint_P, hint_p)]
             continue
 
-        valid_pairs = []        # list of one surviving representative per class
-        rank_pairs = []         # full exact candidate list for this index
+        valid_pairs = []  # list of one surviving representative per class
+        rank_pairs = []  # full exact candidate list for this index
         rank_pairs_seen = set()
 
         # --- Integer path (always attempted) ---
@@ -2137,9 +2096,7 @@ def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
                 if not _lattice_compat_scaled(P_np, 1, cen_G_nums, cen_H_nums):
                     continue
                 P_adj = np.array(_adj3(P), dtype=np.int64)
-                ok, dedup_key, prepared_ops = _prepare_candidate_ops_precomputed(
-                    h_ops_np, P_np, P_adj, n, _TRANS_DEN
-                )
+                ok, dedup_key, prepared_ops = _prepare_candidate_ops_precomputed(h_ops_np, P_np, P_adj, n, _TRANS_DEN)
                 if not ok:
                     continue
                 cand_score = _candidate_P_score(from_sg, to_sg, P)
@@ -2159,35 +2116,25 @@ def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
                     prev[1] = P
                     prev[2] = prepared_ops
 
-            for _cand_score, P, prepared_ops, P_class in sorted(
-                dedup_best.values(), key=lambda item: item[0]
-            ):
+            for _cand_score, P, prepared_ops, P_class in sorted(dedup_best.values(), key=lambda item: item[0]):
                 p0_ok = _check_prepared_ops_fast(g_ops_by_rot, prepared_ops, p0_n)
                 survivors = []
                 if rank_pairs is not None:
-                    survivors = _filter_shift_pairs_fast(
-                        g_ops_by_rot, prepared_ops, p_nontrivial_pairs
-                    )
+                    survivors = _filter_shift_pairs_fast(g_ops_by_rot, prepared_ops, p_nontrivial_pairs)
                 elif not p0_ok:
-                    survivors = _filter_shift_pairs_fast(
-                        g_ops_by_rot, prepared_ops, p_nontrivial_pairs
-                    )
+                    survivors = _filter_shift_pairs_fast(g_ops_by_rot, prepared_ops, p_nontrivial_pairs)
 
                 selected_p = None
                 if p0_ok:
                     selected_p = p0
                     if rank_pairs is not None:
-                        _append_ranked_choice_pairs(
-                            rank_pairs, rank_pairs_seen, P_class, p0
-                        )
+                        _append_ranked_choice_pairs(rank_pairs, rank_pairs_seen, P_class, p0)
                 else:
                     if survivors:
                         selected_p = survivors[0][0]
                 if rank_pairs is not None and survivors:
                     for survivor_p, _survivor_p_n in survivors:
-                        _append_ranked_choice_pairs(
-                            rank_pairs, rank_pairs_seen, P_class, survivor_p
-                        )
+                        _append_ranked_choice_pairs(rank_pairs, rank_pairs_seen, P_class, survivor_p)
                 if selected_p is None:
                     continue
                 valid_pairs.append((P, selected_p))
@@ -2199,8 +2146,7 @@ def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
             # (G, H, index) that simply has no subgroup relation.
             if not valid_pairs and n == 1:
                 hnfs = _hermite_normal_forms(n)
-                seen = set(tuple(P[i][j] for i in range(3)
-                                 for j in range(3)) for P in candidates)
+                seen = set(tuple(P[i][j] for i in range(3) for j in range(3)) for P in candidates)
                 # Build candidates, dedup by rotation-injection key
                 # to avoid redundant expensive subgroup checks while keeping
                 # the best representative in each deduplication class.
@@ -2208,20 +2154,15 @@ def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
                 for U in _get_unimodular_bounded():
                     for H in hnfs:
                         P = _mul3(U, H)
-                        key = tuple(P[i][j] for i in range(3)
-                                    for j in range(3))
+                        key = tuple(P[i][j] for i in range(3) for j in range(3))
                         if key in seen:
                             continue
                         seen.add(key)
                         P_np = np.array(P, dtype=np.int64)
-                        if not _lattice_compat_scaled(
-                            P_np, 1, cen_G_nums, cen_H_nums
-                        ):
+                        if not _lattice_compat_scaled(P_np, 1, cen_G_nums, cen_H_nums):
                             continue
                         P_adj = np.array(_adj3(P), dtype=np.int64)
-                        ok, dk, prepared_ops = _prepare_candidate_ops_precomputed(
-                            h_ops_np, P_np, P_adj, n, _TRANS_DEN
-                        )
+                        ok, dk, prepared_ops = _prepare_candidate_ops_precomputed(h_ops_np, P_np, P_adj, n, _TRANS_DEN)
                         if not ok:
                             continue
                         cand_score = _candidate_P_score(from_sg, to_sg, P)
@@ -2241,37 +2182,25 @@ def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
                             prev[1] = P
                             prev[2] = prepared_ops
 
-                for _cand_score, P, prepared_ops, P_class in sorted(
-                    dedup_best.values(), key=lambda item: item[0]
-                ):
-                    p0_ok = _check_prepared_ops_fast(
-                        g_ops_by_rot, prepared_ops, p0_n
-                    )
+                for _cand_score, P, prepared_ops, P_class in sorted(dedup_best.values(), key=lambda item: item[0]):
+                    p0_ok = _check_prepared_ops_fast(g_ops_by_rot, prepared_ops, p0_n)
                     survivors = []
                     if rank_pairs is not None:
-                        survivors = _filter_shift_pairs_fast(
-                            g_ops_by_rot, prepared_ops, p_nontrivial_pairs
-                        )
+                        survivors = _filter_shift_pairs_fast(g_ops_by_rot, prepared_ops, p_nontrivial_pairs)
                     elif not p0_ok:
-                        survivors = _filter_shift_pairs_fast(
-                            g_ops_by_rot, prepared_ops, p_nontrivial_pairs
-                        )
+                        survivors = _filter_shift_pairs_fast(g_ops_by_rot, prepared_ops, p_nontrivial_pairs)
 
                     selected_p = None
                     if p0_ok:
                         selected_p = p0
                         if rank_pairs is not None:
-                            _append_ranked_choice_pairs(
-                                rank_pairs, rank_pairs_seen, P_class, p0
-                            )
+                            _append_ranked_choice_pairs(rank_pairs, rank_pairs_seen, P_class, p0)
                     else:
                         if survivors:
                             selected_p = survivors[0][0]
                     if rank_pairs is not None and survivors:
                         for survivor_p, _survivor_p_n in survivors:
-                            _append_ranked_choice_pairs(
-                                rank_pairs, rank_pairs_seen, P_class, survivor_p
-                            )
+                            _append_ranked_choice_pairs(rank_pairs, rank_pairs_seen, P_class, survivor_p)
                     if selected_p is None:
                         continue
                     valid_pairs.append((P, selected_p))
@@ -2289,8 +2218,7 @@ def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
                     # P_scaled = z_G_inv_np @ Q @ z_H_np = P_frac * total_z_scale
                     Q_np = np.array(Q, dtype=np.int64)
                     P_scaled_np = z_G_inv_np @ Q_np @ z_H_np
-                    P_scaled_list = [[int(P_scaled_np[i][j]) for j in range(3)]
-                                     for i in range(3)]
+                    P_scaled_list = [[int(P_scaled_np[i][j]) for j in range(3)] for i in range(3)]
                     P_adj_np = np.array(_adj3(P_scaled_list), dtype=np.int64)
                     det_int = _det3(P_scaled_list)
 
@@ -2303,13 +2231,10 @@ def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
                     if not ok:
                         continue
 
-                    if not _lattice_compat_scaled(
-                        P_scaled_np, total_z_scale, cen_G_nums, cen_H_nums
-                    ):
+                    if not _lattice_compat_scaled(P_scaled_np, total_z_scale, cen_G_nums, cen_H_nums):
                         continue
 
-                    P_frac = [[Fraction(P_scaled_list[i][j], total_z_scale)
-                               for j in range(3)] for i in range(3)]
+                    P_frac = [[Fraction(P_scaled_list[i][j], total_z_scale) for j in range(3)] for i in range(3)]
                     cand_score = _candidate_P_score(from_sg, to_sg, P_frac)
                     prev = q_best.get(dedup_key)
                     if prev is None:
@@ -2327,21 +2252,21 @@ def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
                         prev[1] = P_frac
                         prev[2] = prepared_ops
 
-                for _cand_score, P_frac, prepared_ops, P_class in sorted(
-                    q_best.values(), key=lambda item: item[0]
-                ):
-                    p0_ok = _check_prepared_ops_frac(
-                        g_ops_by_rot, prepared_ops, total_z_scale, p0_scaled_n
-                    )
+                for _cand_score, P_frac, prepared_ops, P_class in sorted(q_best.values(), key=lambda item: item[0]):
+                    p0_ok = _check_prepared_ops_frac(g_ops_by_rot, prepared_ops, total_z_scale, p0_scaled_n)
                     survivors = []
                     if rank_pairs is not None:
                         survivors = _filter_shift_pairs_frac(
-                            g_ops_by_rot, prepared_ops, total_z_scale,
+                            g_ops_by_rot,
+                            prepared_ops,
+                            total_z_scale,
                             p_nontrivial_scaled_pairs,
                         )
                     elif not p0_ok:
                         survivors = _filter_shift_pairs_frac(
-                            g_ops_by_rot, prepared_ops, total_z_scale,
+                            g_ops_by_rot,
+                            prepared_ops,
+                            total_z_scale,
                             p_nontrivial_scaled_pairs,
                         )
 
@@ -2349,17 +2274,13 @@ def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
                     if p0_ok:
                         selected_p = p0
                         if rank_pairs is not None:
-                            _append_ranked_choice_pairs(
-                                rank_pairs, rank_pairs_seen, P_class, p0
-                            )
+                            _append_ranked_choice_pairs(rank_pairs, rank_pairs_seen, P_class, p0)
                     else:
                         if survivors:
                             selected_p = survivors[0][0]
                     if rank_pairs is not None and survivors:
                         for survivor_p, _survivor_p_n in survivors:
-                            _append_ranked_choice_pairs(
-                                rank_pairs, rank_pairs_seen, P_class, survivor_p
-                            )
+                            _append_ranked_choice_pairs(rank_pairs, rank_pairs_seen, P_class, survivor_p)
                     if selected_p is None:
                         continue
                     valid_pairs.append((P_frac, selected_p))
@@ -2367,9 +2288,7 @@ def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
         # Pick from the full exact candidate list.  The default choice is rank
         # 0; the editorial table can choose any later exact candidate.
         if rank_pairs:
-            choice_pairs = _sort_exact_choice_pairs(
-                from_sg, to_sg, index, rank_pairs
-            )
+            choice_pairs = _sort_exact_choice_pairs(from_sg, to_sg, index, rank_pairs)
             if choice_pairs_by_index is not None:
                 choice_pairs_by_index[index] = list(choice_pairs)
             choice_idx = 0 if choice_rank is None else choice_rank
@@ -2380,20 +2299,19 @@ def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
                     f"{len(choice_pairs)} exact candidates were found"
                 )
             best_P, best_p = choice_pairs[choice_idx]
-            splitting = _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H,
-                                          best_P, best_p)
+            splitting = _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H, best_P, best_p)
             splitting = _relabel_splitting(splitting, from_sg, to_sg)
-            subgroup_type, k_subtype = _subgroup_classification(
-                n_smx_G, n_smx_H, n_ltr_G, n_ltr_H, best_P
+            subgroup_type, k_subtype = _subgroup_classification(n_smx_G, n_smx_H, n_ltr_G, n_ltr_H, best_P)
+            results.append(
+                {
+                    "index": index,
+                    "subgroup_type": subgroup_type,
+                    "k_subtype": k_subtype,
+                    "pmat": _exact_matrix_strings(best_P),
+                    "pvec": _exact_vector_strings(best_p),
+                    "wyckoff_splitting": splitting,
+                }
             )
-            results.append({
-                "index": index,
-                "subgroup_type": subgroup_type,
-                "k_subtype": k_subtype,
-                "pmat": _exact_matrix_strings(best_P),
-                "pvec": _exact_vector_strings(best_p),
-                "wyckoff_splitting": splitting,
-            })
 
     if choice_pairs_by_index is not None:
         return results, choice_pairs_by_index
@@ -2428,9 +2346,7 @@ def baernighausen_choice_pairs(from_sg, to_sg):
     try:
         _IT_EDITORIAL_CHOICE_RANKS = {}
         _IT_EDITORIAL_HINTS = {}
-        _results, choice_map = baernighausen_step(
-            from_sg, to_sg, _return_choice_pairs=True
-        )
+        _results, choice_map = baernighausen_step(from_sg, to_sg, _return_choice_pairs=True)
     finally:
         _IT_EDITORIAL_CHOICE_RANKS = saved_ranks
         _IT_EDITORIAL_HINTS = saved_hints

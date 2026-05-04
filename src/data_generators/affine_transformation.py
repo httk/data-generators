@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from copy import deepcopy
 
-
 _MATRIX_KEYS = ("matrix", "pmat", "rmat", "P")
 _VECTOR_KEYS = ("vector", "pvec", "tvec", "p")
 _AFFINE_CORE_KEYS = {
@@ -43,10 +42,7 @@ def wyckoff_splitting_to_list(value):
     return [
         {
             "parent": str(parent),
-            "splits": [
-                _split_to_public_record(row)
-                for row in normalize_affine_tree(splits)
-            ],
+            "splits": [_split_to_public_record(row) for row in normalize_affine_tree(splits)],
         }
         for parent, splits in sorted(value.items(), key=lambda item: _sort_key(item[0]))
     ]
@@ -71,10 +67,7 @@ def criteria_to_list(value):
     return [
         {
             "parent": str(parent),
-            "constraints": [
-                _criterion_to_public_record(row)
-                for row in normalize_affine_tree(criteria)
-            ],
+            "constraints": [_criterion_to_public_record(row) for row in normalize_affine_tree(criteria)],
         }
         for parent, criteria in sorted(value.items(), key=lambda item: _sort_key(item[0]))
     ]
@@ -87,9 +80,7 @@ def _criterion_to_public_record(row):
     roles = out.get("roles")
     if isinstance(roles, list):
         out["roles"] = [
-            {"letter": role[0], "index": role[1]}
-            if isinstance(role, list) and len(role) == 2
-            else role
+            {"letter": role[0], "index": role[1]} if isinstance(role, list) and len(role) == 2 else role
             for role in roles
         ]
     return out
@@ -125,9 +116,7 @@ def affine_matrix(record: dict):
     for key in _MATRIX_KEYS:
         if key in record:
             return record[key]
-    raise KeyError(
-        "Affine transformation has no affine_transformation/matrix/pmat/rmat field"
-    )
+    raise KeyError("Affine transformation has no affine_transformation/matrix/pmat/rmat field")
 
 
 def affine_vector(record: dict):
@@ -137,16 +126,13 @@ def affine_vector(record: dict):
     for key in _VECTOR_KEYS:
         if key in record:
             return record[key]
-    raise KeyError(
-        "Affine transformation has no affine_transformation/vector/pvec/tvec field"
-    )
+    raise KeyError("Affine transformation has no affine_transformation/vector/pvec/tvec field")
 
 
 def is_affine_record(record: dict) -> bool:
     """Return True when a dictionary carries an affine matrix/vector pair."""
     return "affine_transformation" in record or (
-        any(key in record for key in _MATRIX_KEYS)
-        and any(key in record for key in _VECTOR_KEYS)
+        any(key in record for key in _MATRIX_KEYS) and any(key in record for key in _VECTOR_KEYS)
     )
 
 
@@ -228,8 +214,5 @@ def normalize_affine_tree(value):
     if isinstance(value, dict):
         if is_affine_record(value):
             return wrap_affine_record(value)
-        return {
-            key: normalize_affine_tree(item)
-            for key, item in value.items()
-        }
+        return {key: normalize_affine_tree(item) for key, item in value.items()}
     return value

@@ -60,33 +60,27 @@ All ``Fraction`` values are serialized as exact strings such as ``"1/2"`` so
 the JSON round-trips losslessly.
 """
 
-import functools
 import argparse
-import json
+import functools
 import multiprocessing as mp
 import os
-import sys
 import time
 from fractions import Fraction
 from pathlib import Path
 
-# ---------------------------------------------------------------------------
-# Path setup: allow running from data/ through ``python -m data_generators...``.
-# ---------------------------------------------------------------------------
-
-_GEN_DIR = Path(__file__).resolve().parent   # src/data_generators/
-_ROOT    = _GEN_DIR.parents[1]                   # project root
-sys.path.insert(0, str(_ROOT))
-
-# ---------------------------------------------------------------------------
-# Module imports (after path setup)
-# ---------------------------------------------------------------------------
-
 import data_generators.baernighausen_hall as _bnh_mod
 from data_generators.affine_transformation import normalize_affine_tree
-from data_generators.baernighausen      import baernighausen_step as _orig_std_step
+from data_generators.baernighausen import baernighausen_step as _orig_std_step
 from data_generators.baernighausen_hall import baernighausen_step_hall
-from data_generators.json_io import load_json, load_symmetry_basics, resolve_output_path, write_jsonld_entries
+from data_generators.json_io import (
+    load_json,
+    load_symmetry_basics,
+    resolve_output_path,
+    write_jsonld_entries,
+)
+
+_GEN_DIR = Path(__file__).resolve().parent
+_ROOT = _GEN_DIR.parents[1]
 
 # ---------------------------------------------------------------------------
 # Performance: cache baernighausen_step and _cb_op_matrices.
@@ -103,6 +97,7 @@ from data_generators.json_io import load_json, load_symmetry_basics, resolve_out
 # baernighausen_step_hall() transparently benefits from the cache.
 # ---------------------------------------------------------------------------
 
+
 @functools.lru_cache(maxsize=None)
 def _std_step_cached(from_ita, to_ita):
     """Cache the expensive standard-setting subgroup search by ITA pair.
@@ -118,14 +113,13 @@ def _std_step_cached(from_ita, to_ita):
 # Patch cached versions into the baernighausen_hall module namespace.
 # baernighausen_step_hall() resolves both names through its module globals,
 # so replacing them here is sufficient.
-_bnh_mod.baernighausen_step   = _std_step_cached
-_bnh_mod._cb_op_matrices     = functools.lru_cache(maxsize=None)(
-    _bnh_mod._cb_op_matrices
-)
+_bnh_mod.baernighausen_step = _std_step_cached
+_bnh_mod._cb_op_matrices = functools.lru_cache(maxsize=None)(_bnh_mod._cb_op_matrices)
 
 # ---------------------------------------------------------------------------
 # JSON serialisation
 # ---------------------------------------------------------------------------
+
 
 def _convert(obj):
     """Recursively convert in-memory results into JSON-safe exact values.
@@ -148,11 +142,11 @@ def _convert(obj):
 # Worker globals (set in main before each Pool creation; inherited via fork)
 # ---------------------------------------------------------------------------
 
-_G_hall_keys: list = []     # used by Hall-phase workers
-_G_ita_for: dict = {}       # used by Hall-phase workers
+_G_hall_keys: list = []  # used by Hall-phase workers
+_G_ita_for: dict = {}  # used by Hall-phase workers
 _G_valid_ita_pairs: frozenset = frozenset()  # used by Hall-phase workers
 _G_from_halls_by_ita: dict = {}  # used by Hall-phase workers
-_G_to_halls_by_ita: dict = {}    # used by Hall-phase workers
+_G_to_halls_by_ita: dict = {}  # used by Hall-phase workers
 _G_valid_to_itas_by_from_ita: dict = {}  # used by Hall-phase workers
 
 
@@ -169,6 +163,7 @@ def _worker_init():
 # Hall-phase worker
 # ---------------------------------------------------------------------------
 
+
 def _process_from_ita(from_ita: int) -> tuple:
     """Compute all stored rows for one ITA supergroup bucket.
 
@@ -182,11 +177,7 @@ def _process_from_ita(from_ita: int) -> tuple:
     """
     rows = []
     valid_to_itas = _G_valid_to_itas_by_from_ita.get(from_ita, ())
-    to_halls = [
-        to_hall
-        for to_ita in valid_to_itas
-        for to_hall in _G_to_halls_by_ita.get(to_ita, [])
-    ]
+    to_halls = [to_hall for to_ita in valid_to_itas for to_hall in _G_to_halls_by_ita.get(to_ita, [])]
 
     for from_hall in _G_from_halls_by_ita[from_ita]:
         row: dict = {}
@@ -205,6 +196,7 @@ def _process_from_ita(from_ita: int) -> tuple:
 # Main
 # ---------------------------------------------------------------------------
 
+
 def main():
     """Load inputs, run the parallel Hall-pair expansion, and write JSON output.
 
@@ -222,10 +214,7 @@ def main():
     global _G_from_halls_by_ita, _G_to_halls_by_ita, _G_valid_to_itas_by_from_ita
 
     parser = argparse.ArgumentParser(
-        description=(
-            "Generate Bärnighausen transforms between Hall settings for "
-            "maximal subgroup ITA pairs."
-        )
+        description=("Generate Bärnighausen transforms between Hall settings for " "maximal subgroup ITA pairs.")
     )
     parser.add_argument(
         "--symmetry-basics",
@@ -237,10 +226,7 @@ def main():
         "--relations",
         type=Path,
         default=Path("maximal_subgroup_relations.json.gz"),
-        help=(
-            "Path to maximal_subgroup_relations.json.gz "
-            "(falls back to .json if present)"
-        ),
+        help=("Path to maximal_subgroup_relations.json.gz " "(falls back to .json if present)"),
     )
     parser.add_argument(
         "--output",
@@ -273,8 +259,8 @@ def main():
     _bnh_mod._SG_DATA = sg_data
 
     hall_keys = list(sg_data.keys())
-    ita_for   = {hk: sg_data[hk]["it_number"] for hk in hall_keys}
-    n         = len(hall_keys)
+    ita_for = {hk: sg_data[hk]["it_number"] for hk in hall_keys}
+    n = len(hall_keys)
     from_halls_by_ita: dict = {}
     to_halls_by_ita: dict = {}
     for hk in hall_keys:
@@ -322,8 +308,7 @@ def main():
     _G_valid_to_itas_by_from_ita = valid_to_itas_by_from_ita
 
     print(
-        f"Processing {n} Hall supergroups across {n_ita} ITA groups"
-        f"  ({ncpus} workers, main pid={os.getpid()}) ...",
+        f"Processing {n} Hall supergroups across {n_ita} ITA groups" f"  ({ncpus} workers, main pid={os.getpid()}) ...",
         flush=True,
     )
 
@@ -344,11 +329,10 @@ def main():
                 processed_halls += 1
 
             elapsed = time.monotonic() - t0
-            rate    = processed_halls / elapsed if elapsed > 0 else 0
-            eta     = (n - processed_halls) / rate if rate > 0 else 0
+            rate = processed_halls / elapsed if elapsed > 0 else 0
+            eta = (n - processed_halls) / rate if rate > 0 else 0
             print(
-                f"  [{processed_halls:3d}/{n}]  ITA-group {i:3d}/{n_ita:3d}"
-                f"  stored={stored}  ETA {eta:.0f}s",
+                f"  [{processed_halls:3d}/{n}]  ITA-group {i:3d}/{n_ita:3d}" f"  stored={stored}  ETA {eta:.0f}s",
                 flush=True,
             )
 
@@ -364,4 +348,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-    

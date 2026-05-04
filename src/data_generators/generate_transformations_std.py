@@ -30,22 +30,20 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
-import sys
 
-_GEN_DIR = Path(__file__).resolve().parent
-_ROOT = _GEN_DIR.parents[1]
-sys.path.insert(0, str(_ROOT))
-
-from data_generators.same_space_group_affine_images_std import (
-    build_same_space_group_affine_images_std,
+from data_generators.affine_transformation import (
+    normalize_affine_tree,
+    target_transform_groups,
 )
-from data_generators.affine_transformation import normalize_affine_tree, target_transform_groups
 from data_generators.json_io import (
     load_json,
     load_symmetry_basics,
     resolve_output_path,
     std_to_hall_from_symmetry_basics,
     write_jsonld_collections,
+)
+from data_generators.same_space_group_affine_images_std import (
+    build_same_space_group_affine_images_std,
 )
 
 
@@ -68,20 +66,14 @@ def _transformations_per_hall(transformations_hall: dict) -> dict:
     for section in required:
         hall_keys.update(transformations_hall[section])
     return {
-        hall: {
-            section: transformations_hall[section].get(hall, {})
-            for section in required
-        }
+        hall: {section: transformations_hall[section].get(hall, {}) for section in required}
         for hall in sorted(hall_keys)
     }
 
 
 def _parse_args():
     parser = argparse.ArgumentParser(
-        description=(
-            "Aggregate standard-setting transformation datasets into "
-            "transformations_std.json.gz."
-        )
+        description=("Aggregate standard-setting transformation datasets into " "transformations_std.json.gz.")
     )
     parser.add_argument(
         "--baernighausen-std",
@@ -93,28 +85,19 @@ def _parse_args():
         "--backward-lift-criteria-std",
         type=Path,
         default=Path("backward_lift_criteria_std.json.gz"),
-        help=(
-            "Path to backward_lift_criteria_std.json.gz "
-            "(falls back to .json if present)"
-        ),
+        help=("Path to backward_lift_criteria_std.json.gz " "(falls back to .json if present)"),
     )
     parser.add_argument(
         "--isomorphic-subgroups-std",
         type=Path,
         default=Path("isomorphic_subgroups_std.json.gz"),
-        help=(
-            "Path to isomorphic_subgroups_std.json.gz "
-            "(falls back to .json if present)"
-        ),
+        help=("Path to isomorphic_subgroups_std.json.gz " "(falls back to .json if present)"),
     )
     parser.add_argument(
         "--continuous-euclidean-normalizer-std",
         type=Path,
         default=Path("continuous_euclidean_normalizer_std.json.gz"),
-        help=(
-            "Path to continuous_euclidean_normalizer_std.json.gz "
-            "(falls back to .json if present)"
-        ),
+        help=("Path to continuous_euclidean_normalizer_std.json.gz " "(falls back to .json if present)"),
     )
     parser.add_argument(
         "--transformations-hall",
@@ -132,10 +115,7 @@ def _parse_args():
         "--output",
         type=Path,
         default=None,
-        help=(
-            "Output path (default: transformations_std.json.gz, "
-            "or .json with --pretty)"
-        ),
+        help=("Output path (default: transformations_std.json.gz, " "or .json with --pretty)"),
     )
     parser.add_argument(
         "--pretty",
@@ -167,14 +147,8 @@ def main():
     std_to_hall = std_to_hall_from_symmetry_basics(symmetry_basics)
 
     per_hall = _transformations_per_hall(transformations_hall)
-    hall_orthogonal_affine = {
-        hall: payload["orthogonal_affine_normalizer"]
-        for hall, payload in per_hall.items()
-    }
-    hall_affine = {
-        hall: payload["affine_normalizer"]
-        for hall, payload in per_hall.items()
-    }
+    hall_orthogonal_affine = {hall: payload["orthogonal_affine_normalizer"] for hall, payload in per_hall.items()}
+    hall_affine = {hall: payload["affine_normalizer"] for hall, payload in per_hall.items()}
     same_space_group_affine_images_std = build_same_space_group_affine_images_std(
         transformations_hall,
         isomorphic_subgroups_std,
@@ -194,37 +168,33 @@ def main():
     missing_hall = []
     for ita in ordered_itas:
         hall = std_to_hall.get(ita)
-        if (
-            hall is None
-            or hall not in hall_orthogonal_affine
-            or hall not in hall_affine
-        ):
+        if hall is None or hall not in hall_orthogonal_affine or hall not in hall_affine:
             orthogonal_affine = {}
             affine = {}
             missing_hall.append((ita, hall))
         else:
             orthogonal_affine = hall_orthogonal_affine[hall]
             affine = hall_affine[hall]
-        transformations_per_it_number.append({
-            "it_number": int(ita),
-            "baernighausen": target_transform_groups(
-                baernighausen_std.get(ita, {}),
-                "target_it_number",
-            ),
-            "backward_lift_criteria": target_transform_groups(
-                backward_lift_std.get(ita, {}),
-                "target_it_number",
-            ),
-            "isomorphic_subgroups": normalize_affine_tree(
-                isomorphic_subgroups_std.get(ita, {})
-            ),
-            "same_space_group_affine_images_std": normalize_affine_tree(
-                same_space_group_affine_images_std.get(ita, {})
-            ),
-            "continuous_normalizer": continuous_std.get(ita, {}),
-            "orthogonal_affine_normalizer": orthogonal_affine,
-            "affine_normalizer": affine,
-        })
+        transformations_per_it_number.append(
+            {
+                "it_number": int(ita),
+                "baernighausen": target_transform_groups(
+                    baernighausen_std.get(ita, {}),
+                    "target_it_number",
+                ),
+                "backward_lift_criteria": target_transform_groups(
+                    backward_lift_std.get(ita, {}),
+                    "target_it_number",
+                ),
+                "isomorphic_subgroups": normalize_affine_tree(isomorphic_subgroups_std.get(ita, {})),
+                "same_space_group_affine_images_std": normalize_affine_tree(
+                    same_space_group_affine_images_std.get(ita, {})
+                ),
+                "continuous_normalizer": continuous_std.get(ita, {}),
+                "orthogonal_affine_normalizer": orthogonal_affine,
+                "affine_normalizer": affine,
+            }
+        )
 
     if missing_hall:
         print(
@@ -235,16 +205,13 @@ def main():
     out_path = resolve_output_path(args.output, "transformations_std", args.pretty)
     print(f"Writing {out_path} ...", flush=True)
     index_it_number_to_transformations_per_it_number = {
-        str(row["it_number"]): index
-        for index, row in enumerate(transformations_per_it_number)
+        str(row["it_number"]): index for index, row in enumerate(transformations_per_it_number)
     }
     write_jsonld_collections(
         out_path,
         {
             "transformations_per_it_number": transformations_per_it_number,
-            "index_it_number_to_transformations_per_it_number": (
-                index_it_number_to_transformations_per_it_number
-            ),
+            "index_it_number_to_transformations_per_it_number": (index_it_number_to_transformations_per_it_number),
         },
         pretty=args.pretty,
         ensure_ascii=False,

@@ -13,7 +13,6 @@ from data_generators.asu import (
     extract_bounded_asu,
 )
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -52,6 +51,4 @@ def test_bounded_asu_reconstructs_cctbx_recursive_data_for_all_hall_settings() -
         cctbx_asu = cctbx_recursive_asu_data(sgi)
         bounded_asu = extract_bounded_asu(sgi)
 
-        assert bounded_asu_to_cctbx_recursive_data(bounded_asu) == _canonical_cctbx_asu(cctbx_asu), row[
-            "setting_it_nc"
-        ]
+        assert bounded_asu_to_cctbx_recursive_data(bounded_asu) == _canonical_cctbx_asu(cctbx_asu), row["setting_it_nc"]

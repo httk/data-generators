@@ -43,23 +43,19 @@ from __future__ import annotations
 import argparse
 import multiprocessing as mp
 import os
-import sys
 import time
 from pathlib import Path
 
-
-_GEN_DIR = Path(__file__).resolve().parent
-_ROOT = _GEN_DIR.parents[1]
-_DATA_DIR = _ROOT / "data"
-
-sys.path.insert(0, str(_ROOT))
-
+from data_generators.affine_transformation import (
+    affine_matrix,
+    affine_vector,
+    wrap_basis_transform,
+)
 from data_generators.backward_lift_criteria import (
     convert_for_json,
     generate_backward_criteria_for_transform,
     resolve_reference_hall,
 )
-from data_generators.affine_transformation import affine_matrix, affine_vector, wrap_basis_transform
 from data_generators.json_io import (
     load_json,
     load_symmetry_basics,
@@ -67,6 +63,10 @@ from data_generators.json_io import (
     std_to_hall_from_symmetry_basics,
     write_jsonld_entries,
 )
+
+_GEN_DIR = Path(__file__).resolve().parent
+_ROOT = _GEN_DIR.parents[1]
+_DATA_DIR = _ROOT / "data"
 
 
 _BARNIGHAUSEN_STD = None
@@ -76,28 +76,19 @@ _SYMMETRY_BASICS = None
 
 def _parse_args():
     parser = argparse.ArgumentParser(
-        description=(
-            "Generate backward-lift criteria for chosen Bärnighausen "
-            "standard-setting transforms."
-        )
+        description=("Generate backward-lift criteria for chosen Bärnighausen " "standard-setting transforms.")
     )
     parser.add_argument(
         "--baernighausen-std",
         type=Path,
         default=_DATA_DIR / "baernighausen_std.json.gz",
-        help=(
-            "Path to baernighausen_std.json.gz "
-            "(falls back to .json if present)"
-        ),
+        help=("Path to baernighausen_std.json.gz " "(falls back to .json if present)"),
     )
     parser.add_argument(
         "--symmetry-basics",
         type=Path,
         default=_DATA_DIR / "symmetry_basics.json.gz",
-        help=(
-            "Path to symmetry_basics.json.gz "
-            "(falls back to .json if present)"
-        ),
+        help=("Path to symmetry_basics.json.gz " "(falls back to .json if present)"),
     )
     parser.add_argument(
         "--output",
@@ -165,16 +156,16 @@ def _process_from_it(work_item):
             generated.append(
                 wrap_basis_transform(
                     {
-                    "index": transform["index"],
-                    "matrix": affine_matrix(transform),
-                    "vector": affine_vector(transform),
-                    "criteria": convert_for_json(
-                        generate_backward_criteria_for_transform(
-                            supergroup_info=super_info,
-                            subgroup_info=subgroup_info,
-                            transform_entry=transform,
-                        )
-                    ),
+                        "index": transform["index"],
+                        "matrix": affine_matrix(transform),
+                        "vector": affine_vector(transform),
+                        "criteria": convert_for_json(
+                            generate_backward_criteria_for_transform(
+                                supergroup_info=super_info,
+                                subgroup_info=subgroup_info,
+                                transform_entry=transform,
+                            )
+                        ),
                     }
                 )
             )
@@ -241,9 +232,7 @@ def main():
             pool.join()
 
     payload = {key: output[key] for key in sorted(output, key=int)}
-    out_path = resolve_output_path(
-        args.output, str(_DATA_DIR / "backward_lift_criteria_std"), args.pretty
-    )
+    out_path = resolve_output_path(args.output, str(_DATA_DIR / "backward_lift_criteria_std"), args.pretty)
 
     print(f"Writing {out_path} ...", flush=True)
     write_jsonld_entries(out_path, payload, pretty=args.pretty, ensure_ascii=False)

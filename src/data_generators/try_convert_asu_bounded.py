@@ -248,10 +248,7 @@ def _build_partial_bounded_candidate(asu: dict[str, Any]) -> dict[str, Any]:
             "edge": "vertex",
         }.get(current_level)
         if next_level is None:
-            raise ValueError(
-                "Nested cctbx ASU condition goes deeper than vertex rules: "
-                f"{cut['ascii']!r}"
-            )
+            raise ValueError("Nested cctbx ASU condition goes deeper than vertex rules: " f"{cut['ascii']!r}")
         rule_id = append_rule(next_level, expr_to_dnf(condition, next_level))
         return {"action": f"evaluate_{next_level}_rule", "rule_id": rule_id}
 
@@ -390,10 +387,7 @@ def _eval_rule(
     coord: tuple[Fraction, Fraction, Fraction],
 ) -> bool:
     rule = _rules_by_id(candidate, level)[rule_id]
-    return any(
-        all(_eval_term(candidate, term, level, coord) for term in conjunction)
-        for conjunction in rule["dnf"]
-    )
+    return any(all(_eval_term(candidate, term, level, coord) for term in conjunction) for conjunction in rule["dnf"])
 
 
 def _eval_zero_action(

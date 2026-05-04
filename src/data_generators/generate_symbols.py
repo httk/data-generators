@@ -1,5 +1,4 @@
-"""generate_symbols.py
-"""
+"""generate_symbols.py"""
 
 from __future__ import annotations
 
@@ -15,7 +14,6 @@ from data_generators.json_io import (
     resolve_output_path,
     write_json,
 )
-
 
 SYMBOLS_JSONLD_CONTEXT = None
 
@@ -122,18 +120,12 @@ def _build_items(raw_rows: list[dict]) -> list[dict[str, object]]:
             "hm_extended": _raw_hm_value(row, "hm_symbol_extended", "hm_extended"),
         }
 
-        hm_extended_old = _optional_raw_hm_value(
-            row, "hm_symbol_extended_old", "hm_extended_old"
-        )
+        hm_extended_old = _optional_raw_hm_value(row, "hm_symbol_extended_old", "hm_extended_old")
         if hm_extended_old is not None:
             item["hm_extended_old"] = hm_extended_old
             first_line_old = _first_nonempty_line(hm_extended_old)
-            hm_short_old = _optional_raw_hm_value(
-                row, "hm_symbol_short_old", "hm_short_old"
-            ) or first_line_old
-            hm_full_old = _optional_raw_hm_value(
-                row, "hm_symbol_full_old", "hm_full_old"
-            ) or first_line_old
+            hm_short_old = _optional_raw_hm_value(row, "hm_symbol_short_old", "hm_short_old") or first_line_old
+            hm_full_old = _optional_raw_hm_value(row, "hm_symbol_full_old", "hm_full_old") or first_line_old
             if hm_short_old is not None:
                 item["hm_short_old"] = hm_short_old
             if hm_full_old is not None:
@@ -155,10 +147,7 @@ def _parse_args() -> argparse.Namespace:
         "--output",
         type=Path,
         default=None,
-        help=(
-            "Output path (default: spacegroup_symbols.json.gz, "
-            "or spacegroup_symbols.json with --pretty)."
-        ),
+        help=("Output path (default: spacegroup_symbols.json.gz, " "or spacegroup_symbols.json with --pretty)."),
     )
     parser.add_argument(
         "--pretty",
@@ -190,24 +179,16 @@ def main() -> int:
         ),
         dataset_id="urn:data-generators:spacegroup_symbols",
     )
-    index_hall_entry_to_spacegroup_symbols = {
-        str(item["hall_entry"]): index for index, item in enumerate(items)
-    }
-    index_setting_it_nc_to_spacegroup_symbols = {
-        str(item["setting_it_nc"]): index for index, item in enumerate(items)
-    }
+    index_hall_entry_to_spacegroup_symbols = {str(item["hall_entry"]): index for index, item in enumerate(items)}
+    index_setting_it_nc_to_spacegroup_symbols = {str(item["setting_it_nc"]): index for index, item in enumerate(items)}
     payload["@context"] = _inject_collection_terms(
         payload["@context"],
         {"spacegroup_symbols": items},
     )
     payload["data"] = {"spacegroup_symbols": items}
     payload["indicies"] = {
-        "index_hall_entry_to_spacegroup_symbols": (
-            index_hall_entry_to_spacegroup_symbols
-        ),
-        "index_setting_it_nc_to_spacegroup_symbols": (
-            index_setting_it_nc_to_spacegroup_symbols
-        ),
+        "index_hall_entry_to_spacegroup_symbols": (index_hall_entry_to_spacegroup_symbols),
+        "index_setting_it_nc_to_spacegroup_symbols": (index_setting_it_nc_to_spacegroup_symbols),
     }
     write_json(out_path, payload, pretty=args.pretty, ensure_ascii=False)
     print(f"Wrote {out_path} ({len(items)} space-group symbol rows)")

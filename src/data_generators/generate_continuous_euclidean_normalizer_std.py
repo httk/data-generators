@@ -21,10 +21,7 @@ from data_generators.json_io import (
 
 def _parse_args():
     parser = argparse.ArgumentParser(
-        description=(
-            "Project Hall-keyed continuous Euclidean normalizers to "
-            "standard ITA settings."
-        )
+        description=("Project Hall-keyed continuous Euclidean normalizers to " "standard ITA settings.")
     )
     parser.add_argument(
         "--transformations-hall",
@@ -42,10 +39,7 @@ def _parse_args():
         "--output",
         type=Path,
         default=None,
-        help=(
-            "Output path (default: continuous_euclidean_normalizer_std.json.gz, "
-            "or .json with --pretty)"
-        ),
+        help=("Output path (default: continuous_euclidean_normalizer_std.json.gz, " "or .json with --pretty)"),
     )
     parser.add_argument(
         "--pretty",
@@ -65,10 +59,7 @@ def main():
 
     per_hall = hall_data.get("transformations_per_hall")
     if isinstance(per_hall, dict):
-        hall_cont = {
-            hall: payload["continuous_normalizer"]
-            for hall, payload in per_hall.items()
-        }
+        hall_cont = {hall: payload["continuous_normalizer"] for hall, payload in per_hall.items()}
     else:
         hall_cont = hall_data["continuous_normalizer"]
     out = {}
@@ -76,9 +67,7 @@ def main():
         hall = std_to_hall[ita]
         out[ita] = hall_cont[hall]
 
-    out_path = resolve_output_path(
-        args.output, "continuous_euclidean_normalizer_std", args.pretty
-    )
+    out_path = resolve_output_path(args.output, "continuous_euclidean_normalizer_std", args.pretty)
     write_jsonld_entries(out_path, out, pretty=args.pretty, ensure_ascii=False)
     print(f"Wrote {out_path} ({len(out)} ITA entries)")
 

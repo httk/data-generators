@@ -21,7 +21,6 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any, cast
 
-
 VARS = ("x", "y", "z")
 
 
@@ -29,10 +28,10 @@ VARS = ("x", "y", "z")
 class ParametricOrbit:
     """A first-orbit representative written as ``coords = A u + d``."""
 
-    matrix: list[list[Fraction]]         # 3 x n_params
-    offset: list[Fraction]               # 3
+    matrix: list[list[Fraction]]  # 3 x n_params
+    offset: list[Fraction]  # 3
     decode_matrix: list[list[Fraction]]  # n_params x 3
-    decode_offset: list[Fraction]        # n_params, so u = D x + q
+    decode_offset: list[Fraction]  # n_params, so u = D x + q
 
     @property
     def n_params(self) -> int:
@@ -44,7 +43,7 @@ class AffineImage:
     """A 3D affine image written as ``coords = A u + d``."""
 
     matrix: list[list[Fraction]]  # 3 x n_params
-    offset: list[Fraction]        # 3
+    offset: list[Fraction]  # 3
 
 
 @dataclass(frozen=True)
@@ -115,8 +114,7 @@ def _parse_linear_expr(expr: str) -> tuple[dict[str, Fraction], Fraction]:
     return coeffs, const
 
 
-def _proportional_ratio(v1: tuple[Fraction, ...],
-                        v2: tuple[Fraction, ...]) -> Fraction | None:
+def _proportional_ratio(v1: tuple[Fraction, ...], v2: tuple[Fraction, ...]) -> Fraction | None:
     ratio = None
     for a, b in zip(v1, v2):
         if b == 0:
@@ -135,8 +133,7 @@ def _zeros(rows: int, cols: int) -> list[list[Fraction]]:
     return [[Fraction(0) for _ in range(cols)] for _ in range(rows)]
 
 
-def _matmul(A: list[list[Fraction]],
-            B: list[list[Fraction]]) -> list[list[Fraction]]:
+def _matmul(A: list[list[Fraction]], B: list[list[Fraction]]) -> list[list[Fraction]]:
     if not A:
         return []
     if not B:
@@ -145,8 +142,7 @@ def _matmul(A: list[list[Fraction]],
     cols = len(B[0])
     inner = len(B)
     return [
-        [sum((A[i][k] * B[k][j] for k in range(inner)), start=Fraction(0)) for j in range(cols)]
-        for i in range(rows)
+        [sum((A[i][k] * B[k][j] for k in range(inner)), start=Fraction(0)) for j in range(cols)] for i in range(rows)
     ]
 
 
@@ -194,10 +190,7 @@ def _nullspace_basis(A: list[list[Fraction]], ncols: int) -> list[list[Fraction]
     if ncols == 0:
         return []
     if not A:
-        return [
-            [Fraction(1 if i == j else 0) for i in range(ncols)]
-            for j in range(ncols)
-        ]
+        return [[Fraction(1 if i == j else 0) for i in range(ncols)] for j in range(ncols)]
 
     R, pivot_cols = _rref(A, ncols)
     pivot_set = set(pivot_cols)
@@ -238,11 +231,7 @@ def _first_nonzero_sign(constraint: dict) -> int:
 
 def _constraint_sort_key(constraint: dict) -> tuple:
     flat_roles = tuple((label, role_id) for label, role_id in constraint["roles"])
-    flat_coeffs = tuple(
-        value
-        for coeff in constraint["coeffs"]
-        for value in coeff[0]
-    )
+    flat_coeffs = tuple(value for coeff in constraint["coeffs"] for value in coeff[0])
     return flat_roles, flat_coeffs, tuple(constraint["target"])
 
 
@@ -291,8 +280,7 @@ def build_parametric_orbit(first_orbit: str) -> ParametricOrbit:
     )
 
 
-def _build_decoder(matrix: list[list[Fraction]],
-                   offset: list[Fraction]) -> tuple[list[list[Fraction]], list[Fraction]]:
+def _build_decoder(matrix: list[list[Fraction]], offset: list[Fraction]) -> tuple[list[list[Fraction]], list[Fraction]]:
     """Choose a deterministic exact decoder ``u = D x + q`` for one orbit."""
     n_params = len(matrix[0]) if matrix else 0
     decode_matrix = _zeros(n_params, 3)
@@ -315,9 +303,7 @@ def _build_decoder(matrix: list[list[Fraction]],
             candidates.append((score, row, coeff))
 
         if not candidates:
-            raise ValueError(
-                f"Could not decode local parameter {col} from orbit matrix {matrix!r}"
-            )
+            raise ValueError(f"Could not decode local parameter {col} from orbit matrix {matrix!r}")
 
         _, row, coeff = min(candidates)
         decode_matrix[col][row] = Fraction(1) / coeff
@@ -326,36 +312,32 @@ def _build_decoder(matrix: list[list[Fraction]],
     return decode_matrix, decode_offset
 
 
-def apply_affine_to_parent_rep(affine_3x4: list[list[Fraction]],
-                               parent_rep: ParametricOrbit) -> AffineImage:
+def apply_affine_to_parent_rep(affine_3x4: list[list[Fraction]], parent_rep: ParametricOrbit) -> AffineImage:
     """Apply one 3x4 exact affine split matrix to the parent representative."""
     linear = [row[:3] for row in affine_3x4]
     matrix = _matmul(linear, parent_rep.matrix)
-    offset = [
-        sum(affine_3x4[i][j] * parent_rep.offset[j] for j in range(3)) + affine_3x4[i][3]
-        for i in range(3)
-    ]
+    offset = [sum(affine_3x4[i][j] * parent_rep.offset[j] for j in range(3)) + affine_3x4[i][3] for i in range(3)]
     return AffineImage(matrix=matrix, offset=offset)
 
 
-def apply_parent_orbit_affine_to_parent_rep(affine_4x4: list[list[Fraction]],
-                                            parent_rep: ParametricOrbit) -> AffineImage:
+def apply_parent_orbit_affine_to_parent_rep(
+    affine_4x4: list[list[Fraction]], parent_rep: ParametricOrbit
+) -> AffineImage:
     """Apply one 4x4 parent orbit-member affine to the parent representative."""
     linear = [row[:3] for row in affine_4x4[:3]]
     matrix = _matmul(linear, parent_rep.matrix)
-    offset = [
-        sum(affine_4x4[i][j] * parent_rep.offset[j] for j in range(3)) + affine_4x4[i][3]
-        for i in range(3)
-    ]
+    offset = [sum(affine_4x4[i][j] * parent_rep.offset[j] for j in range(3)) + affine_4x4[i][3] for i in range(3)]
     return AffineImage(matrix=matrix, offset=offset)
 
 
-def _build_role_images(parent_rep: ParametricOrbit,
-                       split_pieces: list[list],
-                       subgroup_wyckoff: dict[str, dict],
-                       *,
-                       parent_orbit_affine_indices: tuple[int, ...] | None = None,
-                       parent_orbit_affines: list[list[list[str]]] | None = None) -> list[RoleImage]:
+def _build_role_images(
+    parent_rep: ParametricOrbit,
+    split_pieces: list[list],
+    subgroup_wyckoff: dict[str, dict],
+    *,
+    parent_orbit_affine_indices: tuple[int, ...] | None = None,
+    parent_orbit_affines: list[list[list[str]]] | None = None,
+) -> list[RoleImage]:
     role_count: dict[str, int] = {}
     role_images: list[RoleImage] = []
 
@@ -363,17 +345,12 @@ def _build_role_images(parent_rep: ParametricOrbit,
         role_id = role_count.get(subgroup_label, 0)
         role_count[subgroup_label] = role_id + 1
 
-        subgroup_orbit = build_parametric_orbit(
-            subgroup_wyckoff[subgroup_label]["first_orbit"]
-        )
+        subgroup_orbit = build_parametric_orbit(subgroup_wyckoff[subgroup_label]["first_orbit"])
         affine = [[Fraction(value) for value in row] for row in affine_json]
         if parent_orbit_affine_indices is not None:
             assert parent_orbit_affines is not None
             orbit_idx = int(parent_orbit_affine_indices[piece_index])
-            orbit_affine = [
-                [Fraction(value) for value in row]
-                for row in parent_orbit_affines[orbit_idx]
-            ]
+            orbit_affine = [[Fraction(value) for value in row] for row in parent_orbit_affines[orbit_idx]]
             parent_image = apply_parent_orbit_affine_to_parent_rep(orbit_affine, parent_rep)
             image_3d = apply_affine_to_parent_rep(
                 affine,
@@ -409,12 +386,14 @@ def _build_role_images(parent_rep: ParametricOrbit,
     return role_images
 
 
-def build_role_images_for_parent(parent_first_orbit: str,
-                                 split_pieces: list[list],
-                                 subgroup_wyckoff: dict[str, dict],
-                                 *,
-                                 parent_orbit_affine_indices: tuple[int, ...] | None = None,
-                                 parent_orbit_affines: list[list[list[str]]] | None = None) -> list[RoleImage]:
+def build_role_images_for_parent(
+    parent_first_orbit: str,
+    split_pieces: list[list],
+    subgroup_wyckoff: dict[str, dict],
+    *,
+    parent_orbit_affine_indices: tuple[int, ...] | None = None,
+    parent_orbit_affines: list[list[list[str]]] | None = None,
+) -> list[RoleImage]:
     """Public wrapper for building per-role symbolic images for one parent WP."""
     parent_rep = build_parametric_orbit(parent_first_orbit)
     return _build_role_images(
@@ -426,27 +405,24 @@ def build_role_images_for_parent(parent_first_orbit: str,
     )
 
 
-def build_piece_role_image(parent_first_orbit: str,
-                           split_pieces: list[list],
-                           piece_index: int,
-                           subgroup_wyckoff: dict[str, dict],
-                           *,
-                           parent_orbit_index: int = 0,
-                           parent_orbit_affines: list[list[list[str]]] | None = None) -> RoleImage:
+def build_piece_role_image(
+    parent_first_orbit: str,
+    split_pieces: list[list],
+    piece_index: int,
+    subgroup_wyckoff: dict[str, dict],
+    *,
+    parent_orbit_index: int = 0,
+    parent_orbit_affines: list[list[list[str]]] | None = None,
+) -> RoleImage:
     """Build one split-piece image for a chosen parent orbit-member index."""
     parent_rep = build_parametric_orbit(parent_first_orbit)
     subgroup_label, _subgroup_orbit_expr, affine_json = split_pieces[piece_index]
     role_id = role_id_for_piece(split_pieces, piece_index)
-    subgroup_orbit = build_parametric_orbit(
-        subgroup_wyckoff[subgroup_label]["first_orbit"]
-    )
+    subgroup_orbit = build_parametric_orbit(subgroup_wyckoff[subgroup_label]["first_orbit"])
     affine = [[Fraction(value) for value in row] for row in affine_json]
     if parent_orbit_affines is not None:
         assert parent_orbit_affines is not None
-        orbit_affine = [
-            [Fraction(value) for value in row]
-            for row in parent_orbit_affines[parent_orbit_index]
-        ]
+        orbit_affine = [[Fraction(value) for value in row] for row in parent_orbit_affines[parent_orbit_index]]
         parent_image = apply_parent_orbit_affine_to_parent_rep(orbit_affine, parent_rep)
         image_3d = apply_affine_to_parent_rep(
             affine,
@@ -477,8 +453,7 @@ def build_piece_role_image(parent_first_orbit: str,
     )
 
 
-def derive_constraints_from_split_images(parent_rep_vars: int,
-                                         split_images: list[RoleImage]) -> list[dict]:
+def derive_constraints_from_split_images(parent_rep_vars: int, split_images: list[RoleImage]) -> list[dict]:
     """Eliminate parent variables and emit modular constraints on 3D role coords."""
     del parent_rep_vars  # kept for signature parity with the proposal
 
@@ -503,17 +478,14 @@ def derive_constraints_from_split_images(parent_rep_vars: int,
         target = Fraction(0)
 
         for role in split_images:
-            segment = relation[relation_offset:relation_offset + role.n_local_params]
+            segment = relation[relation_offset : relation_offset + role.n_local_params]
             relation_offset += role.n_local_params
             coeff_row = _matmul([segment], role.subgroup_orbit.decode_matrix)[0]
             if _is_zero_vec(coeff_row):
                 continue
             roles.append([role.role_ref[0], role.role_ref[1]])
             coeffs.append([coeff_row])
-            target += sum(
-                coeff_row[j] * role.image_3d.offset[j]
-                for j in range(3)
-            )
+            target += sum(coeff_row[j] * role.image_3d.offset[j] for j in range(3))
 
         if not roles:
             continue
@@ -543,16 +515,14 @@ def derive_constraints_from_split_images(parent_rep_vars: int,
     return sorted(deduped.values(), key=_constraint_sort_key)
 
 
-def generate_backward_criteria_for_transform(supergroup_info: dict,
-                                             subgroup_info: dict,
-                                             transform_entry: dict) -> dict[str, list[dict]]:
+def generate_backward_criteria_for_transform(
+    supergroup_info: dict, subgroup_info: dict, transform_entry: dict
+) -> dict[str, list[dict]]:
     """Generate backward-lift criteria for one standard-setting transform."""
     criteria = {}
 
     for parent_wyckoff, split_pieces in transform_entry["wyckoff_splitting"].items():
-        parent_rep = build_parametric_orbit(
-            supergroup_info["wyckoff"][parent_wyckoff]["first_orbit"]
-        )
+        parent_rep = build_parametric_orbit(supergroup_info["wyckoff"][parent_wyckoff]["first_orbit"])
         split_images = _build_role_images(
             parent_rep=parent_rep,
             split_pieces=split_pieces,
@@ -577,9 +547,7 @@ def convert_for_json(obj):
     return obj
 
 
-def resolve_reference_hall(ita: int | str,
-                           std_to_hall: dict[str, str],
-                           symmetry_basics: dict[str, dict]) -> str:
+def resolve_reference_hall(ita: int | str, std_to_hall: dict[str, str], symmetry_basics: dict[str, dict]) -> str:
     """Resolve the reference Hall key for an IT number from project tables."""
     ita_str = str(int(ita))
     hall = std_to_hall.get(ita_str)
@@ -587,10 +555,7 @@ def resolve_reference_hall(ita: int | str,
         return hall
 
     for hall_key, payload in symmetry_basics.items():
-        if (
-            payload.get("is_reference_setting")
-            and str(int(payload["it_number"])) == ita_str
-        ):
+        if payload.get("is_reference_setting") and str(int(payload["it_number"])) == ita_str:
             return hall_key
 
     raise KeyError(f"Missing reference Hall entry for IT {ita_str}")

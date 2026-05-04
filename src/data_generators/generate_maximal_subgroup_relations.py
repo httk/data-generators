@@ -28,15 +28,17 @@ Output format:
 
 import argparse
 import itertools
-import sys
 import time
 from functools import lru_cache
 from pathlib import Path
 
 from cctbx import sgtbx
 
-from data_generators.json_io import load_symmetry_basics, resolve_output_path, write_jsonld_collections
-
+from data_generators.json_io import (
+    load_symmetry_basics,
+    resolve_output_path,
+    write_jsonld_collections,
+)
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -61,17 +63,20 @@ def _tuple_to_mat(r):
 
 def _mat_to_tuple(m):
     return (
-        int(m[0][0]), int(m[0][1]), int(m[0][2]),
-        int(m[1][0]), int(m[1][1]), int(m[1][2]),
-        int(m[2][0]), int(m[2][1]), int(m[2][2]),
+        int(m[0][0]),
+        int(m[0][1]),
+        int(m[0][2]),
+        int(m[1][0]),
+        int(m[1][1]),
+        int(m[1][2]),
+        int(m[2][0]),
+        int(m[2][1]),
+        int(m[2][2]),
     )
 
 
 def _mat_mul(a, b):
-    return [
-        [sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)]
-        for i in range(3)
-    ]
+    return [[sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
 
 
 def _mat_vec_mul(a, v):
@@ -97,8 +102,7 @@ def _adj3(m):
             rows = [r for r in range(3) if r != i]
             cols = [c for c in range(3) if c != j]
             cof = ((-1) ** (i + j)) * (
-                m[rows[0]][cols[0]] * m[rows[1]][cols[1]]
-                - m[rows[0]][cols[1]] * m[rows[1]][cols[0]]
+                m[rows[0]][cols[0]] * m[rows[1]][cols[1]] - m[rows[0]][cols[1]] * m[rows[1]][cols[0]]
             )
             out[j][i] = cof
     return out
@@ -354,8 +358,8 @@ def _build_quotient_group(ops_prim, rotations, mul_rot, inv_rot, h):
     """
     u = [
         [12 * h[0][0], 12 * h[0][1], 12 * h[0][2]],
-        [0,           12 * h[1][1], 12 * h[1][2]],
-        [0,           0,            12 * h[2][2]],
+        [0, 12 * h[1][1], 12 * h[1][2]],
+        [0, 0, 12 * h[2][2]],
     ]
 
     def norm_t(t):
@@ -737,10 +741,7 @@ def main():
             remaining = len(numbers) - done
             eta = remaining / rate if rate > 0 else float("inf")
             pct = 100.0 * done / len(numbers)
-            edges = sum(
-                len({int(item["it_number"]) for item in v})
-                for v in maximal_subgroup_relations.values()
-            )
+            edges = sum(len({int(item["it_number"]) for item in v}) for v in maximal_subgroup_relations.values())
             print(
                 f"  [{done:3d}/{len(numbers)}] ({pct:5.1f}%) SG {g_num:3d}  "
                 f"relations={len({int(item['it_number']) for item in details}):3d}  "
@@ -765,8 +766,7 @@ def main():
             }
         )
     index_supergroup_it_number_to_maximal_subgroup_relations = {
-        str(row["supergroup_it_number"]): index
-        for index, row in enumerate(maximal_subgroup_relation_records)
+        str(row["supergroup_it_number"]): index for index, row in enumerate(maximal_subgroup_relation_records)
     }
     write_jsonld_collections(
         out_path,
@@ -779,10 +779,7 @@ def main():
         pretty=args.pretty,
     )
 
-    total_edges = sum(
-        len({int(item["it_number"]) for item in v})
-        for v in maximal_subgroup_relations.values()
-    )
+    total_edges = sum(len({int(item["it_number"]) for item in v}) for v in maximal_subgroup_relations.values())
     print(f"Done. Stored {total_edges} relations.", flush=True)
 
 

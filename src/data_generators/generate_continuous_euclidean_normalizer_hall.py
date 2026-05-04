@@ -30,7 +30,6 @@ from __future__ import annotations
 import argparse
 import multiprocessing as mp
 import os
-import sys
 import time
 from fractions import Fraction
 from math import gcd
@@ -38,32 +37,27 @@ from pathlib import Path
 
 from cctbx import sgtbx
 
+from data_generators.generate_basics_hall import VARS, parse_linear
+from data_generators.json_io import (
+    load_symmetry_basics,
+    resolve_output_path,
+    write_jsonld_entries,
+)
 
 _GEN_DIR = Path(__file__).resolve().parent
 _ROOT = _GEN_DIR.parents[1]
 _DATA_DIR = _ROOT / "data"
 
-sys.path.insert(0, str(_ROOT))
-
-from data_generators.generate_basics_hall import VARS, parse_linear
-from data_generators.json_io import load_symmetry_basics, resolve_output_path, write_jsonld_entries
-
 
 def _parse_args():
     parser = argparse.ArgumentParser(
-        description=(
-            "Generate continuous Euclidean normalizer data for Hall settings "
-            "from symmetry_basics.json."
-        )
+        description=("Generate continuous Euclidean normalizer data for Hall settings " "from symmetry_basics.json.")
     )
     parser.add_argument(
         "--symmetry-basics",
         type=Path,
         default=_DATA_DIR / "symmetry_basics.json.gz",
-        help=(
-            "Path to symmetry_basics.json.gz "
-            "(falls back to .json if present)"
-        ),
+        help=("Path to symmetry_basics.json.gz " "(falls back to .json if present)"),
     )
     parser.add_argument(
         "--output",
@@ -115,9 +109,7 @@ def _extract_rotation_from_xyz(xyz: str) -> list[list[int]]:
         for var in VARS:
             val = coeffs.get(var, Fraction(0))
             if val.denominator != 1:
-                raise ValueError(
-                    f"Non-integer rotation coefficient {val} in xyz {xyz!r}"
-                )
+                raise ValueError(f"Non-integer rotation coefficient {val} in xyz {xyz!r}")
             row.append(int(val))
         rows.append(row)
     return rows
@@ -164,9 +156,7 @@ def _build_constraint_matrix(rots: list[list[list[int]]]) -> list[list[Fraction]
     rows = []
     for R in rots:
         for i in range(3):
-            rows.append(
-                [Fraction(R[i][j] - (1 if i == j else 0)) for j in range(3)]
-            )
+            rows.append([Fraction(R[i][j] - (1 if i == j else 0)) for j in range(3)])
     return rows
 
 
@@ -253,14 +243,8 @@ def _continuous_normalizer_payload(hall_key: str, entry: dict) -> dict:
 
     # Prefer symmetry_basics rotations when complete, otherwise fall back
     # to cctbx full group rotations.
-    set_basics = {
-        tuple(R[i][j] for i in range(3) for j in range(3))
-        for R in rots_from_basics
-    }
-    set_cctbx = {
-        tuple(R[i][j] for i in range(3) for j in range(3))
-        for R in rots_from_cctbx
-    }
+    set_basics = {tuple(R[i][j] for i in range(3) for j in range(3)) for R in rots_from_basics}
+    set_cctbx = {tuple(R[i][j] for i in range(3) for j in range(3)) for R in rots_from_cctbx}
     rots = rots_from_basics if set_basics == set_cctbx else rots_from_cctbx
 
     A = _build_constraint_matrix(rots)
@@ -307,8 +291,7 @@ def main():
     total = len(hall_keys)
     workers = max(1, int(args.workers))
     print(
-        f"Computing continuous Euclidean normalizers for {total} Hall entries "
-        f"using {workers} worker(s) ...",
+        f"Computing continuous Euclidean normalizers for {total} Hall entries " f"using {workers} worker(s) ...",
         flush=True,
     )
 
@@ -330,8 +313,7 @@ def main():
             rate = done / elapsed if elapsed > 0 else 0.0
             eta = (total - done) / rate if rate > 0 else 0.0
             print(
-                f"  [{done:3d}/{total}] {hall_key:<28s} "
-                f"elapsed={elapsed:7.1f}s eta={eta:7.1f}s",
+                f"  [{done:3d}/{total}] {hall_key:<28s} " f"elapsed={elapsed:7.1f}s eta={eta:7.1f}s",
                 flush=True,
             )
     finally:

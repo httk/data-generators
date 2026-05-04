@@ -90,10 +90,7 @@ def bounded_asu_from_cctbx_recursive_data(recursive: dict[str, Any]) -> dict[str
             return {"action": "include" if cut["inclusive"] else "exclude"}
         next_level = {"volume": "face", "face": "edge", "edge": "vertex"}.get(current_level)
         if next_level is None:
-            raise ValueError(
-                "Nested cctbx ASU condition goes deeper than vertex rules: "
-                f"{cut!r}"
-            )
+            raise ValueError("Nested cctbx ASU condition goes deeper than vertex rules: " f"{cut!r}")
         rule_id = append_rule(next_level, expr_to_dnf(condition, next_level))
         return {"action": f"evaluate_{next_level}_rule", "rule_id": rule_id}
 

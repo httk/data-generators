@@ -44,29 +44,30 @@ import argparse
 import itertools
 import multiprocessing as mp
 import os
-import sys
 import time
 from fractions import Fraction
 from math import gcd
 from pathlib import Path
 
-from cctbx import sgtbx  # must be imported before numpy
 import numpy as np
+from cctbx import sgtbx  # must be imported before numpy
 
+from data_generators.affine_transformation import wrap_basis_transform
+from data_generators.json_io import (
+    load_symmetry_basics,
+    resolve_output_path,
+    write_jsonld_collections,
+)
 
 _GEN_DIR = Path(__file__).resolve().parent
 _ROOT = _GEN_DIR.parents[1]
 _DATA_DIR = _ROOT / "data"
 
-sys.path.insert(0, str(_ROOT))
-
-from data_generators.affine_transformation import wrap_basis_transform
-from data_generators.json_io import load_symmetry_basics, resolve_output_path, write_jsonld_collections
-
 
 # ---------------------------------------------------------------------------
 # Candidate rotation matrices
 # ---------------------------------------------------------------------------
+
 
 def _build_signed_permutation_matrices() -> list[np.ndarray]:
     """All 48 signed permutation matrices (det = ±1, entries in {-1,0,1},
@@ -104,9 +105,7 @@ def _build_bounded_unimodular_matrices(max_abs_entry: int) -> list[np.ndarray]:
     return result
 
 
-_BOUNDED_AFFINE_LINEAR_PARTS = _build_bounded_unimodular_matrices(
-    _MAX_ABS_AFFINE_LINEAR_ENTRY
-)
+_BOUNDED_AFFINE_LINEAR_PARTS = _build_bounded_unimodular_matrices(_MAX_ABS_AFFINE_LINEAR_ENTRY)
 
 
 def _inverse_unimodular_int(R: np.ndarray) -> np.ndarray:
@@ -131,8 +130,13 @@ def _inverse_unimodular_int(R: np.ndarray) -> np.ndarray:
 # ---------------------------------------------------------------------------
 
 _SYSTEM_ORDER = [
-    "triclinic", "monoclinic", "orthorhombic",
-    "tetragonal", "trigonal", "hexagonal", "cubic",
+    "triclinic",
+    "monoclinic",
+    "orthorhombic",
+    "tetragonal",
+    "trigonal",
+    "hexagonal",
+    "cubic",
 ]
 
 
@@ -147,14 +151,12 @@ def _compatible_crystal_systems(R: np.ndarray) -> list[str]:
 
     # Triclinic: R must be ±I (only transformations preserving a fully
     # general metric).
-    if (np.array_equal(R, np.eye(3, dtype=int))
-            or np.array_equal(R, -np.eye(3, dtype=int))):
+    if np.array_equal(R, np.eye(3, dtype=int)) or np.array_equal(R, -np.eye(3, dtype=int)):
         result.append("triclinic")
 
     # Monoclinic (b-unique standard): must preserve b-axis independently,
     # and the (a,c) sub-block must preserve a general 2×2 metric => diagonal.
-    if (R[1, 0] == 0 and R[1, 2] == 0 and abs(R[1, 1]) == 1
-            and R[0, 1] == 0 and R[2, 1] == 0):
+    if R[1, 0] == 0 and R[1, 2] == 0 and abs(R[1, 1]) == 1 and R[0, 1] == 0 and R[2, 1] == 0:
         sub = R[np.ix_([0, 2], [0, 2])]
         if sub[0, 1] == 0 and sub[1, 0] == 0:
             result.append("monoclinic")
@@ -166,16 +168,14 @@ def _compatible_crystal_systems(R: np.ndarray) -> list[str]:
 
     # Tetragonal: preserves c-axis, orthogonal in (x,y) plane
     # (preserves diag(a², a², c²)).
-    if (R[2, 0] == 0 and R[2, 1] == 0 and abs(R[2, 2]) == 1
-            and R[0, 2] == 0 and R[1, 2] == 0):
+    if R[2, 0] == 0 and R[2, 1] == 0 and abs(R[2, 2]) == 1 and R[0, 2] == 0 and R[1, 2] == 0:
         sub = R[np.ix_([0, 1], [0, 1])]
         if np.array_equal(sub.T @ sub, np.eye(2, dtype=int)):
             result.append("tetragonal")
 
     # Trigonal / Hexagonal: preserves c-axis and the hexagonal metric
     # G2 = [[1, -1/2], [-1/2, 1]] in the (x,y) plane.
-    if (R[2, 0] == 0 and R[2, 1] == 0 and abs(R[2, 2]) == 1
-            and R[0, 2] == 0 and R[1, 2] == 0):
+    if R[2, 0] == 0 and R[2, 1] == 0 and abs(R[2, 2]) == 1 and R[0, 2] == 0 and R[1, 2] == 0:
         sub = R[np.ix_([0, 1], [0, 1])].astype(float)
         G2 = np.array([[1.0, -0.5], [-0.5, 1.0]])
         if np.allclose(sub.T @ G2 @ sub, G2):
@@ -192,6 +192,7 @@ def _compatible_crystal_systems(R: np.ndarray) -> list[str]:
 # ---------------------------------------------------------------------------
 # Fraction-arithmetic helpers
 # ---------------------------------------------------------------------------
+
 
 def _lcm(a: int, b: int) -> int:
     if a == 0 or b == 0:
@@ -210,15 +211,13 @@ def _frac_mod1(f: Fraction) -> Fraction:
 
 def _frac_matvec(R: np.ndarray, v: np.ndarray) -> np.ndarray:
     """Integer matrix times Fraction vector -> Fraction vector."""
-    return np.array([
-        sum(Fraction(int(R[i, j])) * v[j] for j in range(3))
-        for i in range(3)
-    ])
+    return np.array([sum(Fraction(int(R[i, j])) * v[j] for j in range(3)) for i in range(3)])
 
 
 # ---------------------------------------------------------------------------
 # Space group operations as exact Fraction arrays
 # ---------------------------------------------------------------------------
+
 
 def _sg_ops_from_cctbx(hall_key: str) -> list[tuple[np.ndarray, np.ndarray]]:
     """Extract all (R, t) pairs from cctbx for a Hall symbol.
@@ -262,6 +261,7 @@ def _ops_by_rotation(
 # Affine normalizer computation
 # ---------------------------------------------------------------------------
 
+
 def _is_in_group(
     R: np.ndarray,
     t: np.ndarray,
@@ -280,8 +280,10 @@ def _is_in_group(
 
 
 def _affine_compose(
-    R1: np.ndarray, t1: np.ndarray,
-    R2: np.ndarray, t2: np.ndarray,
+    R1: np.ndarray,
+    t1: np.ndarray,
+    R2: np.ndarray,
+    t2: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Compose two affine transformations: (R1,t1) . (R2,t2)."""
     R = R1 @ R2
@@ -345,11 +347,13 @@ def _find_all_normalizer_elements(
 
         # Try all translations on the grid
         for a, b, c in itertools.product(range(base_den), repeat=3):
-            t_cand = np.array([
-                Fraction(a, base_den),
-                Fraction(b, base_den),
-                Fraction(c, base_den),
-            ])
+            t_cand = np.array(
+                [
+                    Fraction(a, base_den),
+                    Fraction(b, base_den),
+                    Fraction(c, base_den),
+                ]
+            )
             if _conjugation_check(R_cand, t_cand, ops, by_rot):
                 normalizer_elements.append((R_cand.copy(), t_cand))
 
@@ -366,6 +370,7 @@ def _select_coset_representatives(
 
     Two elements n1, n2 are in the same left coset of G iff n1^{-1} . n2 in G.
     """
+
     # Build a set of all normalizer element signatures for quick lookup
     def sig(R, t):
         t_mod = tuple(_frac_mod1(c) for c in t)
@@ -446,9 +451,7 @@ def _coset_payload_for_candidates(
     by_rot: dict[tuple[int, ...], list[np.ndarray]],
     candidate_linear_parts: list[np.ndarray],
 ) -> tuple[list[dict], int, int]:
-    all_elements = _find_all_normalizer_elements(
-        ops, pg_set, by_rot, candidate_linear_parts
-    )
+    all_elements = _find_all_normalizer_elements(ops, pg_set, by_rot, candidate_linear_parts)
     representatives = _select_coset_representatives(all_elements, ops, by_rot)
 
     coset_reps = []
@@ -460,10 +463,7 @@ def _coset_payload_for_candidates(
         coset_reps.append(
             wrap_basis_transform(
                 {
-                    "matrix": [
-                        [_frac_str(Fraction(int(R[i, j]))) for j in range(3)]
-                        for i in range(3)
-                    ],
+                    "matrix": [[_frac_str(Fraction(int(R[i, j]))) for j in range(3)] for i in range(3)],
                     "vector": [_frac_str(c) for c in t_mod],
                     "xyz": _xyz_str(R, t_mod),
                     "det": _det3_int(R),
@@ -483,15 +483,14 @@ def _compute_cosets_for_hall(hall_key: str, entry: dict) -> dict:
     pg_set = _point_group_set(ops)
     by_rot = _ops_by_rotation(ops)
     crystal_system = entry.get(
-        "crystal_system", _crystal_system_from_cctbx(hall_key),
+        "crystal_system",
+        _crystal_system_from_cctbx(hall_key),
     )
 
-    orthogonal_reps, n_orthogonal_raw, n_orthogonal_pre_filter = (
-        _coset_payload_for_candidates(ops, pg_set, by_rot, _SIGNED_PERMS)
+    orthogonal_reps, n_orthogonal_raw, n_orthogonal_pre_filter = _coset_payload_for_candidates(
+        ops, pg_set, by_rot, _SIGNED_PERMS
     )
-    coset_reps, n_raw, n_pre_filter = _coset_payload_for_candidates(
-        ops, pg_set, by_rot, _BOUNDED_AFFINE_LINEAR_PARTS
-    )
+    coset_reps, n_raw, n_pre_filter = _coset_payload_for_candidates(ops, pg_set, by_rot, _BOUNDED_AFFINE_LINEAR_PARTS)
 
     return {
         "hall_entry": hall_key,
@@ -542,11 +541,11 @@ def _worker_one(hall_key: str):
 # CLI
 # ---------------------------------------------------------------------------
 
+
 def _parse_args():
     parser = argparse.ArgumentParser(
         description=(
-            "Generate affine normalizer coset representatives N_A(G)/G for "
-            "Hall entries, keyed by hall_entry."
+            "Generate affine normalizer coset representatives N_A(G)/G for " "Hall entries, keyed by hall_entry."
         ),
     )
     parser.add_argument(
@@ -559,10 +558,7 @@ def _parse_args():
         "--output",
         type=Path,
         default=None,
-        help=(
-            "Output path for generated data "
-            f"(default: {_DATA_DIR / 'affine_normalizer_cosets.json.gz'})"
-        ),
+        help=("Output path for generated data " f"(default: {_DATA_DIR / 'affine_normalizer_cosets.json.gz'})"),
     )
     parser.add_argument(
         "--workers",
@@ -617,7 +613,9 @@ def main():
         pool = None
     else:
         pool = mp.Pool(
-            processes=workers, initializer=_worker_init, initargs=(data,),
+            processes=workers,
+            initializer=_worker_init,
+            initargs=(data,),
         )
         iterator = pool.imap_unordered(_worker_one, hall_keys)
 
@@ -641,9 +639,7 @@ def main():
             pool.join()
 
     ordered = [output[hk] for hk in hall_keys]
-    hall_symbol_to_affine_normalizer_coset_data = {
-        entry["hall_entry"]: index for index, entry in enumerate(ordered)
-    }
+    hall_symbol_to_affine_normalizer_coset_data = {entry["hall_entry"]: index for index, entry in enumerate(ordered)}
 
     out_path = resolve_output_path(
         args.output,
@@ -655,9 +651,7 @@ def main():
         out_path,
         {
             "affine_normalizer_coset_data": ordered,
-            "hall_symbol_to_affine_normalizer_coset_data": (
-                hall_symbol_to_affine_normalizer_coset_data
-            ),
+            "hall_symbol_to_affine_normalizer_coset_data": (hall_symbol_to_affine_normalizer_coset_data),
         },
         pretty=args.pretty,
         ensure_ascii=False,
