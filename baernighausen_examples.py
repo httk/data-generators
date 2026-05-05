@@ -24,9 +24,11 @@ def show(from_sg, to_sg, label=""):
     for i, r in enumerate(results):
         print(f"\n  Transform #{i+1}")
         print(f"    index            : {r['index']}")
-        print(f"    transformation P : {r['transformation_matrix']}")
-        print(f"    origin shift p   : {[str(v) for v in r['origin_shift']]}")
-        print(f"    Wyckoff splitting:")
+        print(f"    subgroup type    : {r['subgroup_type']}")
+        print(f"    k subtype        : {r['k_subtype']}")
+        print(f"    transformation P : {r['pmat']}")
+        print(f"    origin shift p   : {[str(v) for v in r['pvec']]}")
+        print("    Wyckoff splitting:")
         for g_letter, h_list in sorted(r['wyckoff_splitting'].items()):
             pieces = ", ".join(f"{hl} ({expr})" for hl, expr, _affine in h_list)
             print(f"      G-{g_letter}  →  {pieces}")

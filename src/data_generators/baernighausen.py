@@ -93,8 +93,9 @@ from itertools import permutations, product
 from math import gcd
 from pathlib import Path
 
-import numpy as np  # must be imported after cctbx (native library conflict)
 from cctbx import sgtbx, uctbx
+
+import numpy as np  # must be imported after cctbx (native library conflict)
 
 from .generate_basics_hall import simplify_wyckoff as _simplify_wyckoff
 

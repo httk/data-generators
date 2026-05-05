@@ -29,10 +29,11 @@ from fractions import Fraction
 from itertools import permutations, product
 from pathlib import Path
 
-import numpy as np
-import spglib
 from cctbx import sgtbx, uctbx
 from cctbx.sgtbx import harker
+
+import numpy as np
+import spglib
 
 from data_generators.affine_transformation import wrap_op
 from data_generators.asu import extract_bounded_asu

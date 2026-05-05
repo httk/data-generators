@@ -44,8 +44,9 @@ from fractions import Fraction
 from math import gcd
 from pathlib import Path
 
-import numpy as np
 from cctbx import sgtbx  # must be imported before numpy
+
+import numpy as np
 
 from data_generators.affine_transformation import (
     affine_matrix,

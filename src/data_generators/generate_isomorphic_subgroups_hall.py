@@ -44,8 +44,9 @@ import time
 from fractions import Fraction
 from pathlib import Path
 
-import numpy as np
 from cctbx import sgtbx
+
+import numpy as np
 
 from data_generators import baernighausen as _bh
 from data_generators.affine_transformation import wrap_basis_transform
