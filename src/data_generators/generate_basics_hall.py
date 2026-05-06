@@ -1935,6 +1935,14 @@ def _load_hm_symbols(path):
             "hm_full": str(hm_full),
             "hm_extended": str(hm_extended),
         }
+        hm_entry = row.get("hm_entry")
+        if hm_entry is not None:
+            normalized_row["hm_entry"] = str(hm_entry)
+        hm_entry_aliases = row.get("hm_entry_aliases")
+        if hm_entry_aliases is not None:
+            if not isinstance(hm_entry_aliases, list):
+                raise TypeError(f"hm_entry_aliases must be a list in HM symbols row: {row!r}")
+            normalized_row["hm_entry_aliases"] = [str(alias) for alias in hm_entry_aliases]
         if hm_extended_old is not None:
             normalized_row["hm_extended_old"] = str(hm_extended_old)
         by_nc[nc] = normalized_row
@@ -3264,6 +3272,11 @@ def main():
         if hm_symbol_row is not None:
             hm_full = hm_symbol_row["hm_full"]
             hm_extended = hm_symbol_row["hm_extended"]
+        hm_entry_table = (
+            str(hm_symbol_row["hm_entry"])
+            if hm_symbol_row is not None and hm_symbol_row.get("hm_entry") is not None
+            else hm_entry_ascii
+        )
         (
             hm_full_std,
             hm_full_std_ascii,
@@ -3330,6 +3343,7 @@ def main():
             "centring_type": _centring_type(hall_key),
             "hall_entry": hall_key,
             "hall": hall_ascii,
+            "hm_entry": hm_entry_table,
             "spglib_hall_numbers": spglib_hall_numbers,
             "spglib_hall": spglib_hall,
             "hm_extended": hm_extended,
@@ -3377,6 +3391,8 @@ def main():
             short_aliases = []
             universal_aliases = []
         full_aliases = []
+        if hm_symbol_row is not None and hm_symbol_row.get("hm_entry_aliases"):
+            entry["hm_entry_aliases"] = list(hm_symbol_row["hm_entry_aliases"])
 
         # Temporarily disable legacy cctbx-derived alias injection.
         # Keep aliases sourced from table-driven/inferred paths only.
@@ -3528,6 +3544,14 @@ def main():
     ordered_spacegroup_keys = _ordered_spacegroup_keys(output, entries, hm_symbols_by_ita)
     spacegroups = [output[hall_key] for hall_key in ordered_spacegroup_keys]
     index_hall_entry_to_spacegroups = {entry["hall_entry"]: index for index, entry in enumerate(spacegroups)}
+    index_hm_entry_to_spacegroups = {}
+    for index, entry in enumerate(spacegroups):
+        for hm_entry in [entry["hm_entry"], *entry.get("hm_entry_aliases", [])]:
+            previous = index_hm_entry_to_spacegroups.setdefault(hm_entry, index)
+            if previous != index:
+                raise RuntimeError(
+                    f"Conflicting spacegroup index for hm_entry {hm_entry!r}: " f"{previous} vs {index}"
+                )
     index_setting_it_nc_to_spacegroups = {}
     for index, entry in enumerate(spacegroups):
         for setting_it_nc in [entry["setting_it_nc"], *entry.get("setting_it_nc_aliases", [])]:
@@ -3571,6 +3595,7 @@ def main():
             "spacegroups": spacegroups,
             "pointgroups": pointgroup_list,
             "index_hall_entry_to_spacegroups": index_hall_entry_to_spacegroups,
+            "index_hm_entry_to_spacegroups": index_hm_entry_to_spacegroups,
             "index_setting_it_nc_to_spacegroups": index_setting_it_nc_to_spacegroups,
             "index_it_number_to_std_spacegroups": index_it_number_to_std_spacegroups,
             "index_it_number_to_spglib_default_spacegroups": (index_it_number_to_spglib_default_spacegroups),

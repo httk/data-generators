@@ -626,6 +626,8 @@ _HALL_KEY_RE = re.compile(r"^-?[pabcifr](?:_|$).*[0-9-]", re.IGNORECASE)
 _INDEX_COLLECTION_FIELDS = {
     "index_hall_entry_to_spacegroups",
     "index_hall_entry_to_spacegroup_symbols",
+    "index_hm_entry_to_spacegroups",
+    "index_hm_entry_to_spacegroup_symbols",
     "index_hall_entry_to_transformations_per_hall",
     "index_it_number_to_std_spacegroups",
     "index_it_number_to_spglib_default_spacegroups",

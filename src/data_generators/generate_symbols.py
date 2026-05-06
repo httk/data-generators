@@ -115,10 +115,16 @@ def _build_items(raw_rows: list[dict]) -> list[dict[str, object]]:
             "hall_entry": metadata["hall_entry"],
             "hall": metadata["hall"],
             "it_number": metadata["it_number"],
+            "hm_entry": _raw_hm_value(row, "hm_entry", "hm_entry"),
             "hm_short": _raw_hm_value(row, "hm_symbol_short", "hm_short"),
             "hm_full": _raw_hm_value(row, "hm_symbol_full", "hm_full"),
             "hm_extended": _raw_hm_value(row, "hm_symbol_extended", "hm_extended"),
         }
+        hm_entry_aliases = row.get("hm_entry_aliases")
+        if hm_entry_aliases is not None:
+            if not isinstance(hm_entry_aliases, list):
+                raise TypeError(f"hm_entry_aliases must be a list in raw row: {row!r}")
+            item["hm_entry_aliases"] = [str(alias) for alias in hm_entry_aliases]
 
         hm_extended_old = _optional_raw_hm_value(row, "hm_symbol_extended_old", "hm_extended_old")
         if hm_extended_old is not None:
@@ -181,6 +187,16 @@ def main() -> int:
     )
     index_hall_entry_to_spacegroup_symbols = {str(item["hall_entry"]): index for index, item in enumerate(items)}
     index_setting_it_nc_to_spacegroup_symbols = {str(item["setting_it_nc"]): index for index, item in enumerate(items)}
+    index_hm_entry_to_spacegroup_symbols: dict[str, int] = {}
+    for index, item in enumerate(items):
+        aliases_obj = item.get("hm_entry_aliases", [])
+        aliases = aliases_obj if isinstance(aliases_obj, list) else []
+        for hm_entry in [str(item["hm_entry"]), *aliases]:
+            previous = index_hm_entry_to_spacegroup_symbols.setdefault(str(hm_entry), index)
+            if previous != index:
+                raise RuntimeError(
+                    f"Conflicting spacegroup-symbol index for hm_entry {hm_entry!r}: {previous} vs {index}"
+                )
     payload["@context"] = _inject_collection_terms(
         payload["@context"],
         {"spacegroup_symbols": items},
@@ -188,6 +204,7 @@ def main() -> int:
     payload["data"] = {"spacegroup_symbols": items}
     payload["indicies"] = {
         "index_hall_entry_to_spacegroup_symbols": (index_hall_entry_to_spacegroup_symbols),
+        "index_hm_entry_to_spacegroup_symbols": index_hm_entry_to_spacegroup_symbols,
         "index_setting_it_nc_to_spacegroup_symbols": (index_setting_it_nc_to_spacegroup_symbols),
     }
     write_json(out_path, payload, pretty=args.pretty, ensure_ascii=False)
