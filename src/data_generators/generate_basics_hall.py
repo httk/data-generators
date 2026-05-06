@@ -2537,14 +2537,11 @@ def _wyckoff_map_to_list(wyckoff: dict) -> list[dict]:
 
 
 def _flip_x_sign(coord_str):
-    """Flip the sign of 'x' ↔ '-x' in a single coordinate expression.
-
-    Only applied to the simple cases that appear in WP e of SG 98.
-    """
-    if coord_str == "x":
-        return "-x"
-    if coord_str == "-x":
-        return "x"
+    """Flip the sign of 'x' in a single coordinate expression (e.g. 'x+1/2' → '-x+1/2')."""
+    if coord_str.startswith("-x"):
+        return "x" + coord_str[2:]
+    if coord_str.startswith("x"):
+        return "-x" + coord_str[1:]
     return coord_str
 
 
@@ -2553,23 +2550,21 @@ def _flip_sg98_wp_e(wp_e):
     wp_e["first_orbit_ita"] = "-x,x,0"
     wp_e["first_orbit"] = "-x,x,0"
 
-    # Flip x-column (column 0) in all affine matrices, then re-sort
+    # Flip x-column (column 0) in all affine matrices
     for aff in wp_e["orbit_affine"]:
         for row in range(3):
             aff[row][0] = _frac_string(-Fraction(str(aff[row][0])))
-    wp_e["orbit_affine"] = [
-        _serialize_affine(a)
-        for a in _canonicalize_and_sort_affines(
-            [[[Fraction(str(value)) for value in row] for row in aff] for aff in wp_e["orbit_affine"]]
-        )
-    ]
 
-    # Flip x ↔ -x in all orbit_xyz strings
-    new_orbit_xyz = []
-    for xyz_str in wp_e["orbit_xyz"]:
-        coords = xyz_str.split(",")
-        new_orbit_xyz.append(",".join(_flip_x_sign(c) for c in coords))
-    wp_e["orbit_xyz"] = new_orbit_xyz
+    # Sort affines while tracking the permutation so orbit_xyz can be reordered to match
+    frac_affines = [[[Fraction(str(v)) for v in row] for row in aff] for aff in wp_e["orbit_affine"]]
+    canon_affines = [_canonicalize_affine(a) for a in frac_affines]
+    sorted_pairs = sorted(enumerate(canon_affines), key=lambda p: _affine_sort_key(p[1]))
+    perm = [orig_idx for orig_idx, _ in sorted_pairs]
+    wp_e["orbit_affine"] = [_serialize_affine(a) for _, a in sorted_pairs]
+
+    # Flip x ↔ -x in orbit_xyz strings, then apply the same permutation as the affine sort
+    flipped_xyz = [",".join(_flip_x_sign(c) for c in s.split(",")) for s in wp_e["orbit_xyz"]]
+    wp_e["orbit_xyz"] = [flipped_xyz[i] for i in perm]
 
     # Move "-x,x,0" to position 0 to preserve first_orbit_ita convention
     idx = next((i for i, s in enumerate(wp_e["orbit_xyz"]) if s == "-x,x,0"), None)
@@ -3533,7 +3528,14 @@ def main():
     ordered_spacegroup_keys = _ordered_spacegroup_keys(output, entries, hm_symbols_by_ita)
     spacegroups = [output[hall_key] for hall_key in ordered_spacegroup_keys]
     index_hall_entry_to_spacegroups = {entry["hall_entry"]: index for index, entry in enumerate(spacegroups)}
-    index_setting_it_nc_to_spacegroups = {entry["setting_it_nc"]: index for index, entry in enumerate(spacegroups)}
+    index_setting_it_nc_to_spacegroups = {}
+    for index, entry in enumerate(spacegroups):
+        for setting_it_nc in [entry["setting_it_nc"], *entry.get("setting_it_nc_aliases", [])]:
+            previous = index_setting_it_nc_to_spacegroups.setdefault(setting_it_nc, index)
+            if previous != index:
+                raise RuntimeError(
+                    f"Conflicting spacegroup index for setting_it_nc {setting_it_nc!r}: " f"{previous} vs {index}"
+                )
     index_it_number_to_std_spacegroups = {}
     for index, entry in enumerate(spacegroups):
         if entry.get("is_reference_setting"):
