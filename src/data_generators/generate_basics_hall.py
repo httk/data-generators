@@ -1007,6 +1007,18 @@ def _triplets_markup_list(triplets):
     return [_triplet_markup(latex_text, unicode_text, html_text) for _, latex_text, unicode_text, html_text in triplets]
 
 
+def _hm_entry_markup(text, stack_fractions=True):
+    suffix = ""
+    hm_text = str(text)
+    if re.search(r":[0-9]+$", hm_text):
+        hm_text, suffix = hm_text.rsplit(":", 1)
+        suffix = ":" + suffix
+    latex_text = _hm_text_to_latex(hm_text, stack_fractions=stack_fractions) + suffix
+    unicode_text = _hm_text_to_unicode(hm_text, stack_fractions=stack_fractions) + suffix
+    html_text = _hm_text_to_html(hm_text, stack_fractions=stack_fractions) + suffix
+    return _triplet_markup(latex_text, unicode_text, html_text)
+
+
 def _unique_alias_triplets(triplets):
     seen = set()
     out = []
@@ -3344,6 +3356,7 @@ def main():
             "hall_entry": hall_key,
             "hall": hall_ascii,
             "hm_entry": hm_entry_table,
+            "hm_entry_markup": _hm_entry_markup(hm_entry_table, stack_fractions=full_stack),
             "spglib_hall_numbers": spglib_hall_numbers,
             "spglib_hall": spglib_hall,
             "hm_extended": hm_extended,
