@@ -47,10 +47,15 @@ from data_generators.same_space_group_affine_images_std import (
 )
 
 
-def _transformations_per_hall(transformations_hall: dict) -> dict:
-    per_hall = transformations_hall.get("transformations_per_hall")
-    if isinstance(per_hall, dict):
-        return per_hall
+def _transformations_by_hall(transformations_hm_entry: dict) -> dict:
+    per_hm_entry = transformations_hm_entry.get("transformations_per_hm_entry")
+    if isinstance(per_hm_entry, dict):
+        out: dict[str, dict] = {}
+        for row in per_hm_entry.values():
+            if isinstance(row, dict) and "hall_entry" in row:
+                out.setdefault(str(row["hall_entry"]), row)
+        return out
+
     required = {
         "euclidean_normalizer",
         "hall_to_it_std_transform",
@@ -60,13 +65,13 @@ def _transformations_per_hall(transformations_hall: dict) -> dict:
         "isomorphic_subgroups",
         "baernighausen",
     }
-    if not required.issubset(transformations_hall):
-        raise KeyError("transformations_hall.json.gz has no transformations_per_hall")
+    if not required.issubset(transformations_hm_entry):
+        raise KeyError("transformations_hm_entry.json.gz has no transformations_per_hm_entry")
     hall_keys = set()
     for section in required:
-        hall_keys.update(transformations_hall[section])
+        hall_keys.update(transformations_hm_entry[section])
     return {
-        hall: {section: transformations_hall[section].get(hall, {}) for section in required}
+        hall: {section: transformations_hm_entry[section].get(hall, {}) for section in required}
         for hall in sorted(hall_keys)
     }
 
@@ -100,10 +105,11 @@ def _parse_args():
         help=("Path to continuous_euclidean_normalizer_std.json.gz " "(falls back to .json if present)"),
     )
     parser.add_argument(
-        "--transformations-hall",
+        "--transformations-hm-entry",
+        dest="transformations_hm_entry",
         type=Path,
-        default=Path("transformations_hall.json.gz"),
-        help="Path to transformations_hall.json.gz (falls back to .json if present)",
+        default=Path("transformations_hm_entry.json.gz"),
+        help="Path to transformations_hm_entry.json.gz (falls back to .json if present)",
     )
     parser.add_argument(
         "--symmetry-basics",
@@ -140,17 +146,17 @@ def main():
     isomorphic_subgroups_std = load_json(args.isomorphic_subgroups_std)
     print(f"Loading {args.continuous_euclidean_normalizer_std} ...", flush=True)
     continuous_std = load_json(args.continuous_euclidean_normalizer_std)
-    print(f"Loading {args.transformations_hall} ...", flush=True)
-    transformations_hall = load_json(args.transformations_hall)
+    print(f"Loading {args.transformations_hm_entry} ...", flush=True)
+    transformations_hm_entry = load_json(args.transformations_hm_entry)
     print(f"Loading {args.symmetry_basics} ...", flush=True)
     symmetry_basics = load_symmetry_basics(args.symmetry_basics)
     std_to_hall = std_to_hall_from_symmetry_basics(symmetry_basics)
 
-    per_hall = _transformations_per_hall(transformations_hall)
+    per_hall = _transformations_by_hall(transformations_hm_entry)
     hall_orthogonal_affine = {hall: payload["orthogonal_affine_normalizer"] for hall, payload in per_hall.items()}
     hall_affine = {hall: payload["affine_normalizer"] for hall, payload in per_hall.items()}
     same_space_group_affine_images_std = build_same_space_group_affine_images_std(
-        transformations_hall,
+        transformations_hm_entry,
         isomorphic_subgroups_std,
         std_to_hall,
     )

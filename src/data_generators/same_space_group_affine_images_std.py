@@ -165,9 +165,13 @@ def _euclidean_symops_for_hall(normalizer_data: dict, hall: str):
 
 
 def _euclidean_collection(payload: dict) -> dict:
-    per_hall = payload.get("transformations_per_hall")
-    if isinstance(per_hall, dict):
-        return {hall: entry["euclidean_normalizer"] for hall, entry in per_hall.items()}
+    per_hm_entry = payload.get("transformations_per_hm_entry")
+    if isinstance(per_hm_entry, dict):
+        out: dict[str, object] = {}
+        for entry in per_hm_entry.values():
+            if isinstance(entry, dict) and "hall_entry" in entry:
+                out.setdefault(str(entry["hall_entry"]), entry["euclidean_normalizer"])
+        return out
     return payload["euclidean_normalizer"]
 
 

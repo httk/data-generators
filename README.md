@@ -120,11 +120,12 @@ a list of generated subgroup-relation objects, including:
 - `k_subtype`: `loss_of_centering_translation` or `enlarged_unit_cell` for
   `k` subgroups, otherwise `null`.
 
-### `data/transformations_hall.json.gz`
+### `data/transformations_hm_entry.json.gz`
 
-Hall-keyed transformation records. The public payload is
-`data.transformations_per_hall`, a dictionary keyed by Hall entry. Each
-Hall-entry record contains:
+H-M-entry-keyed transformation records. The public payload is
+`data.transformations_per_hm_entry`, a list of records keyed through
+`indicies.index_hm_entry_to_transformations_per_hm_entry`. Each H-M-entry
+record contains its `hm_entry`, the corresponding `hall_entry`, and:
 
 - `euclidean_normalizer`: finite Euclidean normalizer symops from cctbx.
 - `hall_to_it_std_transform`: exact transform to the IT standard Hall setting.
@@ -183,7 +184,7 @@ as a string. Each IT-number record contains:
 The previous standalone lookup files `std_to_hall_entry.json.gz`,
 `spglib_default_settings.json.gz`, `hall_to_it_std_transform.json.gz`, and
 `same_space_group_affine_images_std.json.gz` are no longer public outputs.
-Their data now lives in `symmetry_basics.json.gz`, `transformations_hall.json.gz`,
+Their data now lives in `symmetry_basics.json.gz`, `transformations_hm_entry.json.gz`,
 and `transformations_std.json.gz`.
 
 The legacy file `spgpinfo_sitesym_orbits_affine.json.gz`, when present, is not

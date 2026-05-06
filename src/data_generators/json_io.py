@@ -46,8 +46,12 @@ def load_json(path: Path | str):
             return data["hall_to_it_std_transform"]
         if len(data) == 1 and "maximal_subgroup_relations" in data:
             return _maximal_subgroup_records_to_map(data["maximal_subgroup_relations"])
-        if len(data) == 1 and "transformations_per_hall" in data:
-            return {"transformations_per_hall": _records_to_keyed_map(data["transformations_per_hall"], "hall_entry")}
+        if len(data) == 1 and "transformations_per_hm_entry" in data:
+            return {
+                "transformations_per_hm_entry": _records_to_keyed_map(
+                    data["transformations_per_hm_entry"], "hm_entry"
+                )
+            }
         if len(data) == 1 and "transformations_per_it_number" in data:
             return {
                 "transformations_per_it_number": _records_to_keyed_map(
@@ -217,8 +221,8 @@ def _denormalize_dynamic_lists(value):
             out[key] = _target_groups_to_map(item)
         elif key == "maximal_subgroup_relations":
             out[key] = _maximal_subgroup_records_to_map(item)
-        elif key == "transformations_per_hall":
-            out[key] = _records_to_keyed_map(item, "hall_entry")
+        elif key == "transformations_per_hm_entry":
+            out[key] = _records_to_keyed_map(item, "hm_entry")
         elif key == "transformations_per_it_number":
             out[key] = _records_to_keyed_map(item, "it_number")
         else:
@@ -344,11 +348,11 @@ _DATASET_METADATA = {
         "Full Euclidean normalizer operations per Hall setting.",
         ("cctbx",),
     ),
-    "transformations_hall": (
-        "Transformations (Hall)",
+    "transformations_hm_entry": (
+        "Transformations (H-M Entry)",
         (
-            "Hall-keyed transformation records under transformations_per_hall. "
-            "Each Hall-entry record contains euclidean_normalizer, "
+            "H-M-entry-keyed transformation records under transformations_per_hm_entry. "
+            "Each H-M-entry record contains hall_entry, euclidean_normalizer, "
             "hall_to_it_std_transform, orthogonal_affine_normalizer, "
             "affine_normalizer, continuous_normalizer, isomorphic_subgroups, "
             "and baernighausen sections."
@@ -449,12 +453,13 @@ def _context_with_metadata_prefixes(context: dict | list | None):
 _SCOPED_COLLECTION_ENTRYTYPES = {
     "spacegroups": "spacegroups",
     "pointgroups": "pointgroups",
-    "transformations_per_hall": "spacegroups",
+    "transformations_per_hm_entry": "spacegroups",
     "transformations_per_it_number": "spacegroups",
 }
 
 _SCOPED_COLLECTION_FIELDS = {
-    "transformations_per_hall": {
+    "transformations_per_hm_entry": {
+        "hm_entry",
         "hall_entry",
         "euclidean_normalizer",
         "hall_to_it_std_transform",
@@ -628,7 +633,7 @@ _INDEX_COLLECTION_FIELDS = {
     "index_hall_entry_to_spacegroup_symbols",
     "index_hm_entry_to_spacegroups",
     "index_hm_entry_to_spacegroup_symbols",
-    "index_hall_entry_to_transformations_per_hall",
+    "index_hm_entry_to_transformations_per_hm_entry",
     "index_it_number_to_std_spacegroups",
     "index_it_number_to_spglib_default_spacegroups",
     "index_it_number_to_transformations_per_it_number",

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate standard-setting continuous Euclidean normalizer data.
 
-Projects Hall-keyed continuous normalizer entries to IT standard settings via
+Projects H-M-entry-keyed continuous normalizer entries to IT standard settings via
 the reference-setting index in symmetry_basics.
 """
 
@@ -21,13 +21,14 @@ from data_generators.json_io import (
 
 def _parse_args():
     parser = argparse.ArgumentParser(
-        description=("Project Hall-keyed continuous Euclidean normalizers to " "standard ITA settings.")
+        description=("Project H-M-entry-keyed continuous Euclidean normalizers to " "standard ITA settings.")
     )
     parser.add_argument(
-        "--transformations-hall",
+        "--transformations-hm-entry",
+        dest="transformations_hm_entry",
         type=Path,
-        default=Path("transformations_hall.json.gz"),
-        help="Path to transformations_hall.json.gz (falls back to .json if present)",
+        default=Path("transformations_hm_entry.json.gz"),
+        help="Path to transformations_hm_entry.json.gz (falls back to .json if present)",
     )
     parser.add_argument(
         "--symmetry-basics",
@@ -51,17 +52,21 @@ def _parse_args():
 
 def main():
     args = _parse_args()
-    print(f"Loading {args.transformations_hall} ...", flush=True)
-    hall_data = load_json(args.transformations_hall)
+    print(f"Loading {args.transformations_hm_entry} ...", flush=True)
+    hm_entry_data = load_json(args.transformations_hm_entry)
     print(f"Loading {args.symmetry_basics} ...", flush=True)
     symmetry_basics = load_symmetry_basics(args.symmetry_basics)
     std_to_hall = std_to_hall_from_symmetry_basics(symmetry_basics)
 
-    per_hall = hall_data.get("transformations_per_hall")
-    if isinstance(per_hall, dict):
-        hall_cont = {hall: payload["continuous_normalizer"] for hall, payload in per_hall.items()}
+    per_hm_entry = hm_entry_data.get("transformations_per_hm_entry")
+    if isinstance(per_hm_entry, dict):
+        hall_cont = {
+            str(payload["hall_entry"]): payload["continuous_normalizer"]
+            for payload in per_hm_entry.values()
+            if isinstance(payload, dict)
+        }
     else:
-        hall_cont = hall_data["continuous_normalizer"]
+        hall_cont = hm_entry_data["continuous_normalizer"]
     out = {}
     for ita in sorted((str(k) for k in std_to_hall.keys()), key=lambda k: int(k)):
         hall = std_to_hall[ita]

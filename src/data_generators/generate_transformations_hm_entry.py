@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate Hall-keyed transformation datasets.
+"""Generate H-M-entry-keyed transformation datasets.
 
 This combines the Euclidean-normalizer dataset with two affine-normalizer
 coset-representative datasets (N_A(G)/G), filtered to keep practical entries:
@@ -8,14 +8,16 @@ coset-representative datasets (N_A(G)/G), filtered to keep practical entries:
 - deduplicated modulo group action (one representative per non-trivial coset),
 - metric compatibility annotated per representative.
 It also folds in the Hall-entry to IT-standard basis transforms used by the
-std-setting lookup tables.
+std-setting lookup tables. The expensive normalizer sections are computed once
+per distinct Hall symbol and then emitted once per ITB A1.4.2.7 H-M entry.
 
 Output shape::
 
     {
       "data": {
-        "transformations_per_hall": [
+        "transformations_per_hm_entry": [
           {
+            "hm_entry": "<hm_entry>",
             "hall_entry": "<hall_entry>",
             "euclidean_normalizer": { ... },
             "hall_to_it_std_transform": { ... },
@@ -28,7 +30,7 @@ Output shape::
         ]
       },
       "indicies": {
-        "index_hall_entry_to_transformations_per_hall": { ... }
+        "index_hm_entry_to_transformations_per_hm_entry": { ... }
       }
     }
 """
@@ -533,12 +535,29 @@ def _worker_one(hall_key: str):
     return hall_key, _extract_for_hall(hall_key)
 
 
+def _hm_entry_rows(sg_data: dict, hm_entry_filters: list[str]) -> list[tuple[str, str]]:
+    filters = set(hm_entry_filters)
+    rows: list[tuple[str, str]] = []
+    for hall_key, entry in sg_data.items():
+        hm_entries = [str(entry["hm_entry"]), *[str(alias) for alias in entry.get("hm_entry_aliases", [])]]
+        for hm_entry in hm_entries:
+            if filters and hm_entry not in filters:
+                continue
+            rows.append((hm_entry, hall_key))
+    if filters:
+        seen = {hm_entry for hm_entry, _hall_key in rows}
+        missing = sorted(filters - seen)
+        if missing:
+            raise KeyError(f"Unknown H-M entry key(s): {missing}")
+    return rows
+
+
 def _parse_args():
     parser = argparse.ArgumentParser(
         description=(
             "Generate Euclidean, orthogonal affine, and bounded affine "
-            "normalizers for Hall settings, "
-            "keyed by hall_entry."
+            "normalizers for H-M entries, "
+            "keyed by hm_entry."
         )
     )
     parser.add_argument(
@@ -569,7 +588,7 @@ def _parse_args():
         "--output",
         type=Path,
         default=None,
-        help=(f"Output path (default: {_DATA_DIR / 'transformations_hall.json.gz'}, " "or .json with --pretty)"),
+        help=(f"Output path (default: {_DATA_DIR / 'transformations_hm_entry.json.gz'}, " "or .json with --pretty)"),
     )
     parser.add_argument(
         "--workers",
@@ -578,10 +597,10 @@ def _parse_args():
         help="Worker processes to use (default: all available CPUs)",
     )
     parser.add_argument(
-        "--hall-key",
+        "--hm-entry",
         action="append",
         default=[],
-        help="Optional Hall key filter (repeatable).",
+        help="Optional H-M entry filter (repeatable).",
     )
     parser.add_argument(
         "--pretty",
@@ -604,18 +623,14 @@ def main():
     isomorphic_subgroups_data = load_json(args.isomorphic_subgroups)
     print(f"Loading {args.baernighausen} ...", flush=True)
     baernighausen_data = load_json(args.baernighausen)
-    if args.hall_key:
-        missing = [hk for hk in args.hall_key if hk not in sg_data]
-        if missing:
-            raise KeyError(f"Unknown hall key(s): {missing}")
-        hall_keys = list(args.hall_key)
-    else:
-        hall_keys = list(sg_data.keys())
+    hm_rows = _hm_entry_rows(sg_data, args.hm_entry)
+    hall_keys = list(dict.fromkeys(hall_key for _hm_entry, hall_key in hm_rows))
 
     total = len(hall_keys)
     workers = max(1, int(args.workers))
     print(
-        f"Computing normalizers for {total} Hall entries using {workers} worker(s) ...",
+        f"Computing normalizers for {total} distinct Hall entries used by "
+        f"{len(hm_rows)} H-M entries using {workers} worker(s) ...",
         flush=True,
     )
 
@@ -653,17 +668,18 @@ def main():
             pool.close()
             pool.join()
 
-    transformations_per_hall = []
-    for hk in hall_keys:
-        entry = continuous_data[hk]
-        transformations_per_hall.append(
+    transformations_per_hm_entry = []
+    for hm_entry, hk in hm_rows:
+        continuous_entry = continuous_data[hk]
+        transformations_per_hm_entry.append(
             {
+                "hm_entry": hm_entry,
                 "hall_entry": hk,
                 "euclidean_normalizer": euclidean_output[hk],
                 "hall_to_it_std_transform": hall_to_it_std_transform[hk],
                 "orthogonal_affine_normalizer": orthogonal_affine_output[hk],
                 "affine_normalizer": affine_output[hk],
-                "continuous_normalizer": entry["continuous_euclidean_normalizer"],
+                "continuous_normalizer": continuous_entry["continuous_euclidean_normalizer"],
                 "isomorphic_subgroups": normalize_affine_tree(isomorphic_subgroups_data[hk]),
                 "baernighausen": target_transform_groups(
                     baernighausen_data.get(hk, {}),
@@ -672,17 +688,17 @@ def main():
             }
         )
 
-    index_hall_entry_to_transformations_per_hall = {
-        row["hall_entry"]: index for index, row in enumerate(transformations_per_hall)
+    index_hm_entry_to_transformations_per_hm_entry = {
+        row["hm_entry"]: index for index, row in enumerate(transformations_per_hm_entry)
     }
 
-    out_path = resolve_output_path(args.output, str(_DATA_DIR / "transformations_hall"), args.pretty)
+    out_path = resolve_output_path(args.output, str(_DATA_DIR / "transformations_hm_entry"), args.pretty)
     print(f"Writing {out_path} ...", flush=True)
     write_jsonld_collections(
         out_path,
         {
-            "transformations_per_hall": transformations_per_hall,
-            "index_hall_entry_to_transformations_per_hall": (index_hall_entry_to_transformations_per_hall),
+            "transformations_per_hm_entry": transformations_per_hm_entry,
+            "index_hm_entry_to_transformations_per_hm_entry": (index_hm_entry_to_transformations_per_hm_entry),
         },
         pretty=args.pretty,
         ensure_ascii=False,
