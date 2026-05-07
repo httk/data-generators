@@ -485,6 +485,7 @@ ANYTERIAL_DATASET_BASE = "https://schemas.anyterial.se/defs/v0.1/datasets/"
 ANYTERIAL_DATASET_COLLECTIONS = {
     "pointgroups": f"{ANYTERIAL_DATASET_BASE}pointgroups",
     "spacegroups": f"{ANYTERIAL_DATASET_BASE}spacegroups",
+    "transformations_per_hm_entry": f"{ANYTERIAL_DATASET_BASE}transformations",
 }
 
 

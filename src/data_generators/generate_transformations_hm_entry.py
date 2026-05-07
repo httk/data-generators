@@ -19,6 +19,8 @@ Output shape::
           {
             "hm_entry": "<hm_entry>",
             "hall_entry": "<hall_entry>",
+            "centering_translations": [ ... ],
+            "centering_translations_xyz": [ ... ],
             "euclidean_normalizer": { ... },
             "hall_to_it_std_transform": { ... },
             "orthogonal_affine_normalizer": { ... },
@@ -134,6 +136,34 @@ def _frac_str(num: int, den: int) -> str:
     return str(Fraction(int(num), int(den)))
 
 
+def _frac_string(value: Fraction) -> str:
+    return str(Fraction(value))
+
+
+def _centering_offsets(sg) -> list[tuple[Fraction, Fraction, Fraction]]:
+    """Return centring translations as exact vectors, keeping cctbx order."""
+    offsets: list[tuple[Fraction, Fraction, Fraction]] = []
+    seen = set()
+    for tr in sg.ltr():
+        den = tr.den()
+        vec = tuple(Fraction(int(n), int(den)) % 1 for n in tr.num())
+        if vec not in seen:
+            seen.add(vec)
+            offsets.append(vec)
+    zero = (Fraction(0), Fraction(0), Fraction(0))
+    if zero in seen and offsets[0] != zero:
+        offsets = [zero] + [vec for vec in offsets if vec != zero]
+    return offsets
+
+
+def _format_vector(vec: tuple[Fraction, Fraction, Fraction]) -> list[str]:
+    return [_frac_string(value) for value in vec]
+
+
+def _format_vector_xyz(vec: tuple[Fraction, Fraction, Fraction]) -> str:
+    return ",".join(_frac_string(value) for value in vec)
+
+
 def _format_cctbx_fraction_vector(value) -> list[str]:
     return [part.strip() for part in str(value).split(",")]
 
@@ -146,6 +176,52 @@ def _lcm(a: int, b: int) -> int:
     if a == 0 or b == 0:
         return 0
     return abs(a * b) // gcd(a, b)
+
+
+def _vector_delta(
+    a: tuple[Fraction, Fraction, Fraction],
+    b: tuple[Fraction, Fraction, Fraction],
+) -> tuple[Fraction, Fraction, Fraction]:
+    return tuple((a[i] - b[i]) % 1 for i in range(3))
+
+
+def _symop_linear_key(op: dict) -> tuple[tuple[Fraction, Fraction, Fraction], ...]:
+    matrix = op["affine_transformation"]["matrix"]
+    return tuple(tuple(Fraction(str(matrix[i][j])) for j in range(3)) for i in range(3))
+
+
+def _symop_translation_vector(op: dict) -> tuple[Fraction, Fraction, Fraction]:
+    vector = op["affine_transformation"]["vector"]
+    return tuple(Fraction(str(vector[i])) % 1 for i in range(3))
+
+
+def _factorize_symops_by_offsets(ops: list[dict], offsets: list[tuple[Fraction, Fraction, Fraction]]) -> list[dict]:
+    """Return one symop representative for each class modulo centring offsets."""
+    offset_set = set(offsets)
+    classes: list[dict] = []
+
+    for op in ops:
+        linear = _symop_linear_key(op)
+        translation = _symop_translation_vector(op)
+
+        for group in classes:
+            if linear != group["linear"]:
+                continue
+            if _vector_delta(translation, group["translation"]) in offset_set:
+                group["ops"].append(op)
+                break
+        else:
+            classes.append({"linear": linear, "translation": translation, "ops": [op]})
+
+    factorized_ops = [
+        min(group["ops"], key=lambda op: (_symop_translation_vector(op), op["affine_transformation"]["xyz"]))
+        for group in classes
+    ]
+    return sorted(factorized_ops, key=lambda op: op["affine_transformation"]["xyz"])
+
+
+def _symops_xyz(ops: list[dict]) -> list[str]:
+    return [op["affine_transformation"]["xyz"] for op in ops]
 
 
 def _frac_matvec(R: np.ndarray, v: np.ndarray) -> np.ndarray:
@@ -488,13 +564,15 @@ def _affine_payload_from_candidates(
     }
 
 
-def _extract_for_hall(hall_key: str) -> tuple[dict, dict, dict]:
+def _extract_for_hall(hall_key: str) -> tuple[dict, dict, dict, dict]:
     hall_symbol = hall_key.replace("_", " ")
     sgi = sgtbx.space_group_info(symbol=f"Hall: {hall_symbol}")
+    centering_offsets = _centering_offsets(sgi.type().group())
 
     eucl_sg = sgi.type().expand_addl_generators_of_euclidean_normalizer(True, True)
     eucl_symops = [_extract_euclidean_symop_payload(s) for s in eucl_sg]
     eucl_symops.sort(key=lambda op: op["affine_transformation"]["xyz"])
+    eucl_symops_mod_centering = _factorize_symops_by_offsets(eucl_symops, centering_offsets)
 
     ops = _sg_ops_from_cctbx(hall_key)
     pg_set = _point_group_set(ops)
@@ -509,6 +587,12 @@ def _extract_for_hall(hall_key: str) -> tuple[dict, dict, dict]:
         "n_symops": len(eucl_symops),
         "n_linear_parts": len(eucl_linear_parts),
         "symops": eucl_symops,
+        "symops_mod_centering": eucl_symops_mod_centering,
+        "symops_mod_centering_xyz": _symops_xyz(eucl_symops_mod_centering),
+    }
+    centering_payload = {
+        "centering_translations": [_format_vector(vec) for vec in centering_offsets],
+        "centering_translations_xyz": [_format_vector_xyz(vec) for vec in centering_offsets],
     }
     orthogonal_payload = _affine_payload_from_candidates(
         ops=ops,
@@ -528,7 +612,7 @@ def _extract_for_hall(hall_key: str) -> tuple[dict, dict, dict]:
         representation="bounded_coset_representatives",
         candidate_set="bounded_unimodular_integer_matrices",
     )
-    return euclidean_payload, orthogonal_payload, affine_payload
+    return euclidean_payload, orthogonal_payload, affine_payload, centering_payload
 
 
 def _worker_one(hall_key: str):
@@ -638,6 +722,7 @@ def main():
     euclidean_output = {}
     orthogonal_affine_output = {}
     affine_output = {}
+    centering_output = {}
     if workers == 1:
         iterator = map(_worker_one, hall_keys)
         pool = None
@@ -647,10 +732,11 @@ def main():
 
     try:
         for done, (hall_key, payload) in enumerate(iterator, 1):
-            euclidean_payload, orthogonal_payload, affine_payload = payload
+            euclidean_payload, orthogonal_payload, affine_payload, centering_payload = payload
             euclidean_output[hall_key] = euclidean_payload
             orthogonal_affine_output[hall_key] = orthogonal_payload
             affine_output[hall_key] = affine_payload
+            centering_output[hall_key] = centering_payload
             elapsed = time.time() - started
             rate = done / elapsed if elapsed > 0 else 0.0
             eta = (total - done) / rate if rate > 0 else 0.0
@@ -675,6 +761,8 @@ def main():
             {
                 "hm_entry": hm_entry,
                 "hall_entry": hk,
+                "centering_translations": centering_output[hk]["centering_translations"],
+                "centering_translations_xyz": centering_output[hk]["centering_translations_xyz"],
                 "euclidean_normalizer": euclidean_output[hk],
                 "hall_to_it_std_transform": hall_to_it_std_transform[hk],
                 "orthogonal_affine_normalizer": orthogonal_affine_output[hk],

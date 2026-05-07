@@ -73,8 +73,11 @@ Important `spacegroups` fields:
 - `n_centering_translations`, `n_pointgroup_symops`, `n_symops`: operation
   counts.
 - `symops`, `symops_xyz`: full symmetry operations.
-- `symops_representative`, `symops_representative_xyz`: representatives modulo
-  centring translations.
+- `symops_mod_centering`, `symops_mod_centering_xyz`: full symmetry operations
+  factorized modulo `centering_translations`, keeping one operation for each
+  pair of linear part and translation class modulo centring.
+- `symops_representative`, `symops_representative_xyz`: cctbx representative
+  operations, one per coset of centring translations.
 - `symops_generators`, `symops_generators_xyz`: generator subset.
 - `asu`, `asu_str`, `asu_markup`: asymmetric-unit data and formatted
   renderings of `asu_str`.
@@ -125,9 +128,12 @@ a list of generated subgroup-relation objects, including:
 H-M-entry-keyed transformation records. The public payload is
 `data.transformations_per_hm_entry`, a list of records keyed through
 `indicies.index_hm_entry_to_transformations_per_hm_entry`. Each H-M-entry
-record contains its `hm_entry`, the corresponding `hall_entry`, and:
+record contains its `hm_entry`, the corresponding `hall_entry`, the setting's
+`centering_translations`/`centering_translations_xyz`, and:
 
-- `euclidean_normalizer`: finite Euclidean normalizer symops from cctbx.
+- `euclidean_normalizer`: finite Euclidean normalizer symops from cctbx. This
+  keeps the complete `symops` list and a `symops_mod_centering` list
+  factorized modulo the record's centering translations.
 - `hall_to_it_std_transform`: exact transform to the IT standard Hall setting.
 - `continuous_normalizer`: parameterized continuous origin-shift normalizer
   subspaces.

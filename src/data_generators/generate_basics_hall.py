@@ -336,6 +336,48 @@ def _factorize_orbit_by_offsets(wp_entry, offsets):
     wp_entry["orbit_mod_centering_xyz"] = factorized_xyz
 
 
+def _symop_linear_key(op):
+    matrix = op["affine_transformation"]["matrix"]
+    return tuple(tuple(Fraction(str(matrix[i][j])) for j in range(3)) for i in range(3))
+
+
+def _symop_translation_vector(op):
+    vector = op["affine_transformation"]["vector"]
+    return tuple(Fraction(str(vector[i])) % 1 for i in range(3))
+
+
+def _factorize_symops_by_offsets(ops, offsets):
+    """Return one symop representative for each class modulo centring offsets.
+
+    Two symmetry operations are equivalent modulo centring translations when
+    they have the same linear part and their translation parts differ by one of
+    the space-group centring translations.
+    """
+    offset_set = set(offsets)
+    classes = []
+
+    for op in ops:
+        linear = _symop_linear_key(op)
+        translation = _symop_translation_vector(op)
+
+        for group in classes:
+            class_linear = group["linear"]
+            class_translation = group["translation"]
+            if linear != class_linear:
+                continue
+            if _vector_delta(translation, class_translation) in offset_set:
+                group["ops"].append(op)
+                break
+        else:
+            classes.append({"linear": linear, "translation": translation, "ops": [op]})
+
+    factorized_ops = [
+        min(group["ops"], key=lambda op: (_symop_translation_vector(op), op["affine_transformation"]["xyz"]))
+        for group in classes
+    ]
+    return sorted(factorized_ops, key=lambda op: op["affine_transformation"]["xyz"])
+
+
 # ---------------------------------------------------------------------------
 # Oriented site-symmetry symbols
 # ---------------------------------------------------------------------------
@@ -3118,7 +3160,12 @@ def extract_sg_properties(sgi):
     # Structure seminvariants (shared object needed for grid factors)
     ss = sgtbx.structure_seminvariants(sg)
     eucl_sg = sg_type.expand_addl_generators_of_euclidean_normalizer(True, True)
-    symops, symops_xyz = _split_symops_xyz(_extract_symops(sg))
+    centering_offsets = _centering_offsets(sg)
+    extracted_symops = _extract_symops(sg)
+    symops, symops_xyz = _split_symops_xyz(extracted_symops)
+    symops_mod_centering, symops_mod_centering_xyz = _split_symops_xyz(
+        _factorize_symops_by_offsets(extracted_symops, centering_offsets)
+    )
     symops_representative, symops_representative_xyz = _split_symops_xyz(_extract_symops_representative(sg))
     symops_generators, symops_generators_xyz = _split_symops_xyz(_extract_symops_generators(sg))
 
@@ -3172,8 +3219,11 @@ def extract_sg_properties(sgi):
         "symops": symops,
         "symops_xyz": symops_xyz,
         # Centring offsets used to factorize Wyckoff orbits
-        "centering_translations": [_format_vector(vec) for vec in _centering_offsets(sg)],
-        "centering_translations_xyz": [_format_vector_xyz(vec) for vec in _centering_offsets(sg)],
+        "centering_translations": [_format_vector(vec) for vec in centering_offsets],
+        "centering_translations_xyz": [_format_vector_xyz(vec) for vec in centering_offsets],
+        # Symmetry operations modulo centring translations
+        "symops_mod_centering": symops_mod_centering,
+        "symops_mod_centering_xyz": symops_mod_centering_xyz,
         # Representative symmetry operations (one per coset of centering translations)
         "symops_representative": symops_representative,
         "symops_representative_xyz": symops_representative_xyz,
