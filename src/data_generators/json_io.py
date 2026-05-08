@@ -453,8 +453,8 @@ def _context_with_metadata_prefixes(context: dict | list | None):
 _SCOPED_COLLECTION_ENTRYTYPES = {
     "spacegroups": "spacegroups",
     "pointgroups": "pointgroups",
-    "transformations_per_hm_entry": "spacegroups",
-    "transformations_per_it_number": "spacegroups",
+    "transformations_per_hm_entry": "transformations",
+    "transformations_per_it_number": "transformations",
 }
 
 _SCOPED_COLLECTION_FIELDS = {
@@ -486,6 +486,7 @@ ANYTERIAL_DATASET_COLLECTIONS = {
     "pointgroups": f"{ANYTERIAL_DATASET_BASE}pointgroups",
     "spacegroups": f"{ANYTERIAL_DATASET_BASE}spacegroups",
     "transformations_per_hm_entry": f"{ANYTERIAL_DATASET_BASE}transformations",
+    "transformations_per_it_number": f"{ANYTERIAL_DATASET_BASE}transformations",
 }
 
 
@@ -496,10 +497,17 @@ def _provider_entrytype_for_field(field: str) -> str | None:
     unscoped compatibility, while collection-scoped contexts pass an explicit
     entry type when they need point-group meanings.
     """
-    for candidate in ("spacegroups", "pointgroups"):
+    for candidate in ("spacegroups", "pointgroups", "transformations"):
         if field in _provider_fields(candidate):
             return candidate
     return None
+
+
+def _provider_field_iri_for_scope(field: str, preferred_entrytype: str | None = None) -> str:
+    """Return a provider IRI, preferring one scoped entry type when available."""
+    if preferred_entrytype is not None and field in _provider_fields(preferred_entrytype):
+        return _provider_field_iri(field, preferred_entrytype)
+    return _provider_field_iri(field)
 
 
 def _inject_collection_terms(context: dict | list, collections: dict[str, object]):
@@ -517,7 +525,9 @@ def _inject_collection_terms(context: dict | list, collections: dict[str, object
             if scoped_fields is None:
                 term["@context"] = _entrytype_context(entrytype)
             else:
-                term["@context"] = {field: _provider_field_iri(field, entrytype) for field in sorted(scoped_fields)}
+                term["@context"] = {
+                    field: _provider_field_iri_for_scope(field, entrytype) for field in sorted(scoped_fields)
+                }
         else:
             scoped_context = _collection_scoped_context(value, entrytype)
             if scoped_context:
@@ -551,18 +561,18 @@ def _collection_scoped_context(value, entrytype: str | None = None) -> dict[str,
     """Build a scoped term map for fields emitted inside one collection."""
     out: dict[str, str] = {}
     for field in sorted(_collection_item_field_names(value)):
-        if entrytype is not None and field in _provider_fields(entrytype):
-            out[field] = _provider_field_iri(field, entrytype)
-        else:
+        provider_entrytype = entrytype if entrytype is not None and field in _provider_fields(entrytype) else None
+        if provider_entrytype is None:
             provider_entrytype = _provider_entrytype_for_field(field)
-            if provider_entrytype is not None:
-                out[field] = _provider_field_iri(field, provider_entrytype)
+        if provider_entrytype is not None:
+            out[field] = _provider_field_iri(field, provider_entrytype)
     return out
 
 
 ANYTERIAL_PROPERTY_BASES = {
     "spacegroups": "https://schemas.anyterial.se/defs/v0.1/properties/spacegroups/",
     "pointgroups": "https://schemas.anyterial.se/defs/v0.1/properties/pointgroups/",
+    "transformations": "https://schemas.anyterial.se/defs/v0.1/properties/transformations/",
 }
 ANYTERIAL_SYMMETRY_PROPERTY_BASE = ANYTERIAL_PROPERTY_BASES["spacegroups"]
 
@@ -585,7 +595,7 @@ def _provider_fields(entrytype: str) -> frozenset[str]:
 @functools.lru_cache(maxsize=1)
 def _provider_symmetry_fields() -> frozenset[str]:
     """Return all field names defined by the Anyterial symmetry entry types."""
-    return _provider_fields("spacegroups") | _provider_fields("pointgroups")
+    return _provider_fields("spacegroups") | _provider_fields("pointgroups") | _provider_fields("transformations")
 
 
 def _provider_field_iri(field: str, entrytype: str | None = None) -> str:
@@ -593,16 +603,16 @@ def _provider_field_iri(field: str, entrytype: str | None = None) -> str:
 
     When an entry type is provided, the term is resolved in that entry-type
     namespace. Without an entry type, space-group definitions are preferred for
-    backwards-compatible top-level contexts; point-group-only terms use the
-    point-group namespace. Shared names are disambiguated in combined documents
-    through JSON-LD 1.1 scoped contexts on the ``spacegroups`` and
-    ``pointgroups`` collection terms.
+    backwards-compatible top-level contexts; point-group-only and
+    transformation-only terms use their own namespaces. Shared names are
+    disambiguated in combined documents through JSON-LD 1.1 scoped contexts on
+    the collection terms.
     """
     if entrytype is not None:
         if field in _provider_fields(entrytype):
             return f"{ANYTERIAL_PROPERTY_BASES[entrytype]}{field}"
         raise KeyError(f"No Anyterial {entrytype} property definition for field: {field}")
-    for candidate in ("spacegroups", "pointgroups"):
+    for candidate in ("spacegroups", "pointgroups", "transformations"):
         if field in _provider_fields(candidate):
             return f"{ANYTERIAL_PROPERTY_BASES[candidate]}{field}"
     raise KeyError(f"No Anyterial property definition for field: {field}")
