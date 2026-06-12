@@ -48,9 +48,7 @@ def load_json(path: Path | str):
             return _maximal_subgroup_records_to_map(data["maximal_subgroup_relations"])
         if len(data) == 1 and "transformations_per_hm_entry" in data:
             return {
-                "transformations_per_hm_entry": _records_to_keyed_map(
-                    data["transformations_per_hm_entry"], "hm_entry"
-                )
+                "transformations_per_hm_entry": _records_to_keyed_map(data["transformations_per_hm_entry"], "hm_entry")
             }
         if len(data) == 1 and "transformations_per_it_number" in data:
             return {

@@ -993,7 +993,6 @@ def _format_symops(rotations: np.ndarray, op_infos: list[dict]) -> list[dict]:
                     "det": det,
                     "is_orthogonal": True,
                     "rot_type": _rot_type_str(info["rot_type"]),
-                    "is_proper": det > 0,
                     "axis": info["ev"],
                     "sense": info["sense"],
                 }

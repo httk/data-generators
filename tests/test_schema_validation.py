@@ -84,9 +84,9 @@ def test_schema_validator_rejects_type_change(tmp_path: Path) -> None:
 
     dataset = _load_json_gz(temp_data)
     spacegroup = dataset["data"]["spacegroups"][0]
-    original_value = spacegroup["centering_translations_xyz"][0]
+    original_value = spacegroup["centering_translations"][0][0]
     assert isinstance(original_value, str)
-    spacegroup["centering_translations_xyz"][0] = 0.0
+    spacegroup["centering_translations"][0][0] = 0.0
     _write_json_gz(temp_data, dataset)
 
     validation_result = _run_validator(data_dir, schema_dir)

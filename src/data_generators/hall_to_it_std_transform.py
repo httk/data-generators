@@ -6,8 +6,7 @@ stored Hall entry:
     {
       "<from_hall_entry>": {
         "it_number": <int>,
-        "to_hall": "<reference_hall_entry>",
-        "to_hall_symbol": "<reference Hall symbol with spaces>",
+        "to_hall_entry": "<reference_hall_entry>",
         "index": 1,
         "affine_transformation": {
           "matrix": [["<frac>", ...], ...],
@@ -89,8 +88,7 @@ def build_hall_to_it_std_transform(symmetry_basics: dict, std_to_hall: dict) -> 
             {
                 "hall_entry": from_hall_key,
                 "it_number": it_number,
-                "to_hall": to_hall_key,
-                "to_hall_symbol": to_hall_symbol,
+                "to_hall_entry": to_hall_key,
                 "index": 1,
                 "matrix": _transform_P(identity, T_G_inv, T_H),
                 "vector": _transform_p(zero, T_G_inv, t_G, identity, t_H),

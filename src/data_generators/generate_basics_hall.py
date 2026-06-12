@@ -271,8 +271,7 @@ def _homogeneous_from_affine_transformation(item):
     matrix = item["matrix"]
     vector = item["vector"]
     return [
-        [Fraction(str(matrix[row][col])) for col in range(3)] + [Fraction(str(vector[row]))]
-        for row in range(3)
+        [Fraction(str(matrix[row][col])) for col in range(3)] + [Fraction(str(vector[row]))] for row in range(3)
     ] + [[Fraction(0), Fraction(0), Fraction(0), Fraction(1)]]
 
 
@@ -282,10 +281,6 @@ def _orbit_xyz(orbit):
 
 def _format_vector(vec):
     return [_frac_string(value) for value in vec]
-
-
-def _format_vector_xyz(vec):
-    return ",".join(_frac_string(value) for value in vec)
 
 
 def _format_cctbx_fraction_vector(value):
@@ -2567,10 +2562,7 @@ def wyckoff_for_hall(hall_key, sgi):
             "hasfreedom": hasfreedom,
             "first_orbit_ita": first_orbit_ita,
             "first_orbit": first_orbit_ita,
-            "orbit": [
-                _affine_transformation_from_homogeneous(aff, xyz)
-                for aff, xyz in zip(orbit_affine, orbit_xyz)
-            ],
+            "orbit": [_affine_transformation_from_homogeneous(aff, xyz) for aff, xyz in zip(orbit_affine, orbit_xyz)],
         }
 
     # --- Special case: SG 224:2 (-p_4bc_2bc_3) ---
@@ -2626,8 +2618,7 @@ def _flip_sg98_wp_e(wp_e):
     # Flip x ↔ -x in xyz strings, then apply the same permutation as the affine sort
     flipped_xyz = [",".join(_flip_x_sign(c) for c in item["xyz"].split(",")) for item in wp_e["orbit"]]
     wp_e["orbit"] = [
-        _affine_transformation_from_homogeneous(affine, flipped_xyz[orig_idx])
-        for orig_idx, affine in sorted_pairs
+        _affine_transformation_from_homogeneous(affine, flipped_xyz[orig_idx]) for orig_idx, affine in sorted_pairs
     ]
 
     # Move "-x,x,0" to position 0 to preserve first_orbit_ita convention
@@ -2796,6 +2787,7 @@ LAUE_CLASS_TO_CRYSTAL_SYSTEM = {
     "m-3m": "cubic",
 }
 
+
 def _symop_affine_matrix(s):
     vals = s.r().as_double()
     return [[str(int(round(vals[3 * i + j]))) for j in range(3)] for i in range(3)]
@@ -2833,19 +2825,6 @@ def _extract_symops(sg):
         )
     ops.sort(key=lambda op: op["affine_transformation"]["xyz"])
     return ops
-
-
-def _split_symops_xyz(ops):
-    """Split xyz strings from symop payloads.
-
-    Returns ``(payload_without_xyz, xyz_strings)`` in the same order.
-    """
-    payload = []
-    xyz_list = []
-    for op in ops:
-        xyz_list.append(op["affine_transformation"]["xyz"])
-        payload.append(op)
-    return payload, xyz_list
 
 
 def _extract_symops_representative(sg):
@@ -3139,13 +3118,10 @@ def extract_sg_properties(sgi):
     ss = sgtbx.structure_seminvariants(sg)
     eucl_sg = sg_type.expand_addl_generators_of_euclidean_normalizer(True, True)
     centering_offsets = _centering_offsets(sg)
-    extracted_symops = _extract_symops(sg)
-    symops, symops_xyz = _split_symops_xyz(extracted_symops)
-    symops_mod_centering, symops_mod_centering_xyz = _split_symops_xyz(
-        _factorize_symops_by_offsets(extracted_symops, centering_offsets)
-    )
-    symops_representative, symops_representative_xyz = _split_symops_xyz(_extract_symops_representative(sg))
-    symops_generators, symops_generators_xyz = _split_symops_xyz(_extract_symops_generators(sg))
+    symops = _extract_symops(sg)
+    symops_mod_centering = _factorize_symops_by_offsets(symops, centering_offsets)
+    symops_representative = _extract_symops_representative(sg)
+    symops_generators = _extract_symops_generators(sg)
 
     universal_hm = sg_type.universal_hermann_mauguin_symbol()
     setting = _extract_setting_from_universal_hm(universal_hm)
@@ -3195,19 +3171,14 @@ def extract_sg_properties(sgi):
         ),
         # Full symmetry operations
         "symops": symops,
-        "symops_xyz": symops_xyz,
         # Centring offsets used to factorize Wyckoff orbits
         "centering_translations": [_format_vector(vec) for vec in centering_offsets],
-        "centering_translations_xyz": [_format_vector_xyz(vec) for vec in centering_offsets],
         # Symmetry operations modulo centring translations
         "symops_mod_centering": symops_mod_centering,
-        "symops_mod_centering_xyz": symops_mod_centering_xyz,
         # Representative symmetry operations (one per coset of centering translations)
         "symops_representative": symops_representative,
-        "symops_representative_xyz": symops_representative_xyz,
         # Minimal generating subset of the full symmetry operations
         "symops_generators": symops_generators,
-        "symops_generators_xyz": symops_generators_xyz,
         # Harker planes (Patterson map)
         "harker_planes": _extract_harker_planes(sg),
         # Structure seminvariants
@@ -3590,9 +3561,7 @@ def main():
         for hm_entry in [entry["hm_entry"], *entry.get("hm_entry_aliases", [])]:
             previous = index_hm_entry_to_spacegroups.setdefault(hm_entry, index)
             if previous != index:
-                raise RuntimeError(
-                    f"Conflicting spacegroup index for hm_entry {hm_entry!r}: " f"{previous} vs {index}"
-                )
+                raise RuntimeError(f"Conflicting spacegroup index for hm_entry {hm_entry!r}: " f"{previous} vs {index}")
     index_setting_it_nc_to_spacegroups = {}
     for index, entry in enumerate(spacegroups):
         for setting_it_nc in [entry["setting_it_nc"], *entry.get("setting_it_nc_aliases", [])]:

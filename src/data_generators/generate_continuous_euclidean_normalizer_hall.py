@@ -237,7 +237,7 @@ def _primitive_integer_vector(v: list[Fraction]) -> list[int]:
 
 
 def _continuous_normalizer_payload(hall_key: str, entry: dict) -> dict:
-    symops_xyz = entry.get("symops_xyz", [])
+    symops_xyz = [op["affine_transformation"]["xyz"] for op in entry.get("symops", [])]
     rots_from_basics = _unique_rotations(symops_xyz)
     rots_from_cctbx = _unique_rotations_cctbx(hall_key)
 

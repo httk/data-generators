@@ -20,7 +20,6 @@ Output shape::
             "hm_entry": "<hm_entry>",
             "hall_entry": "<hall_entry>",
             "centering_translations": [ ... ],
-            "centering_translations_xyz": [ ... ],
             "euclidean_normalizer": { ... },
             "hall_to_it_std_transform": { ... },
             "orthogonal_affine_normalizer": { ... },
@@ -129,10 +128,6 @@ def _format_vector(vec: tuple[Fraction, Fraction, Fraction]) -> list[str]:
     return [_frac_string(value) for value in vec]
 
 
-def _format_vector_xyz(vec: tuple[Fraction, Fraction, Fraction]) -> str:
-    return ",".join(_frac_string(value) for value in vec)
-
-
 def _format_cctbx_fraction_vector(value) -> list[str]:
     return [part.strip() for part in str(value).split(",")]
 
@@ -187,10 +182,6 @@ def _factorize_symops_by_offsets(ops: list[dict], offsets: list[tuple[Fraction, 
         for group in classes
     ]
     return sorted(factorized_ops, key=lambda op: op["affine_transformation"]["xyz"])
-
-
-def _symops_xyz(ops: list[dict]) -> list[str]:
-    return [op["affine_transformation"]["xyz"] for op in ops]
 
 
 def _frac_matvec(R: np.ndarray, v: np.ndarray) -> np.ndarray:
@@ -557,11 +548,9 @@ def _extract_for_hall(hall_key: str) -> tuple[dict, dict, dict, dict]:
         "n_linear_parts": len(eucl_linear_parts),
         "symops": eucl_symops,
         "symops_mod_centering": eucl_symops_mod_centering,
-        "symops_mod_centering_xyz": _symops_xyz(eucl_symops_mod_centering),
     }
     centering_payload = {
         "centering_translations": [_format_vector(vec) for vec in centering_offsets],
-        "centering_translations_xyz": [_format_vector_xyz(vec) for vec in centering_offsets],
     }
     orthogonal_payload = _affine_payload_from_candidates(
         ops=ops,
@@ -731,7 +720,6 @@ def main():
                 "hm_entry": hm_entry,
                 "hall_entry": hk,
                 "centering_translations": centering_output[hk]["centering_translations"],
-                "centering_translations_xyz": centering_output[hk]["centering_translations_xyz"],
                 "euclidean_normalizer": euclidean_output[hk],
                 "hall_to_it_std_transform": hall_to_it_std_transform[hk],
                 "orthogonal_affine_normalizer": orthogonal_affine_output[hk],
