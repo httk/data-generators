@@ -31,6 +31,7 @@ import spgrep
 
 from data_generators.affine_transformation import wrap_op
 from data_generators.json_io import resolve_output_path, write_jsonld_entries
+from data_generators.symmetry_helpers import rot_type_str as _rot_type_str
 
 # ---------------------------------------------------------------------------
 # Point group metadata
@@ -196,7 +197,7 @@ for hm, sg_num in pg_reps.items():
         rotations.append(mat)
         info = r.info()
         op_infos.append({
-            "type": info.type(),
+            "rot_type": info.type(),
             "ev": list(info.ev()),
             "sense": info.sense(),
         })
@@ -283,7 +284,7 @@ def _classify_class(
     info = op_infos[rep]
     size = len(members)
     prefix = str(size) if size > 1 else ""
-    op_type = info["type"]
+    op_type = info["rot_type"]
     ev = np.array(info["ev"], dtype=float)
     norm_ev = np.linalg.norm(ev)
     ev_n = ev / norm_ev if norm_ev > 0 else ev
@@ -387,7 +388,7 @@ def _find_principal_axis(op_infos: list[dict]) -> np.ndarray:
     best_order = 0
     best_ev = np.array([0.0, 0.0, 1.0])
     for info in op_infos:
-        t = info["type"]
+        t = info["rot_type"]
         if t > best_order:
             best_order = t
             best_ev = np.array(info["ev"], dtype=float)
@@ -991,7 +992,7 @@ def _format_symops(rotations: np.ndarray, op_infos: list[dict]) -> list[dict]:
                     "xyz": xyz,
                     "det": det,
                     "is_orthogonal": True,
-                    "type": info["type"],
+                    "rot_type": _rot_type_str(info["rot_type"]),
                     "is_proper": det > 0,
                     "axis": info["ev"],
                     "sense": info["sense"],

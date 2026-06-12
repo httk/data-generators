@@ -83,10 +83,10 @@ Important `spacegroups` fields:
   renderings of `asu_str`.
 - `centering_translations`, `centering_translations_xyz`: centring translations used to
   factorize Wyckoff orbits, with `(0,0,0)` first.
-- `wyckoff`: Wyckoff positions. Each position keeps the full orbit in
-  `orbit_affine`/`orbit_xyz` and also includes
-  `orbit_mod_centering_affine`/`orbit_mod_centering_xyz`, where centring-equivalent
-  orbit members are represented once and expanded by `centering_translations`.
+- `wyckoff`: Wyckoff positions. Each position keeps the full orbit in `orbit`
+  as affine transformations from Wyckoff parameters to coordinates and also
+  includes `orbit_mod_centering`, where centring-equivalent orbit members are
+  represented once and expanded by `centering_translations`.
 - `wyckoff_sets`: normalizer-related Wyckoff-position sets.
 
 The `pointgroups` map is keyed by Hermann-Mauguin point-group symbol and

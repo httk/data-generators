@@ -45,6 +45,10 @@ clean:
 $(BUILD_DATA_DIR):
 	mkdir -p $(BUILD_DATA_DIR)
 
+# Legacy datafile, intentionally NOT part of the `data` target. It is kept only
+# to feed a legacy downstream system and must be built on demand:
+#   make data/spgpinfo_sitesym_orbits_affine.json.gz
+# Do not add it to `data` or treat it as part of the current public interface.
 data/spgpinfo_sitesym_orbits_affine.json.gz:
 	cd data && $(RUN_MODULE) data_generators.cctbx_to_orbits_affine
 

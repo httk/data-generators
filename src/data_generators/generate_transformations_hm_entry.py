@@ -69,23 +69,12 @@ from data_generators.json_io import (
     std_to_hall_from_symmetry_basics,
     write_jsonld_collections,
 )
+from data_generators.symmetry_helpers import centering_offsets as _centering_offsets
+from data_generators.symmetry_helpers import rot_type_str as _rot_type_str
 
 _GEN_DIR = Path(__file__).resolve().parent
 _ROOT = _GEN_DIR.parents[1]
 _DATA_DIR = _ROOT / "data"
-
-_ROT_TYPE_LABELS = {
-    1: "1",
-    -1: "-1",
-    2: "2",
-    -2: "m",
-    3: "3",
-    -3: "-3",
-    4: "4",
-    -4: "-4",
-    6: "6",
-    -6: "-6",
-}
 
 _SYSTEM_ORDER = [
     "triclinic",
@@ -128,32 +117,12 @@ def _build_bounded_unimodular_matrices(max_abs_entry: int) -> list[np.ndarray]:
     return result
 
 
-def _rot_type_str(r_type):
-    return _ROT_TYPE_LABELS.get(r_type, str(r_type))
-
-
 def _frac_str(num: int, den: int) -> str:
     return str(Fraction(int(num), int(den)))
 
 
 def _frac_string(value: Fraction) -> str:
     return str(Fraction(value))
-
-
-def _centering_offsets(sg) -> list[tuple[Fraction, Fraction, Fraction]]:
-    """Return centring translations as exact vectors, keeping cctbx order."""
-    offsets: list[tuple[Fraction, Fraction, Fraction]] = []
-    seen = set()
-    for tr in sg.ltr():
-        den = tr.den()
-        vec = tuple(Fraction(int(n), int(den)) % 1 for n in tr.num())
-        if vec not in seen:
-            seen.add(vec)
-            offsets.append(vec)
-    zero = (Fraction(0), Fraction(0), Fraction(0))
-    if zero in seen and offsets[0] != zero:
-        offsets = [zero] + [vec for vec in offsets if vec != zero]
-    return offsets
 
 
 def _format_vector(vec: tuple[Fraction, Fraction, Fraction]) -> list[str]:

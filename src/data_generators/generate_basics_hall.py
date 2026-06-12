@@ -35,7 +35,7 @@ from cctbx.sgtbx import harker
 import numpy as np
 import spglib
 
-from data_generators.affine_transformation import wrap_op
+from data_generators.affine_transformation import make_affine_transformation, wrap_op
 from data_generators.asu import extract_bounded_asu
 from data_generators.asu_branch_feasibility import first_orbit_index_hitting_asu
 from data_generators.json_io import (
@@ -44,6 +44,8 @@ from data_generators.json_io import (
     write_jsonld_collections,
 )
 from data_generators.spglib_default_settings import SPGLIB_SETTINGS
+from data_generators.symmetry_helpers import centering_offsets as _centering_offsets
+from data_generators.symmetry_helpers import rot_type_str as _rot_type_str
 
 _SIGNED_PERMUTATION_CB_OPS = tuple(
     (
@@ -251,34 +253,31 @@ def _affine_sort_key(aff):
     return tuple((x.numerator, x.denominator) for row in aff for x in row)
 
 
-def _canonicalize_and_sort_affines(affines):
-    """Canonicalize translations to [0,1) and sort deterministically."""
-    canon = [_canonicalize_affine(a) for a in affines]
-    return sorted(canon, key=_affine_sort_key)
-
-
 def _serialize_affine(aff):
     return [[_frac_string(value) for value in row] for row in aff]
 
 
-def _deserialize_affine(aff):
-    return [[Fraction(str(value)) for value in row] for row in aff]
+def _affine_transformation_from_homogeneous(aff, xyz):
+    """Convert an exact 4x4 homogeneous affine map to the public 3x3+3-vector shape."""
+    serialized = _serialize_affine(aff)
+    return make_affine_transformation(
+        [row[:3] for row in serialized[:3]],
+        [row[3] for row in serialized[:3]],
+        xyz=xyz,
+    )
 
 
-def _centering_offsets(sg):
-    """Return centring translations as exact vectors, keeping cctbx order."""
-    offsets = []
-    seen = set()
-    for tr in sg.ltr():
-        den = tr.den()
-        vec = tuple(Fraction(int(n), int(den)) % 1 for n in tr.num())
-        if vec not in seen:
-            seen.add(vec)
-            offsets.append(vec)
-    zero = (Fraction(0), Fraction(0), Fraction(0))
-    if zero in seen and offsets[0] != zero:
-        offsets = [zero] + [vec for vec in offsets if vec != zero]
-    return offsets
+def _homogeneous_from_affine_transformation(item):
+    matrix = item["matrix"]
+    vector = item["vector"]
+    return [
+        [Fraction(str(matrix[row][col])) for col in range(3)] + [Fraction(str(vector[row]))]
+        for row in range(3)
+    ] + [[Fraction(0), Fraction(0), Fraction(0), Fraction(1)]]
+
+
+def _orbit_xyz(orbit):
+    return [item["xyz"] for item in orbit]
 
 
 def _format_vector(vec):
@@ -308,17 +307,16 @@ def _vector_delta(a, b):
 def _factorize_orbit_by_offsets(wp_entry, offsets):
     """Add orbit data modulo centring offsets to one Wyckoff entry.
 
-    The existing ``orbit_affine``/``orbit_xyz`` fields contain the full orbit.
-    The factorized fields keep one representative for each orbit member modulo
-    the centring-translation offsets listed in the parent space-group entry.
+    The existing ``orbit`` field contains the full orbit. The factorized field
+    keeps one representative for each orbit member modulo the
+    centring-translation offsets listed in the parent space-group entry.
     """
     offset_set = set(offsets)
     classes = []
-    factorized_affine = []
-    factorized_xyz = []
+    factorized_orbit = []
 
-    for serialized_affine, xyz in zip(wp_entry["orbit_affine"], wp_entry["orbit_xyz"]):
-        affine = _deserialize_affine(serialized_affine)
+    for orbit_item in wp_entry["orbit"]:
+        affine = _homogeneous_from_affine_transformation(orbit_item)
         linear = _linear_key(affine)
         translation = _translation_vector(affine)
 
@@ -329,11 +327,9 @@ def _factorize_orbit_by_offsets(wp_entry, offsets):
                 break
         else:
             classes.append((linear, translation))
-            factorized_affine.append(serialized_affine)
-            factorized_xyz.append(xyz)
+            factorized_orbit.append(orbit_item)
 
-    wp_entry["orbit_mod_centering_affine"] = factorized_affine
-    wp_entry["orbit_mod_centering_xyz"] = factorized_xyz
+    wp_entry["orbit_mod_centering"] = factorized_orbit
 
 
 def _symop_linear_key(op):
@@ -2403,7 +2399,7 @@ def fmt_orbit_row(sol, forms, k):
 
 
 # ---------------------------------------------------------------------------
-# Extended Wyckoff extraction: affines + full orbit_xyz strings
+# Extended Wyckoff extraction: affine maps + full orbit xyz strings
 # ---------------------------------------------------------------------------
 
 
@@ -2417,6 +2413,7 @@ def simplify_wyckoff(wp, sg):
         special_op convention.
     orbit_affine : list of 4×4 Fraction lists
         Affine matrices for each orbit position, canonicalized and sorted.
+        The generator serializes these as `orbit` affine_transformation items;
         orbit_affine[0] corresponds to first_orbit_ita.
     hasfreedom : list of bool, length 3
         True for each of (x, y, z) that introduces a new free parameter.
@@ -2570,8 +2567,10 @@ def wyckoff_for_hall(hall_key, sgi):
             "hasfreedom": hasfreedom,
             "first_orbit_ita": first_orbit_ita,
             "first_orbit": first_orbit_ita,
-            "orbit_affine": [_serialize_affine(aff) for aff in orbit_affine],
-            "orbit_xyz": orbit_xyz,
+            "orbit": [
+                _affine_transformation_from_homogeneous(aff, xyz)
+                for aff, xyz in zip(orbit_affine, orbit_xyz)
+            ],
         }
 
     # --- Special case: SG 224:2 (-p_4bc_2bc_3) ---
@@ -2613,40 +2612,37 @@ def _flip_sg98_wp_e(wp_e):
     wp_e["first_orbit"] = "-x,x,0"
 
     # Flip x-column (column 0) in all affine matrices
-    for aff in wp_e["orbit_affine"]:
+    for item in wp_e["orbit"]:
+        aff = _homogeneous_from_affine_transformation(item)
         for row in range(3):
-            aff[row][0] = _frac_string(-Fraction(str(aff[row][0])))
+            aff[row][0] = -aff[row][0]
+        item["matrix"] = [row[:3] for row in _serialize_affine(aff)[:3]]
 
-    # Sort affines while tracking the permutation so orbit_xyz can be reordered to match
-    frac_affines = [[[Fraction(str(v)) for v in row] for row in aff] for aff in wp_e["orbit_affine"]]
+    # Sort affines while tracking the permutation so xyz strings can be reordered to match
+    frac_affines = [_homogeneous_from_affine_transformation(item) for item in wp_e["orbit"]]
     canon_affines = [_canonicalize_affine(a) for a in frac_affines]
     sorted_pairs = sorted(enumerate(canon_affines), key=lambda p: _affine_sort_key(p[1]))
-    perm = [orig_idx for orig_idx, _ in sorted_pairs]
-    wp_e["orbit_affine"] = [_serialize_affine(a) for _, a in sorted_pairs]
 
-    # Flip x ↔ -x in orbit_xyz strings, then apply the same permutation as the affine sort
-    flipped_xyz = [",".join(_flip_x_sign(c) for c in s.split(",")) for s in wp_e["orbit_xyz"]]
-    wp_e["orbit_xyz"] = [flipped_xyz[i] for i in perm]
+    # Flip x ↔ -x in xyz strings, then apply the same permutation as the affine sort
+    flipped_xyz = [",".join(_flip_x_sign(c) for c in item["xyz"].split(",")) for item in wp_e["orbit"]]
+    wp_e["orbit"] = [
+        _affine_transformation_from_homogeneous(affine, flipped_xyz[orig_idx])
+        for orig_idx, affine in sorted_pairs
+    ]
 
     # Move "-x,x,0" to position 0 to preserve first_orbit_ita convention
-    idx = next((i for i, s in enumerate(wp_e["orbit_xyz"]) if s == "-x,x,0"), None)
+    idx = next((i for i, item in enumerate(wp_e["orbit"]) if item["xyz"] == "-x,x,0"), None)
     if idx is not None and idx != 0:
-        wp_e["orbit_xyz"] = [wp_e["orbit_xyz"][idx]] + [s for i, s in enumerate(wp_e["orbit_xyz"]) if i != idx]
-        wp_e["orbit_affine"] = [wp_e["orbit_affine"][idx]] + [a for i, a in enumerate(wp_e["orbit_affine"]) if i != idx]
+        wp_e["orbit"] = [wp_e["orbit"][idx]] + [item for i, item in enumerate(wp_e["orbit"]) if i != idx]
 
 
 def _choose_asu_first_orbit(wp_entry, direct_space_asu):
-    idx = first_orbit_index_hitting_asu(wp_entry["orbit_xyz"], direct_space_asu)
+    idx = first_orbit_index_hitting_asu(_orbit_xyz(wp_entry["orbit"]), direct_space_asu)
     if idx is None:
         raise ValueError(f"No orbit member for {wp_entry['first_orbit_ita']!r} intersects the canonical ASU")
     if idx != 0:
-        wp_entry["orbit_xyz"] = (
-            [wp_entry["orbit_xyz"][idx]] + wp_entry["orbit_xyz"][:idx] + wp_entry["orbit_xyz"][idx + 1 :]
-        )
-        wp_entry["orbit_affine"] = (
-            [wp_entry["orbit_affine"][idx]] + wp_entry["orbit_affine"][:idx] + wp_entry["orbit_affine"][idx + 1 :]
-        )
-    wp_entry["first_orbit"] = wp_entry["orbit_xyz"][0]
+        wp_entry["orbit"] = [wp_entry["orbit"][idx]] + wp_entry["orbit"][:idx] + wp_entry["orbit"][idx + 1 :]
+    wp_entry["first_orbit"] = wp_entry["orbit"][0]["xyz"]
 
 
 # ---------------------------------------------------------------------------
@@ -2799,24 +2795,6 @@ LAUE_CLASS_TO_CRYSTAL_SYSTEM = {
     "m-3": "cubic",
     "m-3m": "cubic",
 }
-
-_ROT_TYPE_LABELS = {
-    1: "1",
-    -1: "-1",
-    2: "2",
-    -2: "m",
-    3: "3",
-    -3: "-3",
-    4: "4",
-    -4: "-4",
-    6: "6",
-    -6: "-6",
-}
-
-
-def _rot_type_str(r_type):
-    return _ROT_TYPE_LABELS.get(r_type, str(r_type))
-
 
 def _symop_affine_matrix(s):
     vals = s.r().as_double()
