@@ -119,12 +119,19 @@ def _cb_op_matrices(hall_symbol):
     cb_op = sgi.change_of_basis_op_to_reference_setting()
 
     def _extract(c):
+        # Use the exact integer numerators and the operator's own denominators
+        # rather than re-quantizing floats. Change-of-basis operators do not use
+        # the symmetry-operation translation base of 12 (cctbx stores them with a
+        # larger base, e.g. 144), so any hardcoded denominator silently corrupts
+        # shifts such as 1/8 that are not representable on that grid.
         r_mx = c.r()
+        r_num = r_mx.num()
         r_den = r_mx.den()
-        r_vals = r_mx.as_double()  # already divided by r_den; multiply back for int
-        T = [[Fraction(round(r_vals[3 * i + j] * r_den), r_den) for j in range(3)] for i in range(3)]
-        t_vals = c.t().as_double()  # stored with denominator 12 in cctbx
-        t = [Fraction(round(x * 12), 12) for x in t_vals]
+        T = [[Fraction(int(r_num[3 * i + j]), r_den) for j in range(3)] for i in range(3)]
+        t_vec = c.t()
+        t_num = t_vec.num()
+        t_den = t_vec.den()
+        t = [Fraction(int(t_num[i]), t_den) for i in range(3)]
         return T, t
 
     T, t = _extract(cb_op.c())
