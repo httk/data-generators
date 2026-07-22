@@ -1186,7 +1186,13 @@ def main():
         result[hm] = entry
 
     out_path = resolve_output_path(args.output, "point_group_basics", args.pretty)
-    write_jsonld_entries(out_path, result, pretty=args.pretty, ensure_ascii=False)
+    write_jsonld_entries(
+        out_path,
+        result,
+        pretty=args.pretty,
+        ensure_ascii=False,
+        dataset_type="pointgroups",
+    )
     print(f"Wrote {out_path} ({len(result)} point groups)")
 
 

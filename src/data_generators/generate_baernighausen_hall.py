@@ -337,7 +337,13 @@ def main():
             )
 
     print(f"\nWriting {out_path} ...", flush=True)
-    write_jsonld_entries(out_path, output, pretty=args.pretty, ensure_ascii=False)
+    write_jsonld_entries(
+        out_path,
+        output,
+        pretty=args.pretty,
+        ensure_ascii=False,
+        dataset_type="transformations",
+    )
 
     elapsed = time.monotonic() - t0
     print(

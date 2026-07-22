@@ -73,7 +73,13 @@ def main():
         out[ita] = hall_cont[hall]
 
     out_path = resolve_output_path(args.output, "continuous_euclidean_normalizer_std", args.pretty)
-    write_jsonld_entries(out_path, out, pretty=args.pretty, ensure_ascii=False)
+    write_jsonld_entries(
+        out_path,
+        out,
+        pretty=args.pretty,
+        ensure_ascii=False,
+        dataset_type="transformations",
+    )
     print(f"Wrote {out_path} ({len(out)} ITA entries)")
 
 

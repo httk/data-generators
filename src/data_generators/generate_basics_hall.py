@@ -14,12 +14,12 @@ handled in the symbol pipeline. Duplicate SG 68 iterator names are still kept
 as aliases when cctbx exposes multiple names for the same Hall key; the older
 cctbx-derived legacy alias injection path is currently disabled.
 
-The JSON-LD output stores space groups under top-level ``spacegroups`` as an
-ordered list, with top-level ``index_hall_entry_to_spacegroups`` mapping Hall
-entries in computer notation (e.g. 'p_1', '-p_2y', 'c_-2yc') to list indices.
+The JSON-LD output stores space groups under ``data.spacegroups`` as an ordered
+list, with ``indicies.index_hall_entry_to_spacegroups`` mapping Hall entries in
+computer notation (e.g. 'p_1', '-p_2y', 'c_-2yc') to list indices.
 It also stores IT-number keyed indices for the IT standard reference setting
 and the default spglib Hall setting.
-It also contains top-level ``pointgroups`` as an ordered list.
+It also contains ``data.pointgroups`` as an ordered list.
 """
 
 import argparse

@@ -142,6 +142,21 @@ def context_entry(root_context: Mapping[str, Any], field_name: str, schema_base:
     return None
 
 
+def payload_context(root_context: Mapping[str, Any]) -> Mapping[str, Any]:
+    """Return the context scoped to fields directly below top-level ``data``.
+
+    Current datasets represent ``data`` as an RDF type map. Older generated
+    files placed payload collection terms directly in the root context, which
+    remains supported so their schemas can still be inspected.
+    """
+    data_term = root_context.get("data")
+    if isinstance(data_term, Mapping):
+        scoped_context = data_term.get("@context")
+        if isinstance(scoped_context, Mapping):
+            return scoped_context
+    return root_context
+
+
 def schema_for_payload_field(
     root_context: Mapping[str, Any],
     field_name: str,
@@ -342,8 +357,9 @@ def build_schema_with_data_wrapper(
         raise ValueError("Input file must contain a top-level 'data' object.")
 
     properties = metadata_properties()
+    data_context = payload_context(root_context)
     properties["data"] = build_data_schema(
-        root_context=root_context,
+        root_context=data_context,
         payload=payload,
         schema_base=schema_base,
         allow_unknown_payload_properties=allow_unknown_payload_properties,

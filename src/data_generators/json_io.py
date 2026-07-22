@@ -427,6 +427,7 @@ def _dataset_stem(path: Path | str) -> str:
 
 def _context_with_metadata_prefixes(context: dict | list | None):
     meta_ctx = {
+        "@version": 1.1,
         "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
         "dcterms": "http://purl.org/dc/terms/",
         "dcat": "http://www.w3.org/ns/dcat#",
@@ -481,7 +482,10 @@ _SCOPED_COLLECTION_FIELDS = {
 
 ANYTERIAL_DATASET_BASE = "https://schemas.anyterial.se/defs/v0.1/datasets/"
 ANYTERIAL_DATASET_COLLECTIONS = {
+    "affine_normalizer_coset_data": f"{ANYTERIAL_DATASET_BASE}transformations",
+    "maximal_subgroup_relations": f"{ANYTERIAL_DATASET_BASE}transformations",
     "pointgroups": f"{ANYTERIAL_DATASET_BASE}pointgroups",
+    "spacegroup_symbols": f"{ANYTERIAL_DATASET_BASE}spacegroups",
     "spacegroups": f"{ANYTERIAL_DATASET_BASE}spacegroups",
     "transformations_per_hm_entry": f"{ANYTERIAL_DATASET_BASE}transformations",
     "transformations_per_it_number": f"{ANYTERIAL_DATASET_BASE}transformations",
@@ -508,15 +512,36 @@ def _provider_field_iri_for_scope(field: str, preferred_entrytype: str | None = 
     return _provider_field_iri(field)
 
 
-def _inject_collection_terms(context: dict | list, collections: dict[str, object]):
+def _inject_collection_terms(
+    context: dict | list,
+    collections: dict[str, object],
+    *,
+    dataset_types: dict[str, str] | None = None,
+):
+    """Add payload collections as an RDF type map scoped to ``data``.
+
+    The ``data`` term is an ``rdfs:member`` property with an
+    ``["@type", "@set"]`` container. Consequently, each key directly below
+    ``data`` identifies the RDF class of the corresponding collection items,
+    while the key's scoped context defines the item fields.
+    """
+    dataset_types = dataset_types or {}
     collection_terms = {}
     for k, value in collections.items():
-        entrytype = _provider_entrytype_for_field(k)
+        entrytype = dataset_types.get(k) or _SCOPED_COLLECTION_ENTRYTYPES.get(k)
+        if entrytype is None:
+            entrytype = _provider_entrytype_for_field(k)
+        dataset_iri = ANYTERIAL_DATASET_COLLECTIONS.get(k)
+        if k in dataset_types:
+            dataset_iri = f"{ANYTERIAL_DATASET_BASE}{dataset_types[k]}"
+        if dataset_iri is None:
+            raise KeyError(
+                f"No Anyterial dataset type configured for data collection {k!r}; "
+                "pass dataset_type or add an explicit collection mapping"
+            )
         term: dict[str, Any] = {
-            "@id": (ANYTERIAL_DATASET_COLLECTIONS.get(k) or (_provider_field_iri(k, entrytype) if entrytype else k)),
+            "@id": dataset_iri,
         }
-        if isinstance(value, dict):
-            term["@container"] = "@id"
         if k in _SCOPED_COLLECTION_ENTRYTYPES:
             entrytype = _SCOPED_COLLECTION_ENTRYTYPES[k]
             scoped_fields = _SCOPED_COLLECTION_FIELDS.get(k)
@@ -531,10 +556,16 @@ def _inject_collection_terms(context: dict | list, collections: dict[str, object
             if scoped_context:
                 term["@context"] = scoped_context
         collection_terms[k] = term
+
+    data_term = {
+        "@id": "rdfs:member",
+        "@container": ["@type", "@set"],
+        "@context": collection_terms,
+    }
     if isinstance(context, list):
-        return [*context, collection_terms]
+        return [*context, {"data": data_term}]
     if isinstance(context, dict):
-        return {**context, **collection_terms}
+        return {**context, "data": data_term}
     return context
 
 
@@ -803,8 +834,9 @@ def write_jsonld_entries(
     description: str | None = None,
     dataset_id: str | None = None,
     payload_field: str = "entries",
+    dataset_type: str | None = None,
 ):
-    """Write a JSON-LD wrapper with payload fields under top-level ``data``."""
+    """Write a JSON-LD wrapper with one typed payload under top-level ``data``."""
     payload = _build_jsonld_header(
         path,
         context=context,
@@ -815,6 +847,7 @@ def write_jsonld_entries(
     payload["@context"] = _inject_collection_terms(
         payload["@context"],
         {payload_field: entries},
+        dataset_types=({payload_field: dataset_type} if dataset_type is not None else None),
     )
     payload["data"] = {payload_field: entries}
     write_json(path, payload, pretty=pretty, ensure_ascii=ensure_ascii)
@@ -830,7 +863,7 @@ def write_jsonld_collections(
     description: str | None = None,
     dataset_id: str | None = None,
 ):
-    """Write a JSON-LD wrapper with payload fields under top-level ``data``.
+    """Write a JSON-LD wrapper with typed payload fields below ``data``.
 
     Collections whose names are known index fields are metadata indexes over
     the payload and are written under the top-level ``indicies`` object.

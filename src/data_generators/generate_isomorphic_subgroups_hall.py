@@ -338,7 +338,13 @@ def main():
 
     out_path = resolve_output_path(args.output, str(_DATA_DIR / "isomorphic_subgroups_hall"), args.pretty)
     print(f"Writing {out_path} ...", flush=True)
-    write_jsonld_entries(out_path, output, pretty=args.pretty, ensure_ascii=False)
+    write_jsonld_entries(
+        out_path,
+        output,
+        pretty=args.pretty,
+        ensure_ascii=False,
+        dataset_type="transformations",
+    )
 
     elapsed = time.time() - started
     print(f"Done in {elapsed:.1f}s", flush=True)

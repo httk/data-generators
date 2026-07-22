@@ -29,9 +29,12 @@ Public generated files are written under `data/` as deterministic JSON-LD
 `*.json.gz` documents. Intermediate build products are written under
 `build-data/` and are not part of the public output contract.
 
-JSON-LD headers include explicit terms for all emitted fields. Fields without
-an external schema mapping are declared with project-local
-`urn:data-generators:<field>` IRIs.
+JSON-LD 1.1 headers represent `data` as an `rdfs:member` type map with the
+container `[@type, @set]`. Each field directly below `data` therefore names the
+RDF class of its collection items through an Anyterial dataset IRI. Property
+IRIs for fields inside those items live in the collection term's scoped
+context. Lookup objects under `indicies` are deliberately outside this semantic
+payload and are not OPTIMADE properties.
 
 ### `data/symmetry_basics.json.gz`
 

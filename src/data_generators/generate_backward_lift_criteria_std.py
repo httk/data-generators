@@ -235,7 +235,13 @@ def main():
     out_path = resolve_output_path(args.output, str(_DATA_DIR / "backward_lift_criteria_std"), args.pretty)
 
     print(f"Writing {out_path} ...", flush=True)
-    write_jsonld_entries(out_path, payload, pretty=args.pretty, ensure_ascii=False)
+    write_jsonld_entries(
+        out_path,
+        payload,
+        pretty=args.pretty,
+        ensure_ascii=False,
+        dataset_type="transformations",
+    )
 
     elapsed = time.time() - started
     print(f"Done in {elapsed:.1f}s", flush=True)
