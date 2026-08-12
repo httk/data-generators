@@ -2551,7 +2551,7 @@ def wyckoff_for_hall(hall_key, sgi):
         wp = wt.position(i)
         letter = wp.letter()
         if letter == "@":
-            letter = "A"
+            letter = "α"
 
         first_orbit_ita, orbit_affine, hasfreedom, orbit_xyz = simplify_wyckoff(wp, sg)
         sitesym = oriented_sitesym(ita, wp, sg)
@@ -2692,9 +2692,9 @@ def _wp_find_wyckoff(wt, sg, x_float):
             sop_y = tuple((sum(r[3 * k + j] * y[j] for j in range(3)) + t[k]) % 1.0 for k in range(3))
             if _wp_pos_key(sop_y) == _wp_pos_key(y):
                 letter = wp.letter()
-                return "A" if letter == "@" else letter
+                return "α" if letter == "@" else letter
     letter = wt.position(0).letter()
-    return "A" if letter == "@" else letter
+    return "α" if letter == "@" else letter
 
 
 def wyckoff_sets_for_sg(sgi):
@@ -2702,8 +2702,8 @@ def wyckoff_sets_for_sg(sgi):
 
     Returns a list of lists of WP letters.  Each inner list is one Wyckoff
     set (WPs related by the Euclidean normalizer); singletons are included.
-    Groups and letters within groups are sorted alphabetically ('A' sorts
-    after 'z' in Python, so 'A' aliases for '@' land last within a group).
+    Groups and letters within groups are sorted alphabetically (the Greek
+    alpha 'α' sorts after 'z' in Python, so the alias for '@' lands last).
 
     Algorithm
     ---------
@@ -2725,7 +2725,7 @@ def wyckoff_sets_for_sg(sgi):
     reps = {}
     for i in range(n):
         wp = wt.position(i)
-        letter = "A" if wp.letter() == "@" else wp.letter()
+        letter = "α" if wp.letter() == "@" else wp.letter()
         letters.append(letter)
         sop = wp.special_op()
         r = list(sop.r().as_double())

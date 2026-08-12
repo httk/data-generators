@@ -1425,7 +1425,7 @@ def _find_wyckoff(wt_H, sg_H, x_H_float):
     ss = sgtbx.site_symmetry(_DUMMY_UC, sg_H, x_H_float)
     wm = wt_H.mapping(ss)
     letter = wm.position().letter()
-    return 'A' if letter == '@' else letter
+    return 'α' if letter == '@' else letter
 
 
 def _find_wyckoff_with_h_op(wt_H, sg_H, x_H_float):
@@ -1441,7 +1441,7 @@ def _find_wyckoff_with_h_op(wt_H, sg_H, x_H_float):
     ss = sgtbx.site_symmetry(_DUMMY_UC, sg_H, x_H_float)
     wm = wt_H.mapping(ss)
     letter = wm.position().letter()
-    letter = 'A' if letter == '@' else letter
+    letter = 'α' if letter == '@' else letter
 
     sym = wm.sym_op()
     r_vals = list(sym.r().as_double())
@@ -1606,7 +1606,7 @@ def _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H, P, p):
         wp = wt_H.position(i)
         letter = wp.letter()
         if letter == '@':
-            letter = 'A'
+            letter = 'α'
         fo, _, _, _ = _simplify_wyckoff(wp, sg_H)
         h_first_orbit[letter] = fo
         h_mult[letter] = wp.multiplicity()
@@ -1628,7 +1628,7 @@ def _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H, P, p):
         wp_G = wt_G.position(ig)
         g_letter = wp_G.letter()
         if g_letter == '@':
-            g_letter = 'A'
+            g_letter = 'α'
 
         # Get all G-orbit positions with their generating G-ops
         orbit_G_with_ops = _get_orbit_with_ops(wp_G, sg_G)

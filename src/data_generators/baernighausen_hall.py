@@ -266,7 +266,7 @@ def _build_wp_label_map(sgi_hall, sg_hall, T_std_to_hall, t_std_to_hall):
         wp_std = wt_std.position(i)
         letter_std = wp_std.letter()
         if letter_std == '@':
-            letter_std = 'A'
+            letter_std = 'α'
 
         # Representative in std coords (apply special_op to generic _GEN point)
         sop = wp_std.special_op()
@@ -283,7 +283,7 @@ def _build_wp_label_map(sgi_hall, sg_hall, T_std_to_hall, t_std_to_hall):
         wm = wt_hall.mapping(ss)
         letter_hall = wm.position().letter()
         if letter_hall == '@':
-            letter_hall = 'A'
+            letter_hall = 'α'
         mapping[letter_std] = letter_hall
 
     return mapping

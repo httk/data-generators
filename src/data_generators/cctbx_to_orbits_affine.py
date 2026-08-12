@@ -286,7 +286,7 @@ def wyckoff_for_space_group(number: int):
         wp = wt.position(i)
         letter = wp.letter()
         if letter == "@":
-            letter = "A"
+            letter = "α"
 
         # Legacy compatibility file: keep the old ITA/special_op representative
         # definition of first_orbit rather than the ASU-canonicalized branch used
