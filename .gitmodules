@@ -1,6 +1,3 @@
-[submodule "dependencies/schemas/anyterial-schemas"]
-	path = dependencies/schemas/anyterial-schemas
-	url = https://github.com/Anyterial/schemas.git
 [submodule "dependencies/schemas/httk-schemas"]
 	path = dependencies/schemas/httk-schemas
 	url = https://github.com/httk/schemas.git

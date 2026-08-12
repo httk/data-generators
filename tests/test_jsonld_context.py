@@ -8,10 +8,10 @@ from data_generators.json_io import write_jsonld_collections
 from data_generators.jsonld_to_schema import build_schema_with_data_wrapper
 
 RDFS_MEMBER = "http://www.w3.org/2000/01/rdf-schema#member"
-SPACEGROUPS_DATASET = "https://schemas.anyterial.se/defs/v0.1/datasets/spacegroups"
-POINTGROUPS_DATASET = "https://schemas.anyterial.se/defs/v0.1/datasets/pointgroups"
-IT_NUMBER = "https://schemas.anyterial.se/defs/v0.1/properties/spacegroups/it_number"
-SCHOENFLIES = "https://schemas.anyterial.se/defs/v0.1/properties/pointgroups/schoenflies"
+SPACEGROUPS_DATASET = "https://schemas.httk.org/defs/v0.1/datasets/spacegroups"
+POINTGROUPS_DATASET = "https://schemas.httk.org/defs/v0.1/datasets/pointgroups"
+IT_NUMBER = "https://schemas.httk.org/defs/v0.1/properties/spacegroups/it_number"
+SCHOENFLIES = "https://schemas.httk.org/defs/v0.1/properties/pointgroups/schoenflies"
 
 
 def test_data_context_expands_collection_keys_as_rdf_types(tmp_path) -> None:
@@ -48,7 +48,7 @@ def test_data_context_expands_collection_keys_as_rdf_types(tmp_path) -> None:
     schema = build_schema_with_data_wrapper(
         dataset=payload,
         schema_id="urn:test:symmetry-basics-schema",
-        schema_base="https://schemas.anyterial.se/defs/v0.1",
+        schema_base="https://schemas.httk.org/defs/v0.1",
         allow_unknown_top_level_properties=False,
         allow_unknown_payload_properties=False,
     )

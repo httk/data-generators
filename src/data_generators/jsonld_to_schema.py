@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"
-DEFAULT_SCHEMA_BASE = "https://schemas.anyterial.se/defs/v0.1"
+DEFAULT_SCHEMA_BASE = "https://schemas.httk.org/defs/v0.1"
 
 REQUIRED_METADATA_FIELDS = [
     "@context",

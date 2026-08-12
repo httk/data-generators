@@ -25,7 +25,7 @@ schemas:
 		stem=$${stem%.json}; \
 		$(RUN_MODULE) data_generators.jsonld_to_schema "$$f" \
 			--output "$(SCHEMA_DIR)/$$stem.schema.json" \
-			--schema-base https://schemas.anyterial.se/defs/v0.1; \
+			--schema-base https://schemas.httk.org/defs/v0.1; \
 	done
 
 validate: schemas

@@ -31,7 +31,7 @@ Public generated files are written under `data/` as deterministic JSON-LD
 
 JSON-LD 1.1 headers represent `data` as an `rdfs:member` type map with the
 container `[@type, @set]`. Each field directly below `data` therefore names the
-RDF class of its collection items through an Anyterial dataset IRI. Property
+RDF class of its collection items through an httk dataset IRI. Property
 IRIs for fields inside those items live in the collection term's scoped
 context. Lookup objects under `indicies` are deliberately outside this semantic
 payload and are not OPTIMADE properties.

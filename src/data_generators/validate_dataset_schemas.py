@@ -19,8 +19,8 @@ except ImportError as exc:  # pragma: no cover
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DATA_DIR = ROOT / "data"
 DEFAULT_SCHEMA_DIR = ROOT / "schemas"
-DEFAULT_DEFS_DIR = ROOT / "dependencies" / "schemas" / "anyterial-schemas" / "defs" / "v0.1"
-DEFAULT_SCHEMA_BASE = "https://schemas.anyterial.se/defs/v0.1"
+DEFAULT_DEFS_DIR = ROOT / "dependencies" / "schemas" / "httk-schemas" / "defs" / "v0.1"
+DEFAULT_SCHEMA_BASE = "https://schemas.httk.org/defs/v0.1"
 
 
 def load_json(path: Path) -> Any:

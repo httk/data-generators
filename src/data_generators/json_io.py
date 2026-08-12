@@ -480,20 +480,20 @@ _SCOPED_COLLECTION_FIELDS = {
     },
 }
 
-ANYTERIAL_DATASET_BASE = "https://schemas.anyterial.se/defs/v0.1/datasets/"
-ANYTERIAL_DATASET_COLLECTIONS = {
-    "affine_normalizer_coset_data": f"{ANYTERIAL_DATASET_BASE}transformations",
-    "maximal_subgroup_relations": f"{ANYTERIAL_DATASET_BASE}transformations",
-    "pointgroups": f"{ANYTERIAL_DATASET_BASE}pointgroups",
-    "spacegroup_symbols": f"{ANYTERIAL_DATASET_BASE}spacegroups",
-    "spacegroups": f"{ANYTERIAL_DATASET_BASE}spacegroups",
-    "transformations_per_hm_entry": f"{ANYTERIAL_DATASET_BASE}transformations",
-    "transformations_per_it_number": f"{ANYTERIAL_DATASET_BASE}transformations",
+HTTK_DATASET_BASE = "https://schemas.httk.org/defs/v0.1/datasets/"
+HTTK_DATASET_COLLECTIONS = {
+    "affine_normalizer_coset_data": f"{HTTK_DATASET_BASE}transformations",
+    "maximal_subgroup_relations": f"{HTTK_DATASET_BASE}transformations",
+    "pointgroups": f"{HTTK_DATASET_BASE}pointgroups",
+    "spacegroup_symbols": f"{HTTK_DATASET_BASE}spacegroups",
+    "spacegroups": f"{HTTK_DATASET_BASE}spacegroups",
+    "transformations_per_hm_entry": f"{HTTK_DATASET_BASE}transformations",
+    "transformations_per_it_number": f"{HTTK_DATASET_BASE}transformations",
 }
 
 
 def _provider_entrytype_for_field(field: str) -> str | None:
-    """Return the Anyterial entry type that defines ``field``.
+    """Return the httk entry type that defines ``field``.
 
     Shared names intentionally resolve to ``spacegroups`` by default for
     unscoped compatibility, while collection-scoped contexts pass an explicit
@@ -531,12 +531,12 @@ def _inject_collection_terms(
         entrytype = dataset_types.get(k) or _SCOPED_COLLECTION_ENTRYTYPES.get(k)
         if entrytype is None:
             entrytype = _provider_entrytype_for_field(k)
-        dataset_iri = ANYTERIAL_DATASET_COLLECTIONS.get(k)
+        dataset_iri = HTTK_DATASET_COLLECTIONS.get(k)
         if k in dataset_types:
-            dataset_iri = f"{ANYTERIAL_DATASET_BASE}{dataset_types[k]}"
+            dataset_iri = f"{HTTK_DATASET_BASE}{dataset_types[k]}"
         if dataset_iri is None:
             raise KeyError(
-                f"No Anyterial dataset type configured for data collection {k!r}; "
+                f"No httk dataset type configured for data collection {k!r}; "
                 "pass dataset_type or add an explicit collection mapping"
             )
         term: dict[str, Any] = {
@@ -598,33 +598,39 @@ def _collection_scoped_context(value, entrytype: str | None = None) -> dict[str,
     return out
 
 
-ANYTERIAL_PROPERTY_BASES = {
-    "spacegroups": "https://schemas.anyterial.se/defs/v0.1/properties/spacegroups/",
-    "pointgroups": "https://schemas.anyterial.se/defs/v0.1/properties/pointgroups/",
-    "transformations": "https://schemas.anyterial.se/defs/v0.1/properties/transformations/",
+HTTK_PROPERTY_BASES = {
+    "spacegroups": "https://schemas.httk.org/defs/v0.1/properties/spacegroups/",
+    "pointgroups": "https://schemas.httk.org/defs/v0.1/properties/pointgroups/",
+    "transformations": "https://schemas.httk.org/defs/v0.1/properties/transformations/",
+    "symmetry": "https://schemas.httk.org/defs/v0.1/properties/symmetry/",
 }
-ANYTERIAL_SYMMETRY_PROPERTY_BASE = ANYTERIAL_PROPERTY_BASES["spacegroups"]
+HTTK_SYMMETRY_PROPERTY_BASE = HTTK_PROPERTY_BASES["symmetry"]
 
 
 @functools.lru_cache(maxsize=None)
 def _provider_fields(entrytype: str) -> frozenset[str]:
-    """Return fields with source definitions for one Anyterial entry type.
+    """Return fields with source definitions for one httk entry type.
 
     JSON-LD contexts should only declare fields for which the checked-out
-    Anyterial schema submodule has compiled property definitions.
+    httk schema submodule has compiled property definitions.
     """
     provider_dir = (
-        _repo_root() / "dependencies" / "schemas" / "anyterial-schemas" / "defs" / "v0.1" / "properties" / entrytype
+        _repo_root() / "dependencies" / "schemas" / "httk-schemas" / "defs" / "v0.1" / "properties" / entrytype
     )
     if not provider_dir.is_dir():
-        raise FileNotFoundError("Could not locate Anyterial property definitions at " f"{provider_dir}")
+        raise FileNotFoundError("Could not locate httk property definitions at " f"{provider_dir}")
     return frozenset(path.stem for path in provider_dir.glob("*.json"))
 
 
 @functools.lru_cache(maxsize=1)
 def _provider_symmetry_fields() -> frozenset[str]:
-    """Return all field names defined by the Anyterial symmetry entry types."""
-    return _provider_fields("spacegroups") | _provider_fields("pointgroups") | _provider_fields("transformations")
+    """Return all field names defined by the httk symmetry property groups."""
+    return (
+        _provider_fields("spacegroups")
+        | _provider_fields("pointgroups")
+        | _provider_fields("transformations")
+        | _provider_fields("symmetry")
+    )
 
 
 def _provider_field_iri(field: str, entrytype: str | None = None) -> str:
@@ -639,12 +645,12 @@ def _provider_field_iri(field: str, entrytype: str | None = None) -> str:
     """
     if entrytype is not None:
         if field in _provider_fields(entrytype):
-            return f"{ANYTERIAL_PROPERTY_BASES[entrytype]}{field}"
-        raise KeyError(f"No Anyterial {entrytype} property definition for field: {field}")
-    for candidate in ("spacegroups", "pointgroups", "transformations"):
+            return f"{HTTK_PROPERTY_BASES[entrytype]}{field}"
+        raise KeyError(f"No httk {entrytype} property definition for field: {field}")
+    for candidate in ("spacegroups", "pointgroups", "transformations", "symmetry"):
         if field in _provider_fields(candidate):
-            return f"{ANYTERIAL_PROPERTY_BASES[candidate]}{field}"
-    raise KeyError(f"No Anyterial property definition for field: {field}")
+            return f"{HTTK_PROPERTY_BASES[candidate]}{field}"
+    raise KeyError(f"No httk property definition for field: {field}")
 
 
 def _entrytype_context(entrytype: str) -> dict[str, str]:
@@ -656,12 +662,12 @@ def _entrytype_context(entrytype: str) -> dict[str, str]:
     return {field: _provider_field_iri(field, entrytype) for field in sorted(fields)}
 
 
-def anyterial_symmetry_context(*fields: str) -> dict[str, str]:
-    """Build a JSON-LD term map for provider-defined symmetry fields."""
+def httk_symmetry_context(*fields: str) -> dict[str, str]:
+    """Build a JSON-LD term map for httk-defined symmetry fields."""
     known = _provider_symmetry_fields()
     missing = sorted(set(fields) - known)
     if missing:
-        raise KeyError("No Anyterial symmetry property definitions for fields: " + ", ".join(missing))
+        raise KeyError("No httk symmetry property definitions for fields: " + ", ".join(missing))
     return {field: _provider_field_iri(field) for field in fields}
 
 
