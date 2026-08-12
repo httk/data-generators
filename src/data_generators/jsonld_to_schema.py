@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 Generate a JSON Schema for a JSON-LD tagged dataset file.
 
@@ -176,15 +175,25 @@ def schema_for_payload_field(
         nested_context = entry.get("@context")
         container = entry.get("@container")
         iri = entry.get("@id")
-        if isinstance(iri, str) and is_iri(iri, schema_base):
+        known_dataset = isinstance(iri, str) and iri.rstrip("/").rsplit("/", 1)[-1] in {
+            "spacegroups",
+            "pointgroups",
+            "transformations",
+        }
+        if isinstance(iri, str) and is_iri(iri, schema_base) and (
+            not iri.startswith(f"{schema_base}/datasets/") or known_dataset
+        ):
             return {"$ref": iri_to_schema_ref(iri)}
 
     if isinstance(value, list):
         if isinstance(nested_context, Mapping):
+            record_fields = [set(item) for item in value if isinstance(item, Mapping)]
             item_schema: dict[str, Any] = {
                 "type": "object",
                 "properties": field_refs_from_context(nested_context, schema_base),
             }
+            if record_fields and len(record_fields) == len(value):
+                item_schema["required"] = sorted(set.intersection(*record_fields))
 
             if not allow_unknown_payload_properties:
                 item_schema["unevaluatedProperties"] = False
@@ -351,10 +360,10 @@ def build_schema_with_data_wrapper(
     indicies = dataset.get("indicies")
 
     if not isinstance(root_context, Mapping):
-        raise ValueError("Input file must contain a top-level '@context' object.")
+        raise TypeError("Input file must contain a top-level '@context' object.")
 
     if not isinstance(payload, Mapping):
-        raise ValueError("Input file must contain a top-level 'data' object.")
+        raise TypeError("Input file must contain a top-level 'data' object.")
 
     properties = metadata_properties()
     data_context = payload_context(root_context)
@@ -539,7 +548,7 @@ def main(argv: list[str] | None = None) -> int:
         dataset = load_json(input_path)
 
         if not isinstance(dataset, Mapping):
-            raise ValueError("Input JSON root must be an object.")
+            raise TypeError("Input JSON root must be an object.")
 
         schema = build_schema_with_data_wrapper(
             dataset=dataset,

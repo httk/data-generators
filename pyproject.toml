@@ -35,6 +35,9 @@ where = ["src"]
 include = ["data_generators*"]
 
 [project.optional-dependencies]
+sqlar = [
+  "httk-core>2.0.2,<3",
+]
 dev = [
   "pytest>=8.0",
   "black",
@@ -120,3 +123,10 @@ exclude = '''(?x)^(
   | dependencies/
   | schemas/
 )'''
+
+# httk-core targets Python 3.12+ (PEP 695 syntax); this repo's mypy runs at 3.11 and
+# must not follow imports into it (jsonld_to_sqlar imports httk.core.dataset_loader).
+[[tool.mypy.overrides]]
+module = "httk.*"
+follow_imports = "skip"
+ignore_missing_imports = true

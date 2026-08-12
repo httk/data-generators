@@ -4,10 +4,25 @@ RUN_MODULE := PYTHONPATH=$(SRC_DIR) $(PYTHON) -m
 IT_EDITORIAL_TARGET := src/data_generators/baernighausen_IT_editorial_choices.json
 BUILD_DATA_DIR := build-data
 SCHEMA_DIR := schemas
+JSON_ARTIFACTS := \
+	data/symmetry_basics.json.gz \
+	data/spacegroup_symbols.json.gz \
+	data/maximal_subgroup_relations.json.gz \
+	data/transformations_hm_entry.json.gz \
+	data/transformations_std.json.gz \
+	data/affine_normalizer_cosets.json.gz \
+	data/spacegroup_setting_transforms.json.gz \
+	data/baernighausen_std.json.gz \
+	data/backward_lift_criteria_std.json.gz \
+	data/isomorphic_subgroups_std.json.gz \
+	data/continuous_euclidean_normalizer_std.json.gz
+SQLAR_ARTIFACTS := $(JSON_ARTIFACTS:.json.gz=.sqlar)
 
-.PHONY: data remove-compat-splits schemas validate test clean format format-check typecheck_pyright typecheck lint
+.PHONY: data data-json remove-compat-splits schemas validate test clean format format-check typecheck_pyright typecheck lint
 
-data: remove-compat-splits data/symmetry_basics.json.gz data/spacegroup_symbols.json.gz data/maximal_subgroup_relations.json.gz data/transformations_hm_entry.json.gz data/transformations_std.json.gz data/affine_normalizer_cosets.json.gz
+data-json: remove-compat-splits $(JSON_ARTIFACTS)
+
+data: data-json $(SQLAR_ARTIFACTS)
 
 remove-compat-splits:
 	rm -f data/std_to_hall_entry.json data/std_to_hall_entry.json.gz
@@ -30,6 +45,7 @@ schemas:
 
 validate: schemas
 	$(RUN_MODULE) data_generators.validate_dataset_schemas
+	$(RUN_MODULE) data_generators.validate_sqlar_twins
 
 test:
 	$(PYTHON) -m pytest
@@ -39,6 +55,7 @@ clean:
 	find . -name "*~" -print0 | xargs -0 rm -f
 	find . -name "__pycache__" -print0 | xargs -0 rm -rf
 	rm -f data/*.json*
+	rm -f data/*.sqlar
 	rm -f $(BUILD_DATA_DIR)/*.json*
 	rm -f $(SCHEMA_DIR)/*.schema.json
 
@@ -109,6 +126,24 @@ data/transformations_std.json.gz: $(BUILD_DATA_DIR)/baernighausen_std.json.gz $(
 
 data/affine_normalizer_cosets.json.gz: data/symmetry_basics.json.gz
 	cd data && $(RUN_MODULE) data_generators.generate_affine_normalizer_cosets
+
+data/spacegroup_setting_transforms.json.gz: data/symmetry_basics.json.gz src/data_generators/generate_spacegroup_setting_transforms.py
+	$(RUN_MODULE) data_generators.generate_spacegroup_setting_transforms --symmetry-basics data/symmetry_basics.json.gz --output $@
+
+data/baernighausen_std.json.gz: $(BUILD_DATA_DIR)/baernighausen_std.json.gz src/data_generators/generate_std_concern_datasets.py
+	$(RUN_MODULE) data_generators.generate_std_concern_datasets --dataset baernighausen_std --output-dir data --build-data-dir $(BUILD_DATA_DIR)
+
+data/backward_lift_criteria_std.json.gz: $(BUILD_DATA_DIR)/backward_lift_criteria_std.json.gz src/data_generators/generate_std_concern_datasets.py
+	$(RUN_MODULE) data_generators.generate_std_concern_datasets --dataset backward_lift_criteria_std --output-dir data --build-data-dir $(BUILD_DATA_DIR)
+
+data/isomorphic_subgroups_std.json.gz: $(BUILD_DATA_DIR)/isomorphic_subgroups_std.json.gz src/data_generators/generate_std_concern_datasets.py
+	$(RUN_MODULE) data_generators.generate_std_concern_datasets --dataset isomorphic_subgroups_std --output-dir data --build-data-dir $(BUILD_DATA_DIR)
+
+data/continuous_euclidean_normalizer_std.json.gz: $(BUILD_DATA_DIR)/continuous_euclidean_normalizer_std.json.gz src/data_generators/generate_std_concern_datasets.py
+	$(RUN_MODULE) data_generators.generate_std_concern_datasets --dataset continuous_euclidean_normalizer_std --output-dir data --build-data-dir $(BUILD_DATA_DIR)
+
+data/%.sqlar: data/%.json.gz src/data_generators/jsonld_to_sqlar.py
+	$(RUN_MODULE) data_generators.jsonld_to_sqlar $<
 
 format:
 	$(PYTHON) -m ruff check src tests --select F401 --fix

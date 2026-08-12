@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Generate aggregated standard-setting transformation data.
 
 Output: transformations_std.json(.gz)
@@ -162,11 +161,11 @@ def main():
     )
 
     all_it = set()
-    all_it.update(str(k) for k in baernighausen_std.keys())
-    all_it.update(str(k) for k in backward_lift_std.keys())
-    all_it.update(str(k) for k in isomorphic_subgroups_std.keys())
-    all_it.update(str(k) for k in continuous_std.keys())
-    all_it.update(str(k) for k in std_to_hall.keys())
+    all_it.update(str(k) for k in baernighausen_std)
+    all_it.update(str(k) for k in backward_lift_std)
+    all_it.update(str(k) for k in isomorphic_subgroups_std)
+    all_it.update(str(k) for k in continuous_std)
+    all_it.update(str(k) for k in std_to_hall)
 
     ordered_itas = _ordered_ita_keys(all_it)
 
@@ -221,6 +220,11 @@ def main():
         },
         pretty=args.pretty,
         ensure_ascii=False,
+        description=(
+            "IT-number keyed standard-setting transformation records. This is a composed dataset derived from the "
+            "canonical standard-setting concern datasets, normalizer projections, and same-space-group "
+            "affine-image relationships."
+        ),
     )
     print(f"Wrote {out_path} ({len(ordered_itas)} IT entries)", flush=True)
 

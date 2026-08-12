@@ -22,6 +22,7 @@ pip install -e .
 make data
 ```
 This generates a set of JSON database files.
+On Python 3.11 or without the `sqlar` extra, use `make data-json`.
 
 ## Generated output files
 
@@ -180,6 +181,39 @@ as a string. Each IT-number record contains:
 - `affine_normalizer`
 
 `isomorphic_subgroups` entries use an `items` list for the transforms.
+
+### Canonical and composed datasets
+
+| Role | Published files |
+| --- | --- |
+| Canonical | `symmetry_basics.json.gz`, `spacegroup_symbols.json.gz`, `maximal_subgroup_relations.json.gz`, `affine_normalizer_cosets.json.gz`, `spacegroup_setting_transforms.json.gz`, `baernighausen_std.json.gz`, `backward_lift_criteria_std.json.gz`, `isomorphic_subgroups_std.json.gz`, `continuous_euclidean_normalizer_std.json.gz` |
+| Composed | `transformations_std.json.gz` (per-IT aggregate of the four standard-setting concern datasets plus normalizer projections and `same_space_group_affine_images_std`); `transformations_hm_entry.json.gz` (standard-setting data transported to every tabulated Hall setting through the setting transforms, plus per-setting normalizer sections) |
+
+The composed files contain no independent scientific content beyond the canonical files and the transport/conjugation relationships. They are retained because direct per-setting lookup, including high-memory lookup without matrix math, is a supported use case. Consumers wanting a minimal footprint can take the canonical files and apply the setting transforms.
+
+The canonical concern files are:
+
+#### `data/spacegroup_setting_transforms.json.gz`
+
+One exact Hall-setting to IT-standard Hall-setting transform per tabulated setting.
+
+#### `data/baernighausen_std.json.gz`
+
+Standard-setting Bärnighausen subgroup transforms keyed by IT number.
+
+#### `data/backward_lift_criteria_std.json.gz`
+
+Standard-setting criteria for lifting subgroup data back to a supergroup.
+
+#### `data/isomorphic_subgroups_std.json.gz`
+
+Standard-setting same-setting isomorphic subgroup transforms keyed by IT number.
+
+#### `data/continuous_euclidean_normalizer_std.json.gz`
+
+Standard-setting continuous normalizer subspaces keyed by IT number.
+
+Every published JSON-LD file also has a `.sqlar` twin in the standard SQLite Archive format. The archive has one member per record section, is extractable with `sqlite3 -A`, and is designed for lazy readers such as httk's `DatasetLoader`. Building the twins requires the `sqlar` extra on Python 3.12+.
 
 ### Other public outputs
 

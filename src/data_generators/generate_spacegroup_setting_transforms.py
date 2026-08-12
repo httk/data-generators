@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Generate the canonical Hall-setting to IT-standard setting transforms."""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+from data_generators.hall_to_it_std_transform import build_hall_to_it_std_transform
+from data_generators.json_io import (
+    load_symmetry_basics,
+    resolve_output_path,
+    std_to_hall_from_symmetry_basics,
+    write_jsonld_collections,
+)
+
+_ROOT = Path(__file__).resolve().parents[2]
+_DATA_DIR = _ROOT / "data"
+
+
+def _parse_args():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--symmetry-basics",
+        type=Path,
+        default=_DATA_DIR / "symmetry_basics.json.gz",
+        help="Path to symmetry_basics.json.gz (falls back to .json if present)",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help=(
+            "Output path (default: "
+            f"{_DATA_DIR / 'spacegroup_setting_transforms.json.gz'}, or .json with --pretty)"
+        ),
+    )
+    parser.add_argument("--pretty", action="store_true", help="Pretty-print JSON output")
+    return parser.parse_args()
+
+
+def main():
+    args = _parse_args()
+    print(f"Loading {args.symmetry_basics} ...", flush=True)
+    symmetry_basics = load_symmetry_basics(args.symmetry_basics)
+    std_to_hall = std_to_hall_from_symmetry_basics(symmetry_basics)
+    print(f"Computing setting transforms for {len(symmetry_basics)} Hall entries ...", flush=True)
+    transforms = build_hall_to_it_std_transform(symmetry_basics, std_to_hall)
+
+    rows = []
+    for hall_entry, spacegroup in symmetry_basics.items():
+        transform = transforms[hall_entry]
+        rows.append(
+            {
+                "hall_entry": hall_entry,
+                "hm_entry": spacegroup["hm_entry"],
+                "it_number": transform["it_number"],
+                "to_hall_entry": transform["to_hall_entry"],
+                "index": transform["index"],
+                "affine_transformation": transform["affine_transformation"],
+            }
+        )
+
+    out_path = resolve_output_path(
+        args.output,
+        str(_DATA_DIR / "spacegroup_setting_transforms"),
+        args.pretty,
+    )
+    index_hall = {row["hall_entry"]: index for index, row in enumerate(rows)}
+    index_hm = {row["hm_entry"]: index for index, row in enumerate(rows)}
+    write_jsonld_collections(
+        out_path,
+        {
+            "spacegroup_setting_transforms": rows,
+            "index_hall_entry_to_spacegroup_setting_transforms": index_hall,
+            "index_hm_entry_to_spacegroup_setting_transforms": index_hm,
+        },
+        pretty=args.pretty,
+        ensure_ascii=False,
+        dataset_types={"spacegroup_setting_transforms": "spacegroup_setting_transforms"},
+    )
+    print(f"Wrote {out_path} ({len(rows)} Hall entries)", flush=True)
+
+
+if __name__ == "__main__":
+    main()

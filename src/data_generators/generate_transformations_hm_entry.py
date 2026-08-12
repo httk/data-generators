@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Generate H-M-entry-keyed transformation datasets.
 
 This combines the Euclidean-normalizer dataset with two affine-normalizer
@@ -36,6 +35,8 @@ Output shape::
     }
 """
 
+# cctbx must be imported before numpy; this intentional order conflicts with isort.
+# ruff: noqa: I001
 from __future__ import annotations
 
 import argparse
@@ -303,7 +304,7 @@ def _sg_ops_from_cctbx(hall_key: str) -> list[tuple[np.ndarray, np.ndarray]]:
     ops = []
     for s in sg:
         r_vals = s.r().as_double()
-        R = np.array([int(round(v)) for v in r_vals], dtype=int).reshape(3, 3)
+        R = np.array([round(v) for v in r_vals], dtype=int).reshape(3, 3)
         t_num = list(s.t().num())
         t_den = int(s.t().den())
         t = np.array([Fraction(int(t_num[i]), t_den) for i in range(3)])
@@ -380,8 +381,7 @@ def _find_all_normalizer_elements(
     base_den = 1
     for d in denoms:
         base_den = _lcm(base_den, d)
-    if base_den > 12:
-        base_den = 12
+    base_den = min(base_den, 12)
 
     out: list[tuple[np.ndarray, np.ndarray]] = []
     for R_cand in candidate_linear_parts:
@@ -452,8 +452,7 @@ def _xyz_str(R: np.ndarray, t: np.ndarray) -> str:
         if ti != 0:
             terms.append(f"+{ti}" if ti > 0 else str(ti))
         expr = "".join(terms)
-        if expr.startswith("+"):
-            expr = expr[1:]
+        expr = expr.removeprefix("+")
         parts.append(expr or "0")
     return ",".join(parts)
 
@@ -747,6 +746,11 @@ def main():
         },
         pretty=args.pretty,
         ensure_ascii=False,
+        description=(
+            "H-M-entry-keyed transformation records. This is a composed dataset derived from canonical setting and "
+            "standard-setting data through Hall-setting transport relationships, with per-setting normalizer "
+            "sections."
+        ),
     )
     print(f"Done in {time.time() - started:.1f}s", flush=True)
 
