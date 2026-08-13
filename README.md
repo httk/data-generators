@@ -69,6 +69,13 @@ Important `spacegroups` fields:
   `spacegroups` list for the standard setting of each IT number.
 - `indicies.index_it_number_to_spglib_default_spacegroups`: IT-number lookup
   into the `spacegroups` list for the default spglib Hall setting.
+- `indicies.index_symop_key_to_spacegroups`: SHA-256 symmetry-operation-set
+  key lookup into the `spacegroups` list.
+
+The `index_symop_key_to_spacegroups` keys follow the cross-repo httk contract
+recipe version v1: hash the sorted, deduplicated serialization of every full
+`symops` operation using exact integer matrices and exact translations reduced
+modulo 1.
 - `*_markup`: formatted variants for symbol fields, using optional `html`,
   `latex`, and `unicode` members. For alias lists, the markup field is a
   parallel list aligned element-by-element with the plain alias list.

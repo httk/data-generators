@@ -23,6 +23,7 @@ It also contains ``data.pointgroups`` as an ordered list.
 """
 
 import argparse
+import hashlib
 import re
 from collections import defaultdict
 from fractions import Fraction
@@ -2789,8 +2790,12 @@ LAUE_CLASS_TO_CRYSTAL_SYSTEM = {
 
 
 def _symop_affine_matrix(s):
-    vals = s.r().as_double()
-    return [[str(int(round(vals[3 * i + j]))) for j in range(3)] for i in range(3)]
+    rotation = s.r()
+    denominator = int(rotation.den())
+    if denominator != 1:
+        raise ValueError(f"Symmetry-operation rotation matrix is not integral: denominator={denominator}")
+    numerators = list(rotation.num())
+    return [[str(numerators[3 * i + j]) for j in range(3)] for i in range(3)]
 
 
 def _symop_affine_vector(s):
@@ -2947,6 +2952,42 @@ def _extract_symops_generators(sg):
     ops_data.sort(key=lambda item: item[1]["affine_transformation"]["xyz"])
     gen_indices = set(_compute_generator_indices([s for s, _ in ops_data]))
     return [d for i, (_, d) in enumerate(ops_data) if i in gen_indices]
+
+
+def _symop_set_key(symops):
+    """Return the v1 cross-repo symmetry-operation-set key used by httk.
+
+    Cross-repo contract with httk, recipe version v1 (verbatim):
+    For one setting, over its FULL operation list (the published ``symops``
+    field — centering translations folded in):
+    1. Each operation contributes its ``affine_transformation`` rotation matrix
+       (3×3, exact integers — raise if any entry is non-integer) and translation
+       vector (3 exact rationals).
+    2. Reduce each translation component modulo 1 into [0, 1), exactly.
+    3. Serialize the operation as
+       ``m00,m01,m02,m10,m11,m12,m20,m21,m22;t0,t1,t2`` — matrix entries as
+       canonical decimal integers (``-1``, ``0``, ``1``, ...), translation
+       components via Python ``str(Fraction(...))`` canonical lowest-terms form
+       (``0``, ``1/2``, ``2/3`` — never ``0/1``).
+    4. Deduplicate the serialized strings (a set), sort lexicographically
+       (plain str ordering), join with ``|``.
+    5. The key is the SHA-256 hex digest of the UTF-8 encoding of that joined
+       string.
+    """
+    serialized = set()
+    for operation in symops:
+        affine = operation["affine_transformation"]
+        matrix = []
+        for row in affine["matrix"]:
+            for value in row:
+                fraction = Fraction(str(value))
+                if fraction.denominator != 1:
+                    raise ValueError(f"Symmetry-operation matrix entry is not an integer: {value!r}")
+                matrix.append(str(fraction.numerator))
+        translation = [str(Fraction(str(value)) % 1) for value in affine["vector"]]
+        serialized.add(",".join(matrix) + ";" + ",".join(translation))
+    joined = "|".join(sorted(serialized))
+    return hashlib.sha256(joined.encode("utf-8")).hexdigest()
 
 
 def _extract_harker_planes(sg):
@@ -3556,6 +3597,11 @@ def main():
     ordered_spacegroup_keys = _ordered_spacegroup_keys(output, entries, hm_symbols_by_ita)
     spacegroups = [output[hall_key] for hall_key in ordered_spacegroup_keys]
     index_hall_entry_to_spacegroups = {entry["hall_entry"]: index for index, entry in enumerate(spacegroups)}
+    index_symop_key_to_spacegroups = {
+        _symop_set_key(entry["symops"]): index for index, entry in enumerate(spacegroups)
+    }
+    assert len(spacegroups) == 527
+    assert len(index_symop_key_to_spacegroups) == 527, "Symmetry-operation-set key collision"
     index_hm_entry_to_spacegroups = {}
     for index, entry in enumerate(spacegroups):
         for hm_entry in [entry["hm_entry"], *entry.get("hm_entry_aliases", [])]:
@@ -3605,6 +3651,7 @@ def main():
             "spacegroups": spacegroups,
             "pointgroups": pointgroup_list,
             "index_hall_entry_to_spacegroups": index_hall_entry_to_spacegroups,
+            "index_symop_key_to_spacegroups": index_symop_key_to_spacegroups,
             "index_hm_entry_to_spacegroups": index_hm_entry_to_spacegroups,
             "index_setting_it_nc_to_spacegroups": index_setting_it_nc_to_spacegroups,
             "index_it_number_to_std_spacegroups": index_it_number_to_std_spacegroups,
