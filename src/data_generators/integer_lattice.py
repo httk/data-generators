@@ -18,34 +18,24 @@ def extended_gcd(first: int, second: int) -> tuple[int, int, int]:
 
 def lattice_basis(generators: list[tuple[int, ...]]) -> list[list[int]]:
     """Return a 3x3 basis (rows) for a rank-three integer lattice."""
-    pivots: list[list[int]] = []
-    leads: list[int] = []
-    for generator in generators:
-        vector = list(generator)
-        for pivot, lead in zip(pivots, leads):
-            if vector[lead]:
-                divisor, left, right = extended_gcd(pivot[lead], vector[lead])
-                combined = [left * pivot[k] + right * vector[k] for k in range(3)]
-                reduced = [
-                    (vector[lead] // divisor) * pivot[k] - (pivot[lead] // divisor) * vector[k] for k in range(3)
-                ]
-                pivot[:] = combined
-                vector = reduced
-        head = next((k for k in range(3) if vector[k]), None)
-        if head is not None:
-            if vector[head] < 0:
-                vector = [-value for value in vector]
-            pivots.append(vector)
-            leads.append(head)
-            order = sorted(range(len(leads)), key=leads.__getitem__)
-            pivots = [pivots[index] for index in order]
-            leads = [leads[index] for index in order]
-    basis = [[0, 0, 0] for _ in range(3)]
-    for pivot, lead in zip(pivots, leads):
-        basis[lead] = pivot
-    if any(not any(row) for row in basis):
-        raise ValueError("translation lattice does not have rank three")
-    return basis
+    rows = [list(row) for row in generators]
+    for column in range(3):
+        pivot = next((i for i in range(column, len(rows)) if rows[i][column]), None)
+        if pivot is None:
+            raise ValueError("translation lattice does not have rank three")
+        rows[column], rows[pivot] = rows[pivot], rows[column]
+        for i in range(column + 1, len(rows)):
+            if not rows[i][column]:
+                continue
+            first, second = rows[column], rows[i]
+            divisor, left, right = extended_gcd(first[column], second[column])
+            rows[column] = [left * first[k] + right * second[k] for k in range(3)]
+            rows[i] = [
+                (second[column] // divisor) * first[k] - (first[column] // divisor) * second[k] for k in range(3)
+            ]
+        if rows[column][column] < 0:
+            rows[column] = [-value for value in rows[column]]
+    return rows[:3]
 
 
 def integer_diagonalize(rows: tuple[tuple[int, ...], ...], ncols: int = 3) -> tuple[tuple[int, ...], list[list[int]]]:
@@ -131,3 +121,27 @@ def integer_kernel(rows, ncols: int) -> list[list[int]]:
         integral.append(tuple(int(v * scale) for v in fractions))
     diagonal, transform = integer_diagonalize(tuple(integral), ncols)
     return [[row[column] for row in transform] for column, value in enumerate(diagonal) if value == 0]
+
+
+def rational_lattice_basis(generators):
+    """Return the canonical row Hermite basis of a full-rank rational lattice."""
+    from fractions import Fraction
+    from math import lcm
+
+    rows = [[Fraction(value) for value in row] for row in generators]
+    denominator = lcm(*(value.denominator for row in rows for value in row))
+    basis = lattice_basis([tuple(int(value * denominator) for value in row) for row in rows])
+    for column in range(3):
+        for row in range(column):
+            quotient = basis[row][column] // basis[column][column]
+            basis[row] = [basis[row][k] - quotient * basis[column][k] for k in range(3)]
+    return tuple(tuple(Fraction(value, denominator) for value in row) for row in basis)
+
+
+def reduce_mod_lattice(vector, basis):
+    """Reduce a vector modulo a row Hermite lattice basis exactly."""
+    reduced = list(vector)
+    for row in range(3):
+        quotient = reduced[row] // basis[row][row]
+        reduced = [reduced[k] - quotient * basis[row][k] for k in range(3)]
+    return tuple(reduced)

@@ -6,12 +6,10 @@ For each IT space-group number, this script searches transformation matrices
 least one origin shift ``p`` for which the transformed group is an isomorphic
 subgroup of the same standard setting.
 
-Equivalent transforms are deduplicated under the rotational part of the
-Euclidean normalizer (lattice point-group/normalizer action):
-
-    P ~ N * P
-
-for any normalizer rotation ``N``.
+Embedded groups are deduplicated using their full translation lattices and
+operation cosets under the finite Euclidean normalizer. Only the first valid
+origin in the tested grid is retained for each linear candidate; this is a
+bounded embedding table, not an enumeration of all origin conjugacy classes.
 
 Output shape
 ------------
@@ -50,6 +48,7 @@ import numpy as np
 
 from data_generators import baernighausen as _bh
 from data_generators.affine_transformation import wrap_basis_transform
+from data_generators.integer_lattice import rational_lattice_basis, reduce_mod_lattice
 from data_generators.json_io import resolve_output_path, write_jsonld_entries
 
 _GEN_DIR = Path(__file__).resolve().parent
@@ -108,47 +107,31 @@ def _worker_init(max_index: int):
     _G_MAX_INDEX = max_index
 
 
-def _flat_key(M):
-    return tuple(int(M[i][j]) for i in range(3) for j in range(3))
+def _embedded_subgroup_key(sg, P, p):
+    """Identify the embedded group, including its full translation lattice."""
+    generators = [tuple(P[i][j] for i in range(3)) for j in range(3)]
+    generators.extend(tuple(_bh._mv3(P, t)) for t in _bh._centering_vecs(sg))
+    basis = rational_lattice_basis(generators)
+    determinant = _bh._det3(P)
+    inverse = [[Fraction(v) / determinant for v in row] for row in _bh._adj3(P)]
+    operations = set()
+    for rotation, translation in _bh._exact_group_ops(sg):
+        mapped_rotation = _bh._mul3(_bh._mul3(P, rotation), inverse)
+        shifted = _bh._mv3(P, translation)
+        rotated_origin = _bh._mv3(mapped_rotation, p)
+        mapped_translation = [shifted[i] + p[i] - rotated_origin[i] for i in range(3)]
+        operations.add(
+            (tuple(v for row in mapped_rotation for v in row), reduce_mod_lattice(mapped_translation, basis))
+        )
+    return basis, tuple(sorted(operations))
 
 
-def _tuple_to_mat(r):
-    return [
-        [int(r[0]), int(r[1]), int(r[2])],
-        [int(r[3]), int(r[4]), int(r[5])],
-        [int(r[6]), int(r[7]), int(r[8])],
-    ]
-
-
-def _extract_normalizer_rotations(sgi):
-    """Return unique integer unimodular 3x3 rotations from the Euclidean normalizer."""
-    eucl_sg = sgi.type().expand_addl_generators_of_euclidean_normalizer(True, True)
-
-    rots = set()
-    for op in eucl_sg:
-        vals = op.r().as_double()
-        rounded = tuple(int(round(x)) for x in vals)
-        if any(abs(vals[i] - rounded[i]) > 1e-8 for i in range(9)):
-            continue
-        R = _tuple_to_mat(rounded)
-        det = _bh._det3(R)
-        if abs(det) != 1:
-            continue
-        rots.add(rounded)
-
-    rots.add((1, 0, 0, 0, 1, 0, 0, 0, 1))
-    return [_tuple_to_mat(r) for r in sorted(rots)]
-
-
-def _canonical_left_normalizer_key(P, normalizer_rots):
-    """Canonical key for P under left action by normalizer rotations."""
-    best = None
-    for N in normalizer_rots:
-        NP = _bh._mul3(N, P)
-        key = _flat_key(NP)
-        if best is None or key < best:
-            best = key
-    return best
+def _canonical_normalizer_key(sg, P, p, normalizer_ops):
+    """Canonical subgroup identity under actual affine normalizer operations."""
+    return min(
+        _embedded_subgroup_key(sg, _bh._mul3(rotation, P), [a + b for a, b in zip(_bh._mv3(rotation, p), translation)])
+        for rotation, translation in normalizer_ops
+    )
 
 
 def _as_exact_str(v):
@@ -189,9 +172,10 @@ def _serialize_transform_entry(sgi, sg, index, P, p):
     )
 
 
-def _valid_transforms_for_ita(ita):
-    sgi = sgtbx.space_group_info(number=ita)
+def _valid_transforms_for_group(sgi, max_index):
+    """Enumerate bounded embeddings, choosing one tested origin per linear candidate."""
     sg = sgi.type().group()
+    ita = sgi.type().number()
 
     g_ops_set = _bh._precompute_g_ops(sg)
     g_ops_by_rot = _bh._group_g_ops_by_rotation(g_ops_set)
@@ -205,11 +189,11 @@ def _valid_transforms_for_ita(ita):
     p_nontrivial = _bh._origin_shifts_nontrivial()
     p_nontrivial_pairs = [(p, tuple(int(v * _bh._TRANS_DEN) for v in p)) for p in p_nontrivial]
 
-    normalizer_rots = _extract_normalizer_rotations(sgi)
+    normalizer_ops = _bh._exact_group_ops(sgi.type().expand_addl_generators_of_euclidean_normalizer(True, True))
 
     items = []
 
-    for index in range(1, _G_MAX_INDEX + 1):
+    for index in range(1, max_index + 1):
         dedup_best = {}
         for P in _bh._candidate_P_matrices(index):
             P_np = np.array(P, dtype=np.int64)
@@ -223,6 +207,7 @@ def _valid_transforms_for_ita(ita):
             if not ok:
                 continue
 
+            dedup_key = _embedded_subgroup_key(sg, P, p0)
             score = _bh._candidate_P_score(ita, ita, P)
             prev = dedup_best.get(dedup_key)
             if prev is None or score < prev[0]:
@@ -243,7 +228,7 @@ def _valid_transforms_for_ita(ita):
 
         by_norm_class = {}
         for P, p in valid:
-            norm_key = _canonical_left_normalizer_key(P, normalizer_rots)
+            norm_key = _canonical_normalizer_key(sg, P, p, normalizer_ops)
             score = _bh._candidate_choice_score(ita, ita, index, P, p)
             prev = by_norm_class.get(norm_key)
             if prev is None or score < prev[0]:
@@ -254,6 +239,10 @@ def _valid_transforms_for_ita(ita):
             items.append(_serialize_transform_entry(sgi, sg, index, P, p))
 
     return {"items": items}
+
+
+def _valid_transforms_for_ita(ita):
+    return _valid_transforms_for_group(sgtbx.space_group_info(number=ita), _G_MAX_INDEX)
 
 
 def _worker_one(ita):

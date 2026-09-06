@@ -7,12 +7,10 @@ that the transformed group is a isomorphic subgroup of the same Hall setting,
 i.e. there exists at least one origin shift ``p`` for which the subgroup check
 succeeds.
 
-Equivalent transforms are deduplicated under the rotational part of the
-Euclidean normalizer (lattice point-group/normalizer action):
-
-    P ~ N * P
-
-for any normalizer rotation ``N``.
+Embedded groups are deduplicated using their full translation lattices and
+operation cosets under the finite Euclidean normalizer. Only the first valid
+origin in the tested grid is retained for each linear candidate; this is a
+bounded embedding table, not an enumeration of all origin conjugacy classes.
 
 The output is written as exact strings (integers/Fractions) to preserve
 lossless round-tripping, with the shape:
@@ -41,15 +39,13 @@ import argparse
 import multiprocessing as mp
 import os
 import time
-from fractions import Fraction
 from pathlib import Path
 
 from cctbx import sgtbx
 
-import numpy as np
-
-from data_generators import baernighausen as _bh
-from data_generators.affine_transformation import wrap_basis_transform
+from data_generators.generate_isomorphic_subgroups_std import (
+    _valid_transforms_for_group,
+)
 from data_generators.json_io import (
     load_symmetry_basics,
     resolve_output_path,
@@ -118,159 +114,10 @@ def _worker_init(max_index: int):
     _G_MAX_INDEX = max_index
 
 
-def _flat_key(M):
-    return tuple(int(M[i][j]) for i in range(3) for j in range(3))
-
-
-def _tuple_to_mat(r):
-    return [
-        [int(r[0]), int(r[1]), int(r[2])],
-        [int(r[3]), int(r[4]), int(r[5])],
-        [int(r[6]), int(r[7]), int(r[8])],
-    ]
-
-
-def _extract_normalizer_rotations(sgi):
-    """Return unique integer unimodular 3x3 rotations from the Euclidean normalizer."""
-    eucl_sg = sgi.type().expand_addl_generators_of_euclidean_normalizer(True, True)
-
-    rots = set()
-    for op in eucl_sg:
-        vals = op.r().as_double()
-        rounded = tuple(int(round(x)) for x in vals)
-        if any(abs(vals[i] - rounded[i]) > 1e-8 for i in range(9)):
-            continue
-        R = _tuple_to_mat(rounded)
-        det = _bh._det3(R)
-        if abs(det) != 1:
-            continue
-        rots.add(rounded)
-
-    # Always include identity, even if not returned explicitly.
-    rots.add((1, 0, 0, 0, 1, 0, 0, 0, 1))
-    return [_tuple_to_mat(r) for r in sorted(rots)]
-
-
-def _canonical_left_normalizer_key(P, normalizer_rots):
-    """Canonical key for P under left action by normalizer rotations."""
-    best = None
-    for N in normalizer_rots:
-        NP = _bh._mul3(N, P)
-        key = _flat_key(NP)
-        if best is None or key < best:
-            best = key
-    return best
-
-
-def _as_exact_str(v):
-    if isinstance(v, Fraction):
-        return str(v)
-    return str(int(v))
-
-
-def _serialize_matrix(P):
-    return [[_as_exact_str(P[i][j]) for j in range(3)] for i in range(3)]
-
-
-def _serialize_shift(p):
-    return [_as_exact_str(v) for v in p]
-
-
-def _convert(obj):
-    if isinstance(obj, Fraction):
-        return str(obj)
-    if isinstance(obj, dict):
-        return {k: _convert(v) for k, v in obj.items()}
-    if isinstance(obj, (list, tuple)):
-        return [_convert(v) for v in obj]
-    return obj
-
-
-def _serialize_transform_entry(sgi, sg, index, P, p):
-    matrix = _serialize_matrix(P)
-    shift = _serialize_shift(p)
-    splitting = _convert(_bh._wyckoff_splitting(sgi, sg, sgi, sg, P, p))
-    return wrap_basis_transform(
-        {
-            "index": index,
-            "wyckoff_splitting": splitting,
-            "matrix": matrix,
-            "vector": shift,
-        }
-    )
-
-
 def _valid_transforms_for_hall(hall_key):
     hall_symbol = hall_key.replace("_", " ")
     sgi = sgtbx.space_group_info(symbol=f"Hall: {hall_symbol}")
-    sg = sgi.type().group()
-    ita = int(sgi.type().number())
-
-    g_ops_set = _bh._precompute_g_ops(sg)
-    g_ops_by_rot = _bh._group_g_ops_by_rotation(g_ops_set)
-    h_ops_np = _bh._precompute_h_ops(sg)
-
-    cen = _bh._centering_vecs(sg)
-    cen_nums = _bh._centering_num_tuples(cen)
-
-    p0 = _bh._origin_shifts_p0()[0]
-    p0_n = (0, 0, 0)
-    p_nontrivial = _bh._origin_shifts_nontrivial()
-    p_nontrivial_pairs = [(p, tuple(int(v * _bh._TRANS_DEN) for v in p)) for p in p_nontrivial]
-
-    normalizer_rots = _extract_normalizer_rotations(sgi)
-
-    items = []
-
-    for index in range(1, _G_MAX_INDEX + 1):
-        # Deduplicate by p-independent subgroup behavior first, keeping the
-        # best canonical representative in each fast dedup class.
-        dedup_best = {}
-        for P in _bh._candidate_P_matrices(index):
-            P_np = np.array(P, dtype=np.int64)
-            if not _bh._lattice_compat_scaled(P_np, 1, cen_nums, cen_nums):
-                continue
-
-            P_adj = np.array(_bh._adj3(P), dtype=np.int64)
-            ok, dedup_key, prepared_ops = _bh._prepare_candidate_ops_precomputed(
-                h_ops_np, P_np, P_adj, index, _bh._TRANS_DEN
-            )
-            if not ok:
-                continue
-
-            score = _bh._candidate_P_score(ita, ita, P)
-            prev = dedup_best.get(dedup_key)
-            if prev is None or score < prev[0]:
-                dedup_best[dedup_key] = (score, P, prepared_ops)
-
-        # Keep only transforms admitting at least one tested origin shift.
-        valid = []
-        for _score, P, prepared_ops in sorted(dedup_best.values(), key=lambda x: x[0]):
-            if _bh._check_prepared_ops_fast(g_ops_by_rot, prepared_ops, p0_n):
-                valid.append((P, p0))
-                continue
-
-            survivors = _bh._filter_shift_pairs_fast(g_ops_by_rot, prepared_ops, p_nontrivial_pairs)
-            if survivors:
-                valid.append((P, survivors[0][0]))
-
-        if not valid:
-            continue
-
-        # Deduplicate by normalizer equivalence class P ~ N*P.
-        by_norm_class = {}
-        for P, p in valid:
-            norm_key = _canonical_left_normalizer_key(P, normalizer_rots)
-            score = _bh._candidate_choice_score(ita, ita, index, P, p)
-            prev = by_norm_class.get(norm_key)
-            if prev is None or score < prev[0]:
-                by_norm_class[norm_key] = (score, P, p)
-
-        classes = sorted(by_norm_class.values(), key=lambda item: item[0])
-        for _score, P, p in classes:
-            items.append(_serialize_transform_entry(sgi, sg, index, P, p))
-
-    return {"items": items}
+    return _valid_transforms_for_group(sgi, _G_MAX_INDEX)
 
 
 def _worker_one(hall_key):
