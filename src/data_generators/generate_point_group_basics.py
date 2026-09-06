@@ -504,7 +504,7 @@ def _irrep_sort_key(
 
     # A/B distinction (only meaningful for real 1D irreps)
     k_ab: float = 0
-    if principal_cn_idx is not None and dim == 1:
+    if principal_cn_idx is not None and dim == 1 and fs != 0:
         chi_cn = chi[principal_cn_idx].real
         k_ab = 0 if chi_cn > 0.5 else (1 if chi_cn < -0.5 else 0.5)
     elif dim == 1:

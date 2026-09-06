@@ -123,3 +123,16 @@ def test_projected_polynomials_span_the_declared_representations(pointgroups):
     table = {irrep['label']: irrep for irrep in pointgroups['4mm']['character_table_real']}
     assert table['A1']['basis_quadratic'] == ['x^2+y^2', 'z^2']
     assert table['B1']['basis_quadratic'] == ['x^2-y^2']
+
+
+def test_complex_pair_order_is_stable_near_half_characters():
+    # Isolate spgrep from the cctbx imports in the pytest process.
+    code = """
+from data_generators.generate_point_group_basics import _irrep_sort_key
+import numpy as np
+classes = [{'class_kind': 'C6', 'op_type': 6, 'op_axis': [0, 0, 1]}]
+positive = _irrep_sort_key([complex(.5 - 1e-15, .866)], 1, 0, classes, [], np.eye(3))
+negative = _irrep_sort_key([complex(.5 + 1e-15, -.866)], 1, 0, classes, [], np.eye(3))
+assert positive < negative
+"""
+    subprocess.run([sys.executable, '-c', code], check=True, capture_output=True)
