@@ -141,6 +141,8 @@ def _ordered_pair_work(baernighausen_std, from_filter):
 
 
 def _process_from_it(work_item):
+    if _BARNIGHAUSEN_STD is None or _STD_TO_HALL is None or _SYMMETRY_BASICS is None:
+        raise RuntimeError("Backward-lift worker has not been initialized")
     from_it, to_its, pair_count = work_item
     row = {}
 

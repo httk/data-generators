@@ -362,7 +362,7 @@ def _classify_class(
     # Improper rotation (type < -2)
     n = abs(op_type)
     # ITA rotoinversion to Schoenflies Sn mapping
-    sn_map = {3: 6, 4: 4, 6: 3}
+    sn_map: dict[int, int] = {3: 6, 4: 4, 6: 3}
     sn = sn_map.get(n, n)
 
     sense_vals = {op_infos[m]["sense"] for m in members}
@@ -945,7 +945,7 @@ def _build_basis_functions(
                     projector += factor * chi * reps[member]
             if not np.allclose(projector @ projector, projector, atol=1e-8, rtol=0):
                 raise ValueError("Character projection is not idempotent")
-            vectors = []
+            vectors: list[np.ndarray] = []
             polynomials = []
             for column in projector.T:
                 nonzero = np.flatnonzero(abs(column) > 1e-8)
@@ -1045,7 +1045,7 @@ def _sort_classes(classes: list[dict]) -> list[dict]:
                 return (5, 2)
         else:
             # Improper rotations Sn
-            sn_map = {3: 6, 4: 4, 6: 3}
+            sn_map: dict[int, int] = {3: 6, 4: 4, 6: 3}
             sn = sn_map.get(abs(op_type), abs(op_type))
             return (4, -sn)
 

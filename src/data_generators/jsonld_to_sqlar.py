@@ -40,8 +40,8 @@ def main():
         paths = sorted(Path("data").glob("*.json.gz"))
 
     for path in paths:
-        with gzip.open(path, "rt", encoding="utf-8") if path.name.endswith(".gz") else path.open(
-            "rt", encoding="utf-8"
+        with (
+            gzip.open(path, "rt", encoding="utf-8") if path.name.endswith(".gz") else path.open("rt", encoding="utf-8")
         ) as handle:
             document = json.load(handle)
         destination = _sqlar_path(path)

@@ -31,8 +31,7 @@ def _parse_args():
         type=Path,
         default=None,
         help=(
-            "Output path (default: "
-            f"{_DATA_DIR / 'spacegroup_setting_transforms.json.gz'}, or .json with --pretty)"
+            "Output path (default: " f"{_DATA_DIR / 'spacegroup_setting_transforms.json.gz'}, or .json with --pretty)"
         ),
     )
     parser.add_argument("--pretty", action="store_true", help="Pretty-print JSON output")

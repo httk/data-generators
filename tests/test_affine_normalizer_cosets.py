@@ -1,5 +1,8 @@
 from fractions import Fraction
 
+from cctbx import sgtbx  # noqa: F401 - initialize native libraries before numpy
+
+import numpy as np
 import pytest
 
 from data_generators.generate_affine_normalizer_cosets import (
@@ -17,8 +20,6 @@ from data_generators.generate_affine_normalizer_cosets import (
     _sg_ops_from_cctbx,
 )
 from data_generators.json_io import load_symmetry_basics
-
-import numpy as np
 
 
 def test_frac_mod1_wraps_negative_integers_to_zero() -> None:

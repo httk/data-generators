@@ -318,6 +318,7 @@ def _minimal_rot_generators(rotations, mul, inv):
                 best_size = len(h)
                 best_h = h
                 best_g = g
+        assert best_g is not None and best_h is not None
         gens.append(best_g)
         current = best_h
     return gens

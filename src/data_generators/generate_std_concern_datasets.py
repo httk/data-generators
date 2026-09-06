@@ -6,8 +6,15 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from data_generators.affine_transformation import normalize_affine_tree, target_transform_groups
-from data_generators.json_io import load_json, resolve_output_path, write_jsonld_collections
+from data_generators.affine_transformation import (
+    normalize_affine_tree,
+    target_transform_groups,
+)
+from data_generators.json_io import (
+    load_json,
+    resolve_output_path,
+    write_jsonld_collections,
+)
 
 _ROOT = Path(__file__).resolve().parents[2]
 _DATA_DIR = _ROOT / "data"

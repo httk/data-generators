@@ -332,7 +332,7 @@ def _pure_translation_kernel(
     lattice = _translation_lattice(by_rot)
     lattice_inverse = _fraction_matrix_inverse(lattice)
     seen: set[tuple[int, ...]] = set()
-    rows: list[tuple[int, int, int]] = []
+    rows: list[tuple[int, ...]] = []
     identity = np.eye(3, dtype=int)
     for rotation, _translation in ops:
         key = tuple(rotation.ravel())
@@ -446,7 +446,7 @@ def _translation_denominator_bound(ops: list[tuple[np.ndarray, np.ndarray]], can
     """
     identity = np.eye(3, dtype=int)
     inverse = _inverse_unimodular_int(candidate)
-    rows: list[tuple[int, int, int]] = []
+    rows: list[tuple[int, ...]] = []
     for rotation, _translation in ops:
         transformed = candidate @ rotation @ inverse
         matrix = identity - transformed
@@ -508,7 +508,7 @@ def _full_rank_translation_candidates(
     """
     identity = np.eye(3, dtype=int)
     inverse = _inverse_unimodular_int(candidate)
-    equations: list[tuple[int, int, tuple[tuple[int, int, int], ...], np.ndarray, np.ndarray]] = []
+    equations: list[tuple[int, int, tuple[tuple[int, ...], ...], np.ndarray, np.ndarray]] = []
     for rotation, translation in ops:
         conjugated = candidate @ rotation @ inverse
         matrix = identity - conjugated
@@ -525,7 +525,7 @@ def _full_rank_translation_candidates(
     _cost, _determinant, rows, source_rotation, source_translation = min(equations, key=lambda item: item[0])
     matrix_inverse = _fraction_matrix_inverse(tuple(tuple(Fraction(value) for value in row) for row in rows))
 
-    def integer_options(row: tuple[int, int, int], constant: Fraction) -> range:
+    def integer_options(row: tuple[int, ...], constant: Fraction) -> range:
         low = sum((min(0, value) for value in row), Fraction(0)) - constant
         high = sum((max(0, value) for value in row), Fraction(0)) - constant
         # The upper endpoint only adds harmless boundary branches; the final

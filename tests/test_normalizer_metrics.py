@@ -4,9 +4,11 @@ from fractions import Fraction
 
 from cctbx import sgtbx
 
-from data_generators.generate_affine_normalizer_cosets import _compatible_crystal_systems
-
 import numpy as np
+
+from data_generators.generate_affine_normalizer_cosets import (
+    _compatible_crystal_systems,
+)
 
 
 def test_monoclinic_cross_term():

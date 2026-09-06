@@ -43,11 +43,11 @@ import argparse
 import multiprocessing as mp
 import os
 import time
+from collections.abc import Sequence
 from fractions import Fraction
 from pathlib import Path
 
 from cctbx import sgtbx  # must be imported before numpy
-
 
 from data_generators.affine_transformation import (
     affine_matrix,
@@ -81,7 +81,7 @@ def _frac_string(value: Fraction) -> str:
     return str(Fraction(value))
 
 
-def _format_vector(vec: tuple[Fraction, Fraction, Fraction]) -> list[str]:
+def _format_vector(vec: tuple[Fraction, ...]) -> list[str]:
     return [_frac_string(value) for value in vec]
 
 
@@ -90,23 +90,23 @@ def _format_cctbx_fraction_vector(value) -> list[str]:
 
 
 def _vector_delta(
-    a: tuple[Fraction, Fraction, Fraction],
-    b: tuple[Fraction, Fraction, Fraction],
-) -> tuple[Fraction, Fraction, Fraction]:
+    a: tuple[Fraction, ...],
+    b: tuple[Fraction, ...],
+) -> tuple[Fraction, ...]:
     return tuple((a[i] - b[i]) % 1 for i in range(3))
 
 
-def _symop_linear_key(op: dict) -> tuple[tuple[Fraction, Fraction, Fraction], ...]:
+def _symop_linear_key(op: dict) -> tuple[tuple[Fraction, ...], ...]:
     matrix = op["affine_transformation"]["matrix"]
     return tuple(tuple(Fraction(str(matrix[i][j])) for j in range(3)) for i in range(3))
 
 
-def _symop_translation_vector(op: dict) -> tuple[Fraction, Fraction, Fraction]:
+def _symop_translation_vector(op: dict) -> tuple[Fraction, ...]:
     vector = op["affine_transformation"]["vector"]
     return tuple(Fraction(str(vector[i])) % 1 for i in range(3))
 
 
-def _factorize_symops_by_offsets(ops: list[dict], offsets: list[tuple[Fraction, Fraction, Fraction]]) -> list[dict]:
+def _factorize_symops_by_offsets(ops: list[dict], offsets: Sequence[tuple[Fraction, ...]]) -> list[dict]:
     """Return one symop representative for each class modulo centring offsets."""
     offset_set = set(offsets)
     classes: list[dict] = []

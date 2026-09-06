@@ -937,6 +937,8 @@ def build_spglib_hall_lookup():
     lookup: dict[str, tuple[list[int], str, str]] = {}
     for hall_number in range(1, 531):
         sg_type = spglib.get_spacegroup_type(hall_number)
+        if sg_type is None:
+            raise ValueError(f"spglib did not recognize Hall number {hall_number}")
         hall_symbol = str(sg_type.hall_symbol).strip()
         international_full = str(sg_type.international_full).strip()
         hall_key = _hall_key_from_spglib_symbol(hall_symbol)
@@ -1389,7 +1391,7 @@ def universal_hm_to_latex(universal_hm):
 # LaTeX -> Unicode helpers
 # ---------------------------------------------------------------------------
 
-_SUBSCRIPT_MAP = {
+_SUBSCRIPT_MAP: dict[str, str] = {
     "0": "₀",
     "1": "₁",
     "2": "₂",
@@ -1428,7 +1430,7 @@ _SUBSCRIPT_MAP = {
     "x": "ₓ",
 }
 
-_SUPERSCRIPT_MAP = {
+_SUPERSCRIPT_MAP: dict[str, str] = {
     "0": "⁰",
     "1": "¹",
     "2": "²",

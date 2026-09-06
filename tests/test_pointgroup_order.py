@@ -2,7 +2,10 @@
 
 from cctbx import sgtbx
 
-from data_generators.generate_basics_hall import _extract_symops_representative, extract_sg_properties
+from data_generators.generate_basics_hall import (
+    _extract_symops_representative,
+    extract_sg_properties,
+)
 
 
 def test_representatives_for_every_setting():

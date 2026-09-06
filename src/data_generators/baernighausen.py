@@ -1909,6 +1909,7 @@ def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
         # primitive settings.  Finds transformations outside the HNF*signed_perm
         # candidate pool (e.g. non-standard basis changes) and fractional P.
         if is_centering_change:
+            assert z_G_inv_np is not None and z_H_np is not None
             det_Q = Fraction(index * n_smx_H, n_smx_G)
             if det_Q.denominator == 1 and 1 <= int(det_Q) <= 9:
                 det_Q_int = int(det_Q)

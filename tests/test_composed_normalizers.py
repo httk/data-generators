@@ -2,10 +2,10 @@
 
 from cctbx import sgtbx  # noqa: F401
 
+import numpy as np
+
 from data_generators import generate_affine_normalizer_cosets as canonical
 from data_generators.generate_transformations_hm_entry import _extract_for_hall
-
-import numpy as np
 
 
 def test_composed_and_canonical_cosets_agree(monkeypatch):

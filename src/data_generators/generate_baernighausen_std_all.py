@@ -211,6 +211,7 @@ def main():
     choice_list_ids = {}
     choice_list_pool = []
 
+    pool = None
     if workers == 1:
         iterator = map(_process_from_it, work)
     else:
@@ -251,7 +252,7 @@ def main():
                 flush=True,
             )
     finally:
-        if workers != 1:
+        if pool is not None:
             pool.close()
             pool.join()
 

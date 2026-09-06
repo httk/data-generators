@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from typing import Any
 
 _MATRIX_KEYS = ("matrix", "pmat", "rmat", "P")
 _VECTOR_KEYS = ("vector", "pvec", "tvec", "p")
@@ -207,7 +208,7 @@ def wrap_op(record: dict) -> dict:
     return wrap_affine_record(record)
 
 
-def normalize_affine_tree(value):
+def normalize_affine_tree(value: Any) -> Any:
     """Embed affine-transform records recursively inside ``value``."""
     if isinstance(value, list):
         return [normalize_affine_tree(item) for item in value]

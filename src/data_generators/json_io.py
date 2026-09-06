@@ -217,7 +217,7 @@ def _records_to_keyed_map(value, key_field):
     return out
 
 
-def _denormalize_dynamic_lists(value):
+def _denormalize_dynamic_lists(value: Any) -> Any:
     """Convert public list-based data shapes back to internal lookup maps."""
     if isinstance(value, list):
         return [_denormalize_dynamic_lists(item) for item in value]
@@ -244,7 +244,7 @@ def _denormalize_dynamic_lists(value):
     return out
 
 
-def symmetry_basics_entries(payload):
+def symmetry_basics_entries(payload: Any) -> dict[str, Any]:
     """Return Hall-keyed entries from symmetry_basics payload.
 
     Supports both legacy shape:
@@ -259,7 +259,8 @@ def symmetry_basics_entries(payload):
     """
     if isinstance(payload, dict) and isinstance(payload.get("data"), dict):
         data = payload["data"]
-        indicies = payload.get("indicies") if isinstance(payload.get("indicies"), dict) else {}
+        raw_indices = payload.get("indicies")
+        indicies = raw_indices if isinstance(raw_indices, dict) else {}
         if isinstance(data.get("spacegroups"), list):
             spacegroups = data["spacegroups"]
             index = indicies.get("index_hall_entry_to_spacegroups")
@@ -297,7 +298,7 @@ def symmetry_basics_entries(payload):
     return payload
 
 
-def load_symmetry_basics(path: Path | str):
+def load_symmetry_basics(path: Path | str) -> dict[str, Any]:
     """Load symmetry_basics and return Hall-keyed entries map."""
     return symmetry_basics_entries(load_json(path))
 
@@ -746,13 +747,13 @@ def _build_jsonld_header(
     stem = _dataset_stem(path)
     default_title, default_description, default_libraries = _DATASET_METADATA.get(stem, (None, None, ()))
     libraries = tuple(default_libraries)
-    library_links = {
+    library_links: dict[str, str] = {
         "cctbx": "[cctbx](https://cctbx.github.io/)",
         "spgrep": "[spgrep](https://spglib.github.io/spgrep/)",
         "spglib": "[spglib](https://spglib.readthedocs.io/)",
     }
     if libraries:
-        libs_text = ", ".join(library_links.get(name, name) for name in libraries)
+        libs_text = ", ".join(library_links.get(name, name) for name in libraries if name is not None)
         library_sentence = f" The data in this file was generated using {libs_text}."
     else:
         library_sentence = ""
