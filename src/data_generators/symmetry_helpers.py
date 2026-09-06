@@ -39,7 +39,8 @@ def centering_offsets(sg) -> list[tuple[Fraction, Fraction, Fraction]]:
     seen = set()
     for tr in sg.ltr():
         den = tr.den()
-        vec = tuple(Fraction(int(n), int(den)) % 1 for n in tr.num())
+        nx, ny, nz = tr.num()
+        vec = (Fraction(nx, den) % 1, Fraction(ny, den) % 1, Fraction(nz, den) % 1)
         if vec not in seen:
             seen.add(vec)
             offsets.append(vec)

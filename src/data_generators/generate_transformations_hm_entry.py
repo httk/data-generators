@@ -542,7 +542,7 @@ def _extract_for_hall(hall_key: str) -> tuple[dict, dict, dict, dict]:
     euclidean_payload = {
         "normalizer_kind": "euclidean",
         "n_centering_translations": int(eucl_sg.n_ltr()),
-        "n_pointgroup_symops": int(eucl_sg.n_smx()),
+        "n_pointgroup_symops": eucl_sg.order_z() // eucl_sg.n_ltr(),
         "n_symops": len(eucl_symops),
         "n_linear_parts": len(eucl_linear_parts),
         "symops": eucl_symops,

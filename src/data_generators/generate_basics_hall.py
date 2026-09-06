@@ -2791,29 +2791,8 @@ def _extract_symops(sg):
 
 
 def _extract_symops_representative(sg):
-    """Representative symmetry operations (pointgroup_n_symops operations via sg.smx())."""
-    ops = []
-    for s in sg.smx():
-        ri = sgtbx.rot_mx_info(s.r())
-        ti = sgtbx.translation_part_info(s)
-        ops.append(
-            wrap_op(
-                {
-                    "xyz": s.as_xyz(),
-                    "matrix": _symop_affine_matrix(s),
-                    "vector": _symop_affine_vector(s),
-                    "det": int(s.r().determinant()),
-                    "is_orthogonal": True,
-                    "rot_type": _rot_type_str(ri.type()),
-                    "sense": ri.sense(),
-                    "axis": list(ri.ev()),
-                    "screw_glide": _format_cctbx_fraction_vector(ti.intrinsic_part()),
-                    "origin_shift": _format_cctbx_fraction_vector(ti.origin_shift()),
-                }
-            )
-        )
-    ops.sort(key=lambda op: op["affine_transformation"]["xyz"])
-    return ops
+    """Return one full-group operation per coset of centring translations."""
+    return _factorize_symops_by_offsets(_extract_symops(sg), _centering_offsets(sg))
 
 
 _GENERATOR_DEN = 12
@@ -3121,7 +3100,7 @@ def extract_sg_properties(sgi):
     centering_offsets = _centering_offsets(sg)
     symops = _extract_symops(sg)
     symops_mod_centering = _factorize_symops_by_offsets(symops, centering_offsets)
-    symops_representative = _extract_symops_representative(sg)
+    symops_representative = symops_mod_centering
     symops_generators = _extract_symops_generators(sg)
 
     universal_hm = sg_type.universal_hermann_mauguin_symbol()
@@ -3151,7 +3130,7 @@ def extract_sg_properties(sgi):
         "crystal_system": LAUE_CLASS_TO_CRYSTAL_SYSTEM.get(laue_class, "unknown"),
         # Counts
         "n_centering_translations": sg.n_ltr(),
-        "n_pointgroup_symops": sg.n_smx(),
+        "n_pointgroup_symops": sg.order_z() // sg.n_ltr(),
         "n_symops": sg.order_z(),
         # Flags
         "is_centric": bool(sg.is_centric()),

@@ -87,8 +87,8 @@ modulo 1.
 - `symops_mod_centering`, `symops_mod_centering_xyz`: full symmetry operations
   factorized modulo `centering_translations`, keeping one operation for each
   pair of linear part and translation class modulo centring.
-- `symops_representative`, `symops_representative_xyz`: cctbx representative
-  operations, one per coset of centring translations.
+- `symops_representative`, `symops_representative_xyz`: full-group representatives,
+  including inversion where present, one per coset of centring translations.
 - `symops_generators`, `symops_generators_xyz`: generator subset.
 - `asu`, `asu_str`, `asu_markup`: asymmetric-unit data and formatted
   renderings of `asu_str`.
