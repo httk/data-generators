@@ -318,9 +318,7 @@ def main():
     isomorphic_subgroups_data = load_json(args.isomorphic_subgroups)
     print(f"Loading {args.baernighausen} ...", flush=True)
     baernighausen_data = load_json(args.baernighausen)
-    canonical_normalizers = load_json(args.affine_normalizer_cosets)
-    normalizer_rows = canonical_normalizers["data"]["affine_normalizer_coset_data"]
-    normalizers = {row["hall_entry"]: row for row in normalizer_rows}
+    normalizers = load_json(args.affine_normalizer_cosets)
     hm_rows = _hm_entry_rows(sg_data, args.hm_entry)
     hall_keys = list(dict.fromkeys(hall_key for _hm_entry, hall_key in hm_rows))
 
