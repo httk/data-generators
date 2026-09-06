@@ -9,7 +9,6 @@ from itertools import product
 from typing import Any, cast
 
 import numpy as np
-from scipy.optimize import linprog
 
 from data_generators.asu import asu_as_cctbx_recursive_data
 
@@ -45,21 +44,20 @@ def _eval_asu_expr(expr: dict | None, coord: np.ndarray, tol: float) -> bool:
     if expr["kind"] != "cut":
         raise ValueError(f"Unsupported ASU expression kind {expr['kind']!r}")
 
-    gate = _eval_asu_expr(expr["condition"], coord, tol)
-    if not gate:
+    normal = [Fraction(str(value)) for value in expr["normal"]]
+    value = sum(n * Fraction(str(x)) for n, x in zip(normal, coord)) + Fraction(str(expr["const"]))
+    if value < -tol:
+        return False
+    if value > tol:
         return True
-
-    normal = np.array([q(value) for value in expr["normal"]], dtype=float)
-    const = q(expr["const"])
-    value = float(np.dot(normal, coord) + const)
-    if expr["inclusive"]:
-        return value >= -tol
-    return value > tol
+    if expr["condition"] is None:
+        return bool(expr["inclusive"])
+    return _eval_asu_expr(expr["condition"], coord, tol)
 
 
 def coord_in_direct_space_asu(full_coord, direct_space_asu: dict, tol: float = 1e-8) -> bool:
     direct_space_asu = asu_as_cctbx_recursive_data(direct_space_asu)
-    coord = np.asarray(full_coord, dtype=float)
+    coord = np.asarray(full_coord, dtype=object)
     return all(_eval_asu_expr(cut, coord, tol) for cut in direct_space_asu["cuts"])
 
 
@@ -153,179 +151,133 @@ def build_full_coord_from_wyckoff(first_orbit: str, dof_values) -> np.ndarray:
     return np.array(out, dtype=float)
 
 
-def _first_orbit_linear_forms(first_orbit: str) -> tuple[np.ndarray, np.ndarray]:
+def _first_orbit_linear_forms(first_orbit: str):
     param = build_first_orbit_parameterization(first_orbit)
     n_params = len(param["forms"])
-    A = np.zeros((3, n_params), dtype=float)
-    d = np.zeros(3, dtype=float)
+    matrix = [[Fraction(0)] * n_params for _ in range(3)]
+    offset = []
     for axis, component in enumerate(param["components"]):
-        form_idx = component["form_idx"]
-        d[axis] = float(component["const"])
-        if form_idx is not None:
-            A[axis, form_idx] = float(component["ratio"])
-    return A, d
+        offset.append(component["const"])
+        if component["form_idx"] is not None:
+            matrix[axis][component["form_idx"]] = component["ratio"]
+    return matrix, offset
 
 
-def _row_min_max(coeffs: np.ndarray, offset: float) -> tuple[float, float]:
-    lo = offset + float(np.sum(np.minimum(coeffs, 0.0)))
-    hi = offset + float(np.sum(np.maximum(coeffs, 0.0)))
-    return lo, hi
-
-
-def _candidate_wraps(A: np.ndarray, d: np.ndarray) -> list[tuple[int, int, int]]:
+def _candidate_wraps(matrix, offset):
     ranges = []
-    for axis in range(3):
-        lo, hi = _row_min_max(A[axis], d[axis])
-        k_lo = math.floor(lo) - 1
-        k_hi = math.ceil(hi) + 1
-        ranges.append(range(k_lo, k_hi + 1))
-
-    return [(kx, ky, kz) for kx in ranges[0] for ky in ranges[1] for kz in ranges[2]]
+    for row, const in zip(matrix, offset):
+        lo = const + sum(min(c, 0) for c in row)
+        hi = const + sum(max(c, 0) for c in row)
+        ranges.append(range(math.floor(lo) - 1, math.ceil(hi) + 2))
+    return product(*ranges)
 
 
-def _cut_linear_form(cut: dict, A: np.ndarray, shifted_offset: np.ndarray) -> tuple[np.ndarray, float]:
-    normal = np.array([q(value) for value in cut["normal"]], dtype=float)
-    const = q(cut["const"])
-    alpha = normal @ A
-    beta = float(np.dot(normal, shifted_offset) + const)
-    return alpha, beta
+def _feasible(inequalities, n_params):
+    """Exact Fourier–Motzkin feasibility for at most three orbit parameters.
+
+    Each row is (coefficients, upper bound, strict). Strictness survives
+    elimination, so a face cannot satisfy an open half-space by LP tolerance.
+    """
+    rows = list(inequalities)
+    for axis in range(n_params):
+        unit = tuple(Fraction(int(i == axis)) for i in range(n_params))
+        rows.extend(((unit, Fraction(1), False), (tuple(-v for v in unit), Fraction(0), False)))
+    remaining = n_params
+    while True:
+        reduced = {}
+        for coeffs, bound, strict in rows:
+            scale = next((abs(v) for v in coeffs if v), None)
+            if scale is None:
+                if bound < 0 or (bound == 0 and strict):
+                    return False
+                continue
+            key = tuple(v / scale for v in coeffs)
+            value = (bound / scale, strict)
+            previous = reduced.get(key)
+            if previous is None or value[0] < previous[0] or (value[0] == previous[0] and strict):
+                reduced[key] = value
+        rows = [(key, value[0], value[1]) for key, value in reduced.items()]
+        if not rows:
+            return True
+        axis = min(
+            range(remaining), key=lambda i: sum(c[i] > 0 for c, _, _ in rows) * sum(c[i] < 0 for c, _, _ in rows)
+        )
+        positive = [r for r in rows if r[0][axis] > 0]
+        negative = [r for r in rows if r[0][axis] < 0]
+        next_rows = [(c[:axis] + c[axis + 1 :], b, strict) for c, b, strict in rows if c[axis] == 0]
+        for pc, pb, ps in positive:
+            for nc, nb, ns in negative:
+                coeffs = tuple(pc[i] / pc[axis] - nc[i] / nc[axis] for i in range(remaining) if i != axis)
+                next_rows.append((coeffs, pb / pc[axis] - nb / nc[axis], ps or ns))
+        rows = next_rows
+        remaining -= 1
 
 
-def _lp_feasible(A_ub, b_ub, n_params: int) -> bool:
-    bounds = [(0.0, 1.0)] * n_params
-    if n_params == 0:
-        return all(0.0 <= rhs + 1e-12 for rhs in b_ub)
-    result = linprog(
-        c=np.zeros(n_params, dtype=float),
-        A_ub=np.array(A_ub, dtype=float) if A_ub else None,
-        b_ub=np.array(b_ub, dtype=float) if b_ub else None,
-        bounds=bounds,
-        method="highs",
-    )
-    return bool(result.success)
-
-
-def _add_inequality(state, alpha: np.ndarray, beta: float, sense: str, tol: float):
-    A_ub, b_ub, n_params = state
-    alpha = np.asarray(alpha, dtype=float)
-
-    if sense == "ge":
-        row = -alpha
-        rhs = beta
-    elif sense == "gt":
-        row = -alpha
-        rhs = beta - tol
-    elif sense == "le":
-        row = alpha
-        rhs = -beta
-    elif sense == "lt":
-        row = alpha
-        rhs = -beta - tol
-    else:
-        raise ValueError(f"Unsupported inequality sense {sense!r}")
-
-    new_A = A_ub + [row.tolist()]
-    new_b = b_ub + [rhs]
-    if not _lp_feasible(new_A, new_b, n_params):
+def _add_inequality(state, alpha, beta, sense, n_params):
+    if state is None:
         return None
-    return new_A, new_b, n_params
+    if sense in ("ge", "gt"):
+        row, bound = tuple(-a for a in alpha), beta
+    else:
+        row, bound = tuple(alpha), -beta
+    out = state + [(row, bound, sense in ("gt", "lt"))]
+    return out if _feasible(out, n_params) else None
 
 
-def _truth_for_cut(cut: dict, desired_truth: bool, state, A: np.ndarray, shifted_offset: np.ndarray, tol: float):
-    cond = cut.get("condition")
-    alpha, beta = _cut_linear_form(cut, A, shifted_offset)
-    true_sense = "ge" if cut["inclusive"] else "gt"
-    false_sense = "lt" if cut["inclusive"] else "le"
-
-    if cond is None:
-        return _add_inequality(state, alpha, beta, true_sense if desired_truth else false_sense, tol)
-
-    if desired_truth:
-        cond_false = _branch_states(cond, False, state, A, shifted_offset, tol)
-        if cond_false:
-            return cond_false[0]
-
-        out = []
-        for cond_true_state in _branch_states(cond, True, state, A, shifted_offset, tol):
-            next_state = _add_inequality(cond_true_state, alpha, beta, true_sense, tol)
-            if next_state is not None:
-                out.append(next_state)
-        return out[0] if out else None
-
-    out = []
-    for cond_true_state in _branch_states(cond, True, state, A, shifted_offset, tol):
-        next_state = _add_inequality(cond_true_state, alpha, beta, false_sense, tol)
-        if next_state is not None:
-            out.append(next_state)
-    return out[0] if out else None
-
-
-def _branch_states(expr: dict, desired_truth: bool, state, A: np.ndarray, shifted_offset: np.ndarray, tol: float):
+def _branch_states(expr, desired_truth, state, matrix, offset):
     if state is None:
         return []
     if expr["kind"] == "expr":
         op = expr["op"]
-        if op == "&":
-            if desired_truth:
-                out = []
-                for left_state in _branch_states(expr["lhs"], True, state, A, shifted_offset, tol):
-                    out.extend(_branch_states(expr["rhs"], True, left_state, A, shifted_offset, tol))
-                return out
-            return _branch_states(expr["lhs"], False, state, A, shifted_offset, tol) + _branch_states(
-                expr["rhs"], False, state, A, shifted_offset, tol
-            )
-        if op == "|":
-            if desired_truth:
-                return _branch_states(expr["lhs"], True, state, A, shifted_offset, tol) + _branch_states(
-                    expr["rhs"], True, state, A, shifted_offset, tol
-                )
-            out = []
-            for left_state in _branch_states(expr["lhs"], False, state, A, shifted_offset, tol):
-                out.extend(_branch_states(expr["rhs"], False, left_state, A, shifted_offset, tol))
-            return out
-        raise ValueError(f"Unsupported ASU expression operator {op!r}")
-
-    next_state = _truth_for_cut(expr, desired_truth, state, A, shifted_offset, tol)
-    return [next_state] if next_state is not None else []
-
-
-def _asu_feasible_for_wrapped_branch(
-    A: np.ndarray, shifted_offset: np.ndarray, direct_space_asu: dict, tol: float
-) -> bool:
-    states: list[tuple[list[Any], list[Any], int]] = [([], [], A.shape[1])]
-    for cut in direct_space_asu["cuts"]:
-        next_states = []
-        for state in states:
-            next_states.extend(_branch_states(cut, True, state, A, shifted_offset, tol))
-        if not next_states:
-            return False
-        states = next_states
-    return True
+        if op not in ("&", "|"):
+            raise ValueError(f"Unsupported ASU expression operator {op!r}")
+        sequential = (op == "&") == desired_truth
+        left = _branch_states(expr["lhs"], desired_truth, state, matrix, offset)
+        if sequential:
+            return [
+                out for branch in left for out in _branch_states(expr["rhs"], desired_truth, branch, matrix, offset)
+            ]
+        return left + _branch_states(expr["rhs"], desired_truth, state, matrix, offset)
+    if expr["kind"] != "cut":
+        raise ValueError(f"Unsupported ASU expression kind {expr['kind']!r}")
+    n_params = len(matrix[0])
+    normal = [Fraction(str(v)) for v in expr["normal"]]
+    alpha = tuple(sum(normal[i] * matrix[i][j] for i in range(3)) for j in range(n_params))
+    beta = sum(n * d for n, d in zip(normal, offset)) + Fraction(str(expr["const"]))
+    condition = expr.get("condition")
+    if condition is None:
+        sense = ("ge" if expr["inclusive"] else "gt") if desired_truth else ("lt" if expr["inclusive"] else "le")
+        out = _add_inequality(state, alpha, beta, sense, n_params)
+        return [out] if out is not None else []
+    # The nested predicate owns only the zero plane; retain both alternatives.
+    interior = _add_inequality(state, alpha, beta, "gt" if desired_truth else "lt", n_params)
+    boundary = _add_inequality(state, alpha, beta, "ge", n_params)
+    boundary = _add_inequality(boundary, alpha, beta, "le", n_params)
+    out = [interior] if interior is not None else []
+    return out + _branch_states(condition, desired_truth, boundary, matrix, offset)
 
 
 def first_orbit_can_hit_asu(first_orbit: str, direct_space_asu: dict, tol: float = 1e-9) -> bool:
+    """Test exact branch feasibility; ``tol`` is retained for caller compatibility.
+
+    :return: Whether a lattice translate of the branch intersects the ASU.
+    """
     direct_space_asu = asu_as_cctbx_recursive_data(direct_space_asu)
-    n_params = len(build_first_orbit_parameterization(first_orbit)["forms"])
-    A, d = _first_orbit_linear_forms(first_orbit)
-    wrap_shifts = [np.array(shift, dtype=float) for shift in _candidate_wraps(A, d)]
-
-    sample_values = [0.0, 0.125, 0.25, 1.0 / 3.0, 0.5, 2.0 / 3.0, 0.75, 0.875]
-    sample_iter = product(sample_values, repeat=n_params) if n_params else [()]
-    for dofs in sample_iter:
-        coord = build_full_coord_from_wyckoff(first_orbit, dofs)
-        for wrap_shift in wrap_shifts:
-            if coord_in_direct_space_asu(coord - wrap_shift, direct_space_asu, tol=tol):
-                return True
-
-    for wrap_shift in wrap_shifts:
-        shifted_offset = d - np.array(wrap_shift, dtype=float)
-        if _asu_feasible_for_wrapped_branch(A, shifted_offset, direct_space_asu, tol):
+    matrix, offset = _first_orbit_linear_forms(first_orbit)
+    for shift in _candidate_wraps(matrix, offset):
+        shifted = [d - k for d, k in zip(offset, shift)]
+        states = [[]]
+        for cut in direct_space_asu["cuts"]:
+            states = [out for state in states for out in _branch_states(cut, True, state, matrix, shifted)]
+            if not states:
+                break
+        if states:
             return True
     return False
 
 
 def first_orbit_index_hitting_asu(orbit_xyz: list[str], direct_space_asu: dict, tol: float = 1e-9) -> int | None:
-    direct_space_asu = asu_as_cctbx_recursive_data(direct_space_asu)
+    """Return the first orbit branch with a nonempty exact ASU intersection."""
     for idx, first_orbit in enumerate(orbit_xyz):
         if first_orbit_can_hit_asu(first_orbit, direct_space_asu, tol=tol):
             return idx
