@@ -134,10 +134,10 @@ def main() -> int:
         from httk.core.dataset_loader import DatasetLoader
     except (ImportError, AttributeError):
         print(
-            "SKIP: SQLar twin validation requires httk-core with sqlar support "
+            "FAIL: SQLar twin validation requires httk-core with sqlar support "
             "(newer than 2.0.2; not yet released) on Python 3.12+."
         )
-        return 0
+        return 1
 
     args = _parse_args()
     try:
