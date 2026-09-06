@@ -180,8 +180,10 @@ def schema_for_payload_field(
             "pointgroups",
             "transformations",
         }
-        if isinstance(iri, str) and is_iri(iri, schema_base) and (
-            not iri.startswith(f"{schema_base}/datasets/") or known_dataset
+        if (
+            isinstance(iri, str)
+            and is_iri(iri, schema_base)
+            and (not iri.startswith(f"{schema_base}/datasets/") or known_dataset)
         ):
             return {"$ref": iri_to_schema_ref(iri)}
 
@@ -345,6 +347,18 @@ def metadata_properties() -> dict[str, Any]:
         "prov:wasGeneratedBy": {
             "$ref": "#/$defs/softwareAgent",
         },
+        "prov:wasDerivedFrom": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["@id", "schema:name"],
+                "properties": {
+                    "@id": {"type": "string", "pattern": "^urn:sha256:[0-9a-f]{64}$"},
+                    "schema:name": {"type": "string"},
+                },
+                "unevaluatedProperties": False,
+            },
+        },
     }
 
 
@@ -417,6 +431,8 @@ def build_schema_with_data_wrapper(
                     "name": {"type": "string"},
                     "version": {"type": "string"},
                     "softwareVersion": {"type": "string"},
+                    "schema:identifier": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+                    "schema:softwareRequirements": {"type": "string"},
                 },
                 "unevaluatedProperties": False,
             },

@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := data-json
 PYTHON ?= python3
 SRC_DIR := $(CURDIR)/src
-RUN_MODULE := PYTHONPATH=$(SRC_DIR) $(PYTHON) -m
+RUN_MODULE := PYTHONPATH="$(SRC_DIR)$(if $(PYTHONPATH),:$(PYTHONPATH))" $(PYTHON) -m
 IT_EDITORIAL_TARGET := src/data_generators/baernighausen_IT_editorial_choices.json
 BUILD_DATA_DIR := build-data
 SCHEMA_DIR := schemas

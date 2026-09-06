@@ -71,3 +71,18 @@ def test_release_provenance_rejects_stale_inputs(tmp_path, monkeypatch):
     document['prov:wasGeneratedBy']['schema:identifier'] = 'sha256:old'
     with pytest.raises(ValueError, match='fingerprint'):
         json_io.validate_generation_provenance(document)
+
+
+def test_new_generation_metadata_has_a_closed_valid_schema(tmp_path):
+    from jsonschema import Draft202012Validator
+
+    from data_generators.jsonld_to_schema import build_schema_with_data_wrapper
+
+    document = json_io._build_jsonld_header(
+        tmp_path / 'example.json.gz', context=None, title=None, description=None, dataset_id=None
+    )
+    document['data'] = {}
+    schema = build_schema_with_data_wrapper(
+        document, 'urn:test:schema', 'https://schemas.httk.org/defs/v0.1', False, False
+    )
+    Draft202012Validator(schema).validate(document)
