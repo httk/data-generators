@@ -890,68 +890,74 @@ def _sym2_rep_matrix(r: np.ndarray) -> np.ndarray:
     return m
 
 
+def _cartesian_rotations(rotations, crystal_system):
+    """Use orthonormal axes, with x along a and z along c for hexagonal axes."""
+    if crystal_system not in ("trigonal", "hexagonal"):
+        return rotations.astype(float)
+    basis = np.array([[1, -0.5, 0], [0, math.sqrt(3) / 2, 0], [0, 0, 1]])
+    return np.array([basis @ rotation @ np.linalg.inv(basis) for rotation in rotations])
+
+
+def _polynomial_string(coefficients, names):
+    """Format a projected coefficient vector, certifying its rational recovery."""
+    terms = []
+    for value, name in zip(coefficients, names):
+        coefficient = Fraction(float(value)).limit_denominator(1000)
+        if abs(float(coefficient) - value) > 1e-8:
+            raise ValueError("Projected polynomial coefficient is not a certified rational")
+        if coefficient:
+            term = name if abs(coefficient) == 1 else f"{abs(coefficient)}*{name}"
+            terms.append(("+" if coefficient > 0 else "-") + term)
+    return "".join(terms).lstrip("+")
+
+
 def _build_basis_functions(
     rotations: np.ndarray,
     classes: list[dict],
     real_irreps: list[dict],
     order: int,
+    crystal_system: str,
 ) -> dict[str, dict]:
-    """Map each real irrep to its basis functions using projection operators."""
+    """Return independent projected polynomials in an orthonormal coordinate frame.
 
-    def chars_float(irrep):
-        chars = []
-        for c in irrep["characters"]:
-            if isinstance(c, dict):
-                chars.append(c["re"] if isinstance(c["re"], (int, float)) else float(Fraction(c["re"])))
-            elif isinstance(c, str):
-                chars.append(float(Fraction(c)))
-            else:
-                chars.append(float(c))
-        return chars
-
-    all_chars = [chars_float(ir) for ir in real_irreps]
-    vec_reps = [r.astype(float) for r in rotations]
-    pseudo_reps = [round(float(np.linalg.det(r))) * r.astype(float) for r in rotations]
-    sym2_reps = [_sym2_rep_matrix(r.astype(float)) for r in rotations]
-
-    def project(e, reps, ic, dim):
-        proj = np.zeros_like(e, dtype=float)
-        for cls in classes:
-            chi = ic[classes.index(cls)]
-            for m in cls["members"]:
-                proj += chi * (reps[m] @ e)
-        proj *= dim / order
-        return proj
-
-    basis: dict[str, dict[str, list[str]]] = {
-        ir["label"]: {"linear": [], "rotation": [], "quadratic": []} for ir in real_irreps
+    These span each isotypic component; repeated copies of an irrep need not be
+    separated into preferred textbook multiplets. Quadratic representations act
+    on polynomial coefficients (the dual of the monomial-value representation).
+    """
+    cartesian = _cartesian_rotations(rotations, crystal_system)
+    representations = {
+        "linear": (cartesian, ["x", "y", "z"]),
+        "rotation": ([round(np.linalg.det(r)) * r for r in cartesian], ["Rx", "Ry", "Rz"]),
+        "quadratic": ([_sym2_rep_matrix(r).T for r in cartesian], ["x^2", "y^2", "z^2", "xy", "xz", "yz"]),
     }
-
-    linear_names = ["x", "y", "z"]
-    rotation_names = ["Rx", "Ry", "Rz"]
-    quad_names = ["x^2", "y^2", "z^2", "xy", "xz", "yz"]
-
-    for ii, (irrep, ic) in enumerate(zip(real_irreps, all_chars)):
-        dim = int(round(ic[0]))
-
-        for comp in range(3):
-            e = np.zeros(3)
-            e[comp] = 1.0
-            if np.linalg.norm(project(e, vec_reps, ic, dim)) > 0.01:
-                basis[irrep["label"]]["linear"].append(linear_names[comp])
-
-        for comp in range(3):
-            e = np.zeros(3)
-            e[comp] = 1.0
-            if np.linalg.norm(project(e, pseudo_reps, ic, dim)) > 0.01:
-                basis[irrep["label"]]["rotation"].append(rotation_names[comp])
-
-        for comp in range(6):
-            e = np.zeros(6)
-            e[comp] = 1.0
-            if np.linalg.norm(project(e, sym2_reps, ic, dim)) > 0.01:
-                basis[irrep["label"]]["quadratic"].append(quad_names[comp])
-
+    basis = {}
+    for irrep in real_irreps:
+        characters = [float(Fraction(c["re"] if isinstance(c, dict) else c)) for c in irrep["characters"]]
+        # A real irrep obtained from a complex-conjugate pair has character
+        # norm two. Dividing by that norm gives an idempotent real projector.
+        character_norm = sum(cls["size"] * chi**2 for cls, chi in zip(classes, characters)) / order
+        factor = irrep["dimension"] / (order * character_norm)
+        components = {}
+        for kind, (reps, names) in representations.items():
+            projector = np.zeros((len(names), len(names)))
+            for cls, chi in zip(classes, characters):
+                for member in cls["members"]:
+                    projector += factor * chi * reps[member]
+            if not np.allclose(projector @ projector, projector, atol=1e-8, rtol=0):
+                raise ValueError("Character projection is not idempotent")
+            vectors = []
+            polynomials = []
+            for column in projector.T:
+                nonzero = np.flatnonzero(abs(column) > 1e-8)
+                if not len(nonzero):
+                    continue
+                vector = column / column[nonzero[0]]
+                if np.linalg.matrix_rank(np.array(vectors + [vector]), tol=1e-8) <= len(vectors):
+                    continue
+                vectors.append(vector)
+                polynomials.append(_polynomial_string(vector, names))
+            components[kind] = polynomials
+        basis[irrep["label"]] = components
     return basis
 
 
@@ -1089,7 +1095,7 @@ def _build_entry(
     )
 
     # Basis functions
-    basis_fns = _build_basis_functions(rotations, classes, real_table, order)
+    basis_fns = _build_basis_functions(rotations, classes, real_table, order, crystal_system)
     for irrep_entry in real_table:
         label = irrep_entry["label"]
         bf = basis_fns.get(label, {})

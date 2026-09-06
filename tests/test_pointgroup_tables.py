@@ -58,3 +58,68 @@ def test_improper_class_labels_reproduce_the_matrix(pointgroups):
             raw = group['symops'][cls['representative']]['affine_transformation']['matrix']
             actual = basis @ np.array([[float(Fraction(v)) for v in row] for row in raw]) @ np.linalg.inv(basis)
             assert np.allclose(actual, np.linalg.matrix_power(generator, power)), (hm, label)
+
+
+def test_projected_polynomials_span_the_declared_representations(pointgroups):
+    import math
+
+    import numpy as np
+
+    def coefficients(polynomial, names):
+        result = np.zeros(len(names))
+        for term in polynomial.replace('-', '+-').split('+'):
+            if not term:
+                continue
+            if '*' in term:
+                scalar, name = term.split('*')
+            else:
+                scalar, name = ('-1', term[1:]) if term.startswith('-') else ('1', term)
+            result[names.index(name)] += float(Fraction(scalar))
+        return result
+
+    def monomials(points):
+        x, y, z = points.T
+        return np.array([x * x, y * y, z * z, x * y, x * z, y * z]).T
+
+    samples = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, 0, 1], [0, 1, 1]])
+    evaluation = monomials(samples)
+    for hm, group in pointgroups.items():
+        axes = np.eye(3)
+        if group['crystal_system'] in ('trigonal', 'hexagonal'):
+            axes = np.array([[1, -0.5, 0], [0, math.sqrt(3) / 2, 0], [0, 0, 1]])
+        rotations = [
+            axes
+            @ np.array([[float(Fraction(v)) for v in row] for row in op['affine_transformation']['matrix']])
+            @ np.linalg.inv(axes)
+            for op in group['symops']
+        ]
+        for kind, names in [
+            ('linear', ['x', 'y', 'z']),
+            ('rotation', ['Rx', 'Ry', 'Rz']),
+            ('quadratic', ['x^2', 'y^2', 'z^2', 'xy', 'xz', 'yz']),
+        ]:
+            all_vectors = []
+            for irrep in group['character_table_real']:
+                polynomials = irrep.get('basis_' + kind, [])
+                if not polynomials:
+                    continue
+                vectors = np.array([coefficients(poly, names) for poly in polynomials]).T
+                count = vectors.shape[1]
+                assert np.linalg.matrix_rank(vectors) == count
+                all_vectors.extend(vectors.T)
+                for ci, cls in enumerate(group['conjugacy_classes']):
+                    R = rotations[cls['representative']]
+                    if kind == 'quadratic':
+                        transformed = np.linalg.solve(evaluation, monomials(samples @ R) @ vectors)
+                    else:
+                        transformed = R @ vectors
+                        if kind == 'rotation':
+                            transformed *= round(np.linalg.det(R))
+                    restricted = np.linalg.lstsq(vectors, transformed, rcond=None)[0]
+                    assert np.allclose(vectors @ restricted, transformed), (hm, irrep['label'], kind)
+                    expected = count / irrep['dimension'] * float(Fraction(irrep['characters'][ci]))
+                    assert abs(np.trace(restricted) - expected) < 1e-8, (hm, irrep['label'], kind)
+            assert len(all_vectors) == np.linalg.matrix_rank(all_vectors) == len(names)
+    table = {irrep['label']: irrep for irrep in pointgroups['4mm']['character_table_real']}
+    assert table['A1']['basis_quadratic'] == ['x^2+y^2', 'z^2']
+    assert table['B1']['basis_quadratic'] == ['x^2-y^2']

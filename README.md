@@ -102,7 +102,11 @@ modulo 1.
 
 The `pointgroups` map is keyed by Hermann-Mauguin point-group symbol and
 contains point-group classification, operations, conjugacy classes, and
-character-table data generated from cctbx/spgrep.
+character-table data generated from cctbx/spgrep. Polynomial basis functions
+use an orthonormal Cartesian frame (x along a and z along c for hexagonal
+axes), while the symmetry matrices retain crystallographic coordinates. The
+listed polynomials form independent bases for each isotypic component;
+repeated copies need not be separated into conventional textbook multiplets.
 
 ### `data/spacegroup_symbols.json.gz`
 
