@@ -693,6 +693,7 @@ _INDEX_COLLECTION_FIELDS = {
     "index_hm_entry_to_transformations_per_hm_entry",
     "index_it_number_to_std_spacegroups",
     "index_it_number_to_spglib_default_spacegroups",
+    "index_symop_key_to_spacegroups",
     "index_it_number_to_transformations_per_it_number",
     "index_setting_it_nc_to_spacegroups",
     "index_setting_it_nc_to_spacegroup_symbols",

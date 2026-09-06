@@ -48,6 +48,7 @@ import time
 from fractions import Fraction
 from math import gcd
 from pathlib import Path
+from typing import Any
 
 from cctbx import sgtbx  # must be imported before numpy
 
@@ -207,12 +208,156 @@ def _frac_str(f: Fraction) -> str:
 
 def _frac_mod1(f: Fraction) -> Fraction:
     """Reduce a Fraction to [0, 1)."""
-    return f - Fraction(int(f)) if f >= 0 else f - Fraction(int(f) - 1)
+    return f % 1
 
 
 def _frac_matvec(R: np.ndarray, v: np.ndarray) -> np.ndarray:
     """Integer matrix times Fraction vector -> Fraction vector."""
     return np.array([sum(Fraction(int(R[i, j])) * v[j] for j in range(3)) for i in range(3)])
+
+
+def _frac_matmul(left, right):
+    """Multiply small exact matrices represented by nested sequences."""
+    return tuple(
+        tuple(sum((left[i][k] * right[k][j] for k in range(3)), Fraction(0)) for j in range(3)) for i in range(3)
+    )
+
+
+def _fraction_matrix_inverse(matrix):
+    """Inverse of a nonsingular 3x3 Fraction matrix."""
+    a = matrix
+    cofactors = (
+        (
+            a[1][1] * a[2][2] - a[1][2] * a[2][1],
+            a[1][2] * a[2][0] - a[1][0] * a[2][2],
+            a[1][0] * a[2][1] - a[1][1] * a[2][0],
+        ),
+        (
+            a[0][2] * a[2][1] - a[0][1] * a[2][2],
+            a[0][0] * a[2][2] - a[0][2] * a[2][0],
+            a[0][1] * a[2][0] - a[0][0] * a[2][1],
+        ),
+        (
+            a[0][1] * a[1][2] - a[0][2] * a[1][1],
+            a[0][2] * a[1][0] - a[0][0] * a[1][2],
+            a[0][0] * a[1][1] - a[0][1] * a[1][0],
+        ),
+    )
+    determinant = sum((a[0][j] * cofactors[0][j] for j in range(3)), Fraction(0))
+    if determinant == 0:
+        raise ValueError("singular 3x3 matrix")
+    return tuple(tuple(cofactors[column][row] / determinant for column in range(3)) for row in range(3))
+
+
+def _ext_gcd(first: int, second: int) -> tuple[int, int, int]:
+    """Return positive ``g`` and coefficients with ``g = x*first + y*second``."""
+    old_r, r = first, second
+    old_s, s = 1, 0
+    old_t, t = 0, 1
+    while r:
+        quotient = old_r // r
+        old_r, r = r, old_r - quotient * r
+        old_s, s = s, old_s - quotient * s
+        old_t, t = t, old_t - quotient * t
+    if old_r < 0:
+        return -old_r, -old_s, -old_t
+    return old_r, old_s, old_t
+
+
+def _lattice_basis(generators: list[tuple[int, ...]]) -> list[list[int]]:
+    """Return a 3x3 basis (rows) for a rank-three integer lattice."""
+    pivots: list[list[int]] = []
+    leads: list[int] = []
+    for generator in generators:
+        vector = list(generator)
+        for pivot, lead in zip(pivots, leads):
+            if vector[lead]:
+                divisor, left, right = _ext_gcd(pivot[lead], vector[lead])
+                combined = [left * pivot[k] + right * vector[k] for k in range(3)]
+                reduced = [
+                    (vector[lead] // divisor) * pivot[k] - (pivot[lead] // divisor) * vector[k] for k in range(3)
+                ]
+                pivot[:] = combined
+                vector = reduced
+        head = next((k for k in range(3) if vector[k]), None)
+        if head is not None:
+            if vector[head] < 0:
+                vector = [-value for value in vector]
+            pivots.append(vector)
+            leads.append(head)
+            order = sorted(range(len(leads)), key=leads.__getitem__)
+            pivots = [pivots[index] for index in order]
+            leads = [leads[index] for index in order]
+    basis = [[0, 0, 0] for _ in range(3)]
+    for pivot, lead in zip(pivots, leads):
+        basis[lead] = pivot
+    if any(not any(row) for row in basis):
+        raise ValueError("translation lattice does not have rank three")
+    return basis
+
+
+def _integer_diagonalize(rows: tuple[tuple[int, ...], ...]) -> tuple[tuple[int, ...], list[list[int]]]:
+    """Diagonalize an integer n x 3 matrix, retaining its column transform.
+
+    If ``M V = D`` (up to unimodular row operations), then the finite solutions
+    of ``M x`` integral are represented by ``x = V c`` with ``c_i=k/d_i``.
+    A zero diagonal is a continuous direction and contributes only ``c_i=0``
+    to the discrete quotient.
+    """
+    work = [list(row) for row in rows]
+    transform = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+    height = len(work)
+    for pivot in range(3):
+        while True:
+            if pivot >= height or work[pivot][pivot] == 0:
+                swapped = False
+                for row in range(pivot, height):
+                    for column in range(pivot, 3):
+                        if work[row][column]:
+                            if row != pivot:
+                                work[pivot], work[row] = work[row], work[pivot]
+                            if column != pivot:
+                                for line in work:
+                                    line[pivot], line[column] = line[column], line[pivot]
+                                for line in transform:
+                                    line[pivot], line[column] = line[column], line[pivot]
+                            swapped = True
+                            break
+                    if swapped:
+                        break
+                if not swapped:
+                    break
+            leader = work[pivot][pivot]
+            settled = True
+            for row in range(pivot + 1, height):
+                if work[row][pivot]:
+                    factor = work[row][pivot] // leader
+                    for column in range(3):
+                        work[row][column] -= factor * work[pivot][column]
+                    if work[row][pivot]:
+                        work[pivot], work[row] = work[row], work[pivot]
+                        settled = False
+                        break
+            if not settled:
+                continue
+            for column in range(pivot + 1, 3):
+                if work[pivot][column]:
+                    factor = work[pivot][column] // leader
+                    for line in work:
+                        line[column] -= factor * line[pivot]
+                    for line in transform:
+                        line[column] -= factor * line[pivot]
+                    if work[pivot][column]:
+                        for line in work:
+                            line[pivot], line[column] = line[column], line[pivot]
+                        for line in transform:
+                            line[pivot], line[column] = line[column], line[pivot]
+                        settled = False
+                        break
+            if settled:
+                break
+    diagonal = tuple(abs(work[index][index]) if index < height else 0 for index in range(3))
+    return diagonal, transform
 
 
 # ---------------------------------------------------------------------------
@@ -256,6 +401,85 @@ def _ops_by_rotation(
         key = tuple(R.ravel())
         d.setdefault(key, []).append(t)
     return d
+
+
+def _translation_lattice(
+    by_rot: dict[tuple[int, ...], list[np.ndarray]],
+) -> tuple[tuple[Fraction, ...], ...]:
+    """Return a column-basis matrix for the group's translation lattice.
+
+    The lattice is generated by integer translations and the translations of
+    operations with identity linear part.  Keeping this lattice (rather than
+    reducing every equation only modulo ``Z^3``) is essential for centred
+    settings, where the translation subgroup is finer than the primitive
+    integer lattice.
+    """
+    identity_key = tuple(np.eye(3, dtype=int).ravel())
+    centrings = [tuple(_frac_mod1(value) for value in vector) for vector in by_rot.get(identity_key, [])]
+    scale = 1
+    for vector in centrings:
+        for value in vector:
+            scale = _lcm(scale, value.denominator)
+    generators = [tuple(int(value * scale) for value in vector) for vector in centrings]
+    generators.extend(tuple(scale if i == j else 0 for j in range(3)) for i in range(3))
+    rows = _lattice_basis(generators)
+    vectors = [tuple(Fraction(value, scale) for value in row) for row in rows]
+    # _lattice_basis returns row vectors; expose columns as the runtime lift
+    # code does, so ``lattice @ u`` is a translation in the original axes.
+    return tuple(tuple(vectors[column][row] for column in range(3)) for row in range(3))
+
+
+def _pure_translation_kernel(
+    ops: list[tuple[np.ndarray, np.ndarray]],
+    by_rot: dict[tuple[int, ...], list[np.ndarray]],
+) -> list[np.ndarray]:
+    """Enumerate torsion representatives of the pure translation normalizer.
+
+    The stacked equations are ``(I-W)t in T_G`` for every distinct point-group
+    rotation ``W``.  Smith-style integer diagonalization gives exact finite
+    torsion representatives.  A zero diagonal denotes a continuous direction;
+    it is deliberately represented by *one* zero coefficient, rather than by
+    sampling an arbitrary denominator along that direction.
+    """
+    lattice = _translation_lattice(by_rot)
+    lattice_inverse = _fraction_matrix_inverse(lattice)
+    seen: set[tuple[int, ...]] = set()
+    rows: list[tuple[int, int, int]] = []
+    identity = np.eye(3, dtype=int)
+    for rotation, _translation in ops:
+        key = tuple(rotation.ravel())
+        if key in seen:
+            continue
+        seen.add(key)
+        matrix = tuple(tuple(Fraction(int(identity[i, j] - rotation[i, j])) for j in range(3)) for i in range(3))
+        conjugated = _frac_matmul(_frac_matmul(lattice_inverse, matrix), lattice)
+        for row in conjugated:
+            if any(value.denominator != 1 for value in row):
+                raise ValueError("translation lattice was not invariant under point-group rotation")
+            rows.append(tuple(value.numerator for value in row))
+
+    diagonal, transform = _integer_diagonalize(tuple(rows))
+    axes = [[Fraction(step, divisor) for step in range(divisor)] if divisor else [Fraction(0)] for divisor in diagonal]
+    representatives: set[tuple[Fraction, ...]] = set()
+    for coefficients in itertools.product(*axes):
+        unit = tuple(
+            sum((transform[row][column] * coefficients[column] for column in range(3)), Fraction(0)) for row in range(3)
+        )
+        translation = tuple(
+            _frac_mod1(sum((lattice[row][column] * unit[column] for column in range(3)), Fraction(0)))
+            for row in range(3)
+        )
+        representatives.add(translation)
+    # Smith representatives are modulo the full translation lattice T_G.  The
+    # generator's affine elements, however, are represented modulo Z^3 and
+    # must retain the distinct centring translations as separate elements.
+    identity_key = tuple(np.eye(3, dtype=int).ravel())
+    centring_variants = [tuple(_frac_mod1(value) for value in vector) for vector in by_rot.get(identity_key, [])]
+    expanded: set[tuple[Fraction, ...]] = set()
+    for representative in representatives:
+        for centring in centring_variants:
+            expanded.add(tuple(_frac_mod1(representative[index] + centring[index]) for index in range(3)))
+    return [np.array(translation) for translation in sorted(expanded)]
 
 
 # ---------------------------------------------------------------------------
@@ -302,15 +526,160 @@ def _conjugation_check(
     """Check if (R_cand, t_cand) conjugates every op in the group to
     another group element."""
     R_inv = _inverse_unimodular_int(R_cand)
-    t_inv = np.array([_frac_mod1(c) for c in -_frac_matvec(R_inv, t_cand)])
 
     for R_g, t_g in ops:
-        # (R_cand, t_cand) . (R_g, t_g) . (R_inv, t_inv)
-        R_mid, t_mid = _affine_compose(R_cand, t_cand, R_g, t_g)
-        R_conj, t_conj = _affine_compose(R_mid, t_mid, R_inv, t_inv)
+        # For C=(R,t), C*(W,w)*C^-1 has linear part W'=R W R^-1 and translation
+        # R*w + t - W'*t.  Computing this directly avoids three Fraction-heavy affine
+        # compositions for every point in the translation search grid.
+        R_conj = R_cand @ R_g @ R_inv
+        t_conj = _frac_matvec(R_cand, t_g) + t_cand - _frac_matvec(R_conj, t_cand)
         if not _is_in_group(R_conj, t_conj, by_rot):
             return False
     return True
+
+
+def _det2(values: tuple[tuple[int, int], tuple[int, int]]) -> int:
+    return values[0][0] * values[1][1] - values[0][1] * values[1][0]
+
+
+def _translation_denominator_bound(ops: list[tuple[np.ndarray, np.ndarray]], candidate: np.ndarray) -> int:
+    """Bound the extra denominator introduced by the translation equations for ``candidate``.
+
+    For a fixed linear part ``R``, all conjugation constraints have the form
+
+    ``A_i t = b_i (mod Z^3)``, where ``A_i = I - R W_i R^-1`` and each ``b_i`` has the
+    denominator of a group translation.  The finite torsion part of the homogeneous solution
+    group is controlled by any non-zero maximal-rank minor of the stacked integer matrix ``A``.  A
+    Smith-normal-form solution therefore has a representative whose denominator divides the
+    group denominator times this minor bound.  Using the first such minor avoids factoring Smith
+    factors and is a cheap conservative bound in dimension three.
+
+    Rank-zero systems have only continuous translation freedom and need no extra denominator.
+    """
+    identity = np.eye(3, dtype=int)
+    inverse = _inverse_unimodular_int(candidate)
+    rows: list[tuple[int, int, int]] = []
+    for rotation, _translation in ops:
+        transformed = candidate @ rotation @ inverse
+        matrix = identity - transformed
+        rows.extend(tuple(int(value) for value in row) for row in matrix)
+
+    nonzero_rows = [row for row in rows if any(row)]
+    if not nonzero_rows:
+        return 1
+
+    # Any nonzero maximal-rank minor is a safe (possibly loose) multiple for the Smith torsion
+    # exponent.  Return the first one: scanning for the largest minor needlessly turns the cubic
+    # 48-operation case into a quadratic search for every candidate matrix.
+    if len(nonzero_rows) >= 3:
+        for first, second, third in itertools.combinations(nonzero_rows, 3):
+            minor = (
+                first[0] * (second[1] * third[2] - second[2] * third[1])
+                - first[1] * (second[0] * third[2] - second[2] * third[0])
+                + first[2] * (second[0] * third[1] - second[1] * third[0])
+            )
+            if minor:
+                return abs(minor)
+
+    if len(nonzero_rows) >= 2:
+        for first, second in itertools.combinations(nonzero_rows, 2):
+            for columns in itertools.combinations(range(3), 2):
+                minor = _det2(
+                    (
+                        (first[columns[0]], first[columns[1]]),
+                        (second[columns[0]], second[columns[1]]),
+                    )
+                )
+                if minor:
+                    return abs(minor)
+
+    return max(abs(value) for row in nonzero_rows for value in row)
+
+
+def _full_rank_translation_candidates(
+    candidate: np.ndarray,
+    ops: list[tuple[np.ndarray, np.ndarray]],
+    by_rot: dict[tuple[int, ...], list[np.ndarray]],
+    cache: dict[tuple[Any, ...], tuple[tuple[Fraction, ...], ...]] | None = None,
+) -> tuple[np.ndarray, ...] | None:
+    """Return the finite candidates from one full-rank conjugation equation.
+
+    For a fixed operation, the affine-normalizer condition is
+
+    ``(I - R W R^-1) t = u - R w + n``,
+
+    where ``u`` is one of the translations tabulated for the conjugated point
+    operation and ``n`` is integral.  If the coefficient matrix is nonsingular,
+    enumerate the finite integer box implied by ``0 <= t < 1`` and solve it
+    exactly.  This avoids scanning the full denominator cube when the selected
+    equation already has a finite solution set (in particular, P-1's 8
+    half-grid translations instead of an 8^3 grid for every linear candidate).
+
+    ``None`` means that every equation is rank-deficient; callers must retain
+    their continuous-kernel path in that case.
+    """
+    identity = np.eye(3, dtype=int)
+    inverse = _inverse_unimodular_int(candidate)
+    equations: list[tuple[int, int, tuple[tuple[int, int, int], ...], np.ndarray, np.ndarray]] = []
+    for rotation, translation in ops:
+        conjugated = candidate @ rotation @ inverse
+        matrix = identity - conjugated
+        determinant = _det3_int(matrix)
+        if not determinant:
+            continue
+        targets = by_rot.get(tuple(conjugated.ravel()), ())
+        if not targets:
+            continue
+        rows = tuple(tuple(int(value) for value in row) for row in matrix)
+        equations.append((abs(determinant) * len(targets), abs(determinant), rows, rotation, translation))
+    if not equations:
+        return None
+    _cost, _determinant, rows, source_rotation, source_translation = min(equations, key=lambda item: item[0])
+    matrix_inverse = _fraction_matrix_inverse(tuple(tuple(Fraction(value) for value in row) for row in rows))
+
+    def integer_options(row: tuple[int, int, int], constant: Fraction) -> range:
+        low = sum((min(0, value) for value in row), Fraction(0)) - constant
+        high = sum((max(0, value) for value in row), Fraction(0)) - constant
+        # The upper endpoint only adds harmless boundary branches; the final
+        # exact [0, 1) check removes them.
+        lower = -((-low.numerator) // low.denominator)
+        upper = high.numerator // high.denominator
+        return range(lower, upper + 1)
+
+    candidates: set[tuple[Fraction, ...]] = set()
+    conjugated = candidate @ source_rotation @ inverse
+    for target_translation in by_rot[tuple(conjugated.ravel())]:
+        constant = tuple(
+            _frac_mod1(value - contribution)
+            for value, contribution in zip(
+                target_translation,
+                _frac_matvec(candidate, source_translation),
+                strict=True,
+            )
+        )
+        cache_key = (rows, tuple(constant))
+        if cache is not None:
+            cached = cache.get(cache_key)
+            if cached is not None:
+                candidates.update(cached)
+                continue
+        options = tuple(integer_options(row, value) for row, value in zip(rows, constant, strict=True))
+        local: set[tuple[Fraction, ...]] = set()
+        for integers in itertools.product(*(tuple(option) for option in options)):
+            rhs = tuple(value + integer for value, integer in zip(constant, integers, strict=True))
+            solution = tuple(
+                _frac_mod1(sum((coefficient * value for coefficient, value in zip(row, rhs, strict=True)), Fraction(0)))
+                for row in matrix_inverse
+            )
+            # Matrix inversion plus wrapping is exact; reject only the rare
+            # branches that landed on the excluded t == 1 boundary.
+            if all(0 <= value < 1 for value in solution):
+                local.add(solution)
+        candidates.update(local)
+        if cache is not None:
+            cache[cache_key] = tuple(sorted(local))
+    result = tuple(sorted(candidates))
+    return tuple(np.array(value) for value in result)
 
 
 def _find_all_normalizer_elements(
@@ -328,8 +697,16 @@ def _find_all_normalizer_elements(
     base_den = 1
     for d in denoms:
         base_den = _lcm(base_den, d)
-    if base_den > 12:
-        base_den = 12
+
+    def valid_translation(R_cand: np.ndarray, t_cand: np.ndarray) -> bool:
+        return _conjugation_check(R_cand, t_cand, ops, by_rot)
+
+    # For one fixed linear part, the valid translations are either empty or a coset of the pure
+    # translation normalizer.  Compute its *finite torsion quotient* exactly.  Continuous kernel
+    # directions are represented by one zero coordinate; sampling them on an arbitrary denominator
+    # would manufacture a huge, incorrect finite set (and can dominate generation time).
+    pure_kernel = _pure_translation_kernel(ops, by_rot)
+    full_rank_cache: dict[tuple[Any, ...], tuple[tuple[Fraction, ...], ...]] = {}
 
     normalizer_elements: list[tuple[np.ndarray, np.ndarray]] = []
 
@@ -346,17 +723,39 @@ def _find_all_normalizer_elements(
         if not pg_ok:
             continue
 
-        # Try all translations on the grid
-        for a, b, c in itertools.product(range(base_den), repeat=3):
-            t_cand = np.array(
-                [
-                    Fraction(a, base_den),
-                    Fraction(b, base_den),
-                    Fraction(c, base_den),
-                ]
-            )
-            if _conjugation_check(R_cand, t_cand, ops, by_rot):
-                normalizer_elements.append((R_cand.copy(), t_cand))
+        # The group translation denominator is not, by itself, a sufficient search grid.  Solving
+        # (I - R W R^-1)t = rhs modulo Z^3 can introduce extra denominators from the integer
+        # coefficient matrix (the signed-permutation + quarter-translation normalizers of the cubic
+        # groups are the small, visible example).  Every solution has a representative on the grid
+        # below: ``_translation_denominator_bound`` bounds the torsion exponent of the stacked
+        # homogeneous system, while the conjugation check below still handles all inhomogeneous
+        # target-translation branches exactly.
+        particular: np.ndarray | None = None
+        exact_candidates = _full_rank_translation_candidates(R_cand, ops, by_rot, full_rank_cache)
+        if exact_candidates is not None:
+            particular = next((value for value in exact_candidates if valid_translation(R_cand, value)), None)
+        else:
+            for denominator in (base_den, base_den * _translation_denominator_bound(ops, R_cand)):
+                for a, b, c in itertools.product(range(denominator), repeat=3):
+                    t_cand = np.array([Fraction(a, denominator), Fraction(b, denominator), Fraction(c, denominator)])
+                    if valid_translation(R_cand, t_cand):
+                        particular = t_cand
+                        break
+                if particular is not None:
+                    break
+        if particular is None:
+            continue
+
+        for kernel_translation in pure_kernel:
+            # Right multiplication by a pure translation gives t' = t + R h.  The linear
+            # normalizer R maps the pure kernel to the kernel of the conjugated point group.
+            translated = particular + _frac_matvec(R_cand, kernel_translation)
+            translated = np.array([_frac_mod1(c) for c in translated])
+            # ``particular`` is already a valid normalizer and ``kernel_translation`` is an
+            # exact pure-translation normalizer.  Their product is therefore valid by closure;
+            # repeating the full conjugation check for every kernel member was the dominant cost
+            # for low-symmetry groups.
+            normalizer_elements.append((R_cand.copy(), translated))
 
     return normalizer_elements
 
@@ -546,7 +945,7 @@ def _worker_one(hall_key: str):
 def _parse_args():
     parser = argparse.ArgumentParser(
         description=(
-            "Generate affine normalizer coset representatives N_A(G)/G for " "Hall entries, keyed by hall_entry."
+            "Generate affine normalizer coset representatives N_A(G)/G for Hall entries, keyed by hall_entry."
         ),
     )
     parser.add_argument(
@@ -559,7 +958,7 @@ def _parse_args():
         "--output",
         type=Path,
         default=None,
-        help=("Output path for generated data " f"(default: {_DATA_DIR / 'affine_normalizer_cosets.json.gz'})"),
+        help=(f"Output path for generated data (default: {_DATA_DIR / 'affine_normalizer_cosets.json.gz'})"),
     )
     parser.add_argument(
         "--workers",
