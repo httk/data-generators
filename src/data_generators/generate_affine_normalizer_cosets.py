@@ -46,6 +46,7 @@ import multiprocessing as mp
 import os
 import time
 from fractions import Fraction
+from functools import lru_cache
 from math import gcd
 from pathlib import Path
 from typing import Any
@@ -144,53 +145,49 @@ _SYSTEM_ORDER = [
 ]
 
 
-def _compatible_crystal_systems(R: np.ndarray) -> list[str]:
-    """Determine which crystal systems' metrics are preserved by integer
-    rotation matrix R.
+def _metric_tensor_basis(system):
+    """Span the general reference-setting metric, including its cross terms."""
+    diagonal = [np.diag([int(i == j) for i in range(3)]) for j in range(3)]
+    cross = []
+    for i, j in ((0, 1), (0, 2), (1, 2)):
+        tensor = np.zeros((3, 3), dtype=int)
+        tensor[i, j] = tensor[j, i] = 1
+        cross.append(tensor)
+    if system == "triclinic":
+        return diagonal + cross
+    if system == "monoclinic":
+        return diagonal + [cross[1]]
+    if system == "orthorhombic":
+        return diagonal
+    if system == "tetragonal":
+        return [diagonal[0] + diagonal[1], diagonal[2]]
+    if system in ("trigonal", "hexagonal"):
+        return [2 * (diagonal[0] + diagonal[1]) - cross[0], diagonal[2]]
+    if system == "cubic":
+        return [sum(diagonal)]
+    raise ValueError(f"Unknown crystal system: {system}")
 
-    R preserves metric G iff R^T G R = G.  We test against the representative
-    metric for each crystal system.
+
+@lru_cache(maxsize=None)
+def _reference_metric_systems(rotation):
+    matrix = np.array(rotation, dtype=object).reshape(3, 3)
+    return tuple(
+        system
+        for system in _SYSTEM_ORDER
+        if all(np.array_equal(matrix.T @ metric @ matrix, metric) for metric in _metric_tensor_basis(system))
+    )
+
+
+def _compatible_crystal_systems(R: np.ndarray, to_reference=None) -> list[str]:
+    """Return metric families preserved exactly in the actual Hall basis.
+
+    Family names denote reference-setting metrics transported to this Hall
+    basis. This includes unique-axis changes and rhombohedral/hexagonal axes.
     """
-    result = []
-
-    # Triclinic: R must be ±I (only transformations preserving a fully
-    # general metric).
-    if np.array_equal(R, np.eye(3, dtype=int)) or np.array_equal(R, -np.eye(3, dtype=int)):
-        result.append("triclinic")
-
-    # Monoclinic (b-unique standard): must preserve b-axis independently,
-    # and the (a,c) sub-block must preserve a general 2×2 metric => diagonal.
-    if R[1, 0] == 0 and R[1, 2] == 0 and abs(R[1, 1]) == 1 and R[0, 1] == 0 and R[2, 1] == 0:
-        sub = R[np.ix_([0, 2], [0, 2])]
-        if sub[0, 1] == 0 and sub[1, 0] == 0:
-            result.append("monoclinic")
-
-    # Orthorhombic: must be diagonal ±1 (preserves diag(a², b², c²) with
-    # a != b != c).
-    if all(R[i, j] == 0 for i in range(3) for j in range(3) if i != j):
-        result.append("orthorhombic")
-
-    # Tetragonal: preserves c-axis, orthogonal in (x,y) plane
-    # (preserves diag(a², a², c²)).
-    if R[2, 0] == 0 and R[2, 1] == 0 and abs(R[2, 2]) == 1 and R[0, 2] == 0 and R[1, 2] == 0:
-        sub = R[np.ix_([0, 1], [0, 1])]
-        if np.array_equal(sub.T @ sub, np.eye(2, dtype=int)):
-            result.append("tetragonal")
-
-    # Trigonal / Hexagonal: preserves c-axis and the hexagonal metric
-    # G2 = [[1, -1/2], [-1/2, 1]] in the (x,y) plane.
-    if R[2, 0] == 0 and R[2, 1] == 0 and abs(R[2, 2]) == 1 and R[0, 2] == 0 and R[1, 2] == 0:
-        sub = R[np.ix_([0, 1], [0, 1])].astype(float)
-        G2 = np.array([[1.0, -0.5], [-0.5, 1.0]])
-        if np.allclose(sub.T @ G2 @ sub, G2):
-            result.append("trigonal")
-            result.append("hexagonal")
-
-    # Cubic: R^T R = I (preserves a^2 * I).
-    if np.array_equal(R.T @ R, np.eye(3, dtype=int)):
-        result.append("cubic")
-
-    return result
+    matrix = tuple(tuple(Fraction(int(v)) for v in row) for row in R)
+    if to_reference is not None:
+        matrix = _frac_matmul(_frac_matmul(to_reference, matrix), _fraction_matrix_inverse(to_reference))
+    return list(_reference_metric_systems(tuple(value for row in matrix for value in row)))
 
 
 # ---------------------------------------------------------------------------
@@ -741,6 +738,8 @@ def _coset_payload_for_candidates(
     pg_set: set[tuple[int, ...]],
     by_rot: dict[tuple[int, ...], list[np.ndarray]],
     candidate_linear_parts: list[np.ndarray],
+    to_reference=None,
+    crystal_system=None,
 ) -> tuple[list[dict], int, int]:
     all_elements = _find_all_normalizer_elements(ops, pg_set, by_rot, candidate_linear_parts)
     representatives = _select_coset_representatives(all_elements, ops, by_rot)
@@ -748,7 +747,7 @@ def _coset_payload_for_candidates(
     coset_reps = []
     for R, t in representatives:
         t_mod = np.array([_frac_mod1(c) for c in t])
-        systems = _compatible_crystal_systems(R)
+        systems = _compatible_crystal_systems(R, to_reference)
         if not systems:
             continue
         coset_reps.append(
@@ -758,7 +757,7 @@ def _coset_payload_for_candidates(
                     "vector": [_frac_str(c) for c in t_mod],
                     "xyz": _xyz_str(R, t_mod),
                     "det": _det3_int(R),
-                    "is_orthogonal": bool(np.array_equal(R.T @ R, np.eye(3, dtype=int))),
+                    "is_orthogonal": crystal_system in systems,
                     "compatible_systems": sorted(systems, key=_SYSTEM_ORDER.index),
                 }
             )
@@ -770,6 +769,9 @@ def _coset_payload_for_candidates(
 
 def _compute_cosets_for_hall(hall_key: str, entry: dict) -> dict:
     """Compute affine normalizer coset representatives for one Hall entry."""
+    info = sgtbx.space_group_info(symbol="Hall: " + hall_key.replace("_", " "))
+    change = info.change_of_basis_op_to_reference_setting().c().r()
+    to_reference = tuple(tuple(Fraction(change.num()[3 * i + j], change.den()) for j in range(3)) for i in range(3))
     ops = _sg_ops_from_cctbx(hall_key)
     pg_set = _point_group_set(ops)
     by_rot = _ops_by_rotation(ops)
@@ -779,9 +781,11 @@ def _compute_cosets_for_hall(hall_key: str, entry: dict) -> dict:
     )
 
     orthogonal_reps, n_orthogonal_raw, n_orthogonal_pre_filter = _coset_payload_for_candidates(
-        ops, pg_set, by_rot, _SIGNED_PERMS
+        ops, pg_set, by_rot, _SIGNED_PERMS, to_reference, crystal_system
     )
-    coset_reps, n_raw, n_pre_filter = _coset_payload_for_candidates(ops, pg_set, by_rot, _BOUNDED_AFFINE_LINEAR_PARTS)
+    coset_reps, n_raw, n_pre_filter = _coset_payload_for_candidates(
+        ops, pg_set, by_rot, _BOUNDED_AFFINE_LINEAR_PARTS, to_reference, crystal_system
+    )
 
     return {
         "hall_entry": hall_key,

@@ -159,7 +159,12 @@ record contains its `hm_entry`, the corresponding `hall_entry`, the setting's
 Affine-map records embed the pure map under `affine_transformation`.
 The embedded map uses `matrix` for the linear matrix part and `vector` for the
 translation or origin-shift vector, with optional `xyz`, `det`, and
-`is_orthogonal` annotations where relevant. Classified same-setting operations
+`is_orthogonal` annotations where relevant. For symmetry and normalizer
+operations this means preservation of the general metric of the actual Hall
+setting, rather than ordinary orthogonality of its fractional-coordinate
+matrix. Normalizer `compatible_systems` names reference-setting metric
+families transported to the operation's Hall basis; each test preserves every
+tensor in the family, including unconstrained cross terms. Classified same-setting operations
 use the reusable `op` shape; basis, setting, subgroup, normalizer, and
 same-space-group image transforms use the reusable `basis_transform` shape.
 Ordinary space-group and point-group `symops` in `symmetry_basics.json.gz` are
