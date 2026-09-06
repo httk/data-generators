@@ -86,22 +86,18 @@ The function returns ``[]`` if no searched index level yields a valid embedding.
 """
 
 import json
-from collections import Counter
 from fractions import Fraction
 from functools import lru_cache
 from itertools import permutations, product
-from math import gcd
+from math import gcd, lcm
 from pathlib import Path
 
-from cctbx import sgtbx, uctbx
+from cctbx import sgtbx
 
 import numpy as np  # must be imported after cctbx (native library conflict)
 
-from .generate_basics_hall import simplify_wyckoff as _simplify_wyckoff
-
-# Dummy unit cell for site_symmetry lookups (only fractional coords matter;
-# must be large enough that symmetry-equivalent images are > 0.5 Å apart)
-_DUMMY_UC = uctbx.unit_cell('500 500 500 90 90 90')
+from .backward_lift_criteria import build_parametric_orbit
+from .generate_basics_hall import _hall_symbol_to_key, wyckoff_for_hall
 
 # Common denominator used for exact translation arithmetic in subgroup checks.
 # 24 covers all cctbx translation numerators (stored in twelfths) and adds
@@ -1309,226 +1305,32 @@ def _check_subgroup_frac_precomputed(g_ops_set, h_ops_np, P_np, P_adj_np, det_in
     return True
 
 
-# ---------------------------------------------------------------------------
-# G-WP orbit computation (float)
-# ---------------------------------------------------------------------------
-
-# "Irrational" substitution values chosen to avoid accidental special positions
-_GEN = [0.12345678, 0.23456789, 0.34567891]
-
-
-def _get_orbit_float(wp, sg_G):
-    """Return all orbit positions of a Wyckoff position as float tuples in [0,1)^3.
-
-    Uses _GEN substitution for free parameters.
-    """
-    sop = wp.special_op()
-    r_sop = list(sop.r().as_double())
-    t_sop = list(sop.t().as_double())
-
-    # Apply sop to generic point → constrained site
-    site = [sum(r_sop[3 * i + j] * _GEN[j] for j in range(3)) + t_sop[i] for i in range(3)]
-
-    positions = set()
-    for op in sg_G:
-        r = list(op.r().as_double())
-        t = list(op.t().as_double())
-        pos = tuple((sum(r[3 * i + j] * site[j] for j in range(3)) + t[i]) % 1.0 for i in range(3))
-        positions.add(pos)
-
-    return list(positions)
-
-
-def _get_orbit_with_ops(wp, sg_G):
-    """Like _get_orbit_float but also returns the generating G-op per position.
-
-    Returns list of (pos_float_tuple, R_G_int_3x3, t_G_frac_3) where the op
-    satisfies pos ≈ R_G @ sop(generic) + t_G  (mod 1).
-    """
-    sop = wp.special_op()
-    r_sop = list(sop.r().as_double())
-    t_sop = list(sop.t().as_double())
-
-    site = [sum(r_sop[3 * i + j] * _GEN[j] for j in range(3)) + t_sop[i] for i in range(3)]
-
-    seen = {}  # pos_key → (pos_float, R_int, t_frac)
-    for op in sg_G:
-        r = list(op.r().as_double())
-        t = list(op.t().as_double())
-        pos = tuple((sum(r[3 * i + j] * site[j] for j in range(3)) + t[i]) % 1.0 for i in range(3))
-        key = _pos_key(pos)
-        if key not in seen:
-            R_int = [[round(r[3 * i + j]) for j in range(3)] for i in range(3)]
-            t_frac = [Fraction(round(x * _TRANS_DEN), _TRANS_DEN) for x in t]
-            seen[key] = (pos, R_int, t_frac)
-    return list(seen.values())
-
-
-# ---------------------------------------------------------------------------
-# H-WP identification
-# ---------------------------------------------------------------------------
-
-_SNAP_DEN = 24  # snap grid for exact crystallographic positions
-_FLOAT_EPS = 1e-5  # tolerance for float position comparisons
-
-
-def _snap(x):
-    """Snap a float to nearest multiple of 1/_SNAP_DEN."""
-    return round(x * _SNAP_DEN) / _SNAP_DEN
-
-
-def _snap_pos(pos):
-    """Snap an entire position tuple onto the crystallographic ``_SNAP_DEN`` grid.
-
-    This is used only for exact crystallographic representatives, not for the
-    generic irrational probe positions handled by ``_pos_key()``.
-    """
-    return tuple(_snap(x % 1.0) for x in pos)
-
-
-def _pos_key(pos):
-    """Integer key for a position rounded to 5 decimal places.
-
-    Coarser than _SNAP_DEN=24 grid but fine enough to distinguish generic
-    irrational orbit positions without accidentally conflating distinct ones.
-    """
-    return tuple(round((x % 1.0) * 100000) % 100000 for x in pos)
-
-
-def _h_orbit(x_H_float, sg_H):
-    """Compute the full orbit of x_H_float under sg_H.
-
-    Returns list of distinct float 3-tuples deduplicated by _pos_key.
-    This correctly handles both exact crystallographic positions and
-    generic irrational ones from free-parameter WPs.
-    """
-    seen = set()
-    orbit = []
-    for op in sg_H:
-        r = list(op.r().as_double())
-        t = list(op.t().as_double())
-        y = tuple((sum(r[3 * i + j] * x_H_float[j] for j in range(3)) + t[i]) % 1.0 for i in range(3))
-        key = _pos_key(y)
-        if key not in seen:
-            seen.add(key)
-            orbit.append(y)
-    return orbit
-
-
-def _find_wyckoff(wt_H, sg_H, x_H_float):
-    """Find the H-WP letter for a point x_H_float (3-vector of floats).
-
-    Uses cctbx's native site_symmetry + wyckoff_table.mapping() which correctly
-    handles WPs with rotational special_ops (e.g. 1/2*x-1/2*y, -1/2*x+1/2*y, 0)
-    where no point in [0,1)^3 is a literal fixed point.
-    """
-    ss = sgtbx.site_symmetry(_DUMMY_UC, sg_H, x_H_float)
-    wm = wt_H.mapping(ss)
-    letter = wm.position().letter()
-    return 'α' if letter == '@' else letter
-
-
-def _find_wyckoff_with_h_op(wt_H, sg_H, x_H_float):
-    """Like _find_wyckoff but also returns the H-op that maps x_H to canonical form.
-
-    Returns (h_letter, R_H_int_3x3, t_H_frac_3) where (R_H, t_H) is the
-    symmetry operation mapping x_H to the canonical WP representative (fixed
-    point of the matched WP's special_op).
-
-    Uses cctbx's native site_symmetry + wyckoff_table.mapping() which correctly
-    handles WPs with rotational special_ops.
-    """
-    ss = sgtbx.site_symmetry(_DUMMY_UC, sg_H, x_H_float)
-    wm = wt_H.mapping(ss)
-    letter = wm.position().letter()
-    letter = 'α' if letter == '@' else letter
-
-    sym = wm.sym_op()
-    r_vals = list(sym.r().as_double())
-    R_H_int = [[round(r_vals[3 * k + j]) for j in range(3)] for k in range(3)]
-    t_vals = list(sym.t().as_double())
-    t_H_frac = [Fraction(round(x * _TRANS_DEN), _TRANS_DEN) for x in t_vals]
-
-    return letter, R_H_int, t_H_frac
-
-
-# ---------------------------------------------------------------------------
-# G-lattice images in H-cell (for k-subgroups)
-# ---------------------------------------------------------------------------
-
-
 def _g_lattice_images_in_h_cell(P):
-    """Return all G-lattice points that fall in [0,1)^3 expressed in H-coords.
+    """Enumerate the finite group P^-1 Z^3 modulo Z^3 exactly.
 
-    G-lattice vectors in H-coords are the columns of P_inv = P_adj / det.
-    We enumerate distinct images as Fraction 3-tuples.
-
-    For integer det(P), exactly abs(det) images exist.  For fractional det(P)
-    (centering-change subgroups), we search empirically.
+    This also supports rational P: determinant integrality alone does not
+    determine this group's order in nonprimitive coordinate systems.
     """
-    det = _det3(P)
-    P_adj = _adj3(P)
-    P_adj_frac = _frac_mat(P_adj)
-    det_f = det if isinstance(det, Fraction) else Fraction(det)
-    det_abs = abs(det_f)
-
-    if det_abs.denominator == 1:
-        # Integer det — exact count known
-        n = int(det_abs)
-        r = n + 1
-    else:
-        # Fractional det (centering change) — search empirically
-        n = None
-        r = max(3, det_abs.numerator + 1)
-
-    images = set()
-    for g0 in range(-r, r):
-        for g1 in range(-r, r):
-            for g2 in range(-r, r):
-                v = _mv3(P_adj_frac, [Fraction(g0), Fraction(g1), Fraction(g2)])
-                v_mod = tuple((vi / det_f) % 1 for vi in v)
-                images.add(v_mod)
-                if n is not None and len(images) == n:
-                    return list(images)
-    return list(images)
+    det = Fraction(_det3(P))
+    if not det:
+        raise ValueError("Singular subgroup basis")
+    adj = _adj3(P)
+    generators = [tuple(Fraction(adj[i][j]) / det % 1 for i in range(3)) for j in range(3)]
+    zero = (Fraction(0),) * 3
+    seen = {zero}
+    queue = [zero]
+    for x in queue:
+        for g in generators:
+            y = tuple((a + b) % 1 for a, b in zip(x, g))
+            if y not in seen:
+                seen.add(y)
+                queue.append(y)
+    return sorted(seen)
 
 
 # ---------------------------------------------------------------------------
 # Affine map computation and formatting
 # ---------------------------------------------------------------------------
-
-
-def _compose_affine_3x4(R_G_int, t_G_frac, R_H_int, t_H_frac, P_adj_frac, det, p):
-    """Compute 3*4 Fraction affine matrix M such that:
-
-        x_H_canonical = M[:, :3] @ x_G + M[:, 3]   (mod 1 for constant col)
-
-    where x_G is the G-WP first_orbit position (free params substituted) and
-    x_H_canonical is the canonical H-WP orbit representative.
-
-    The composition is:
-        x_H = R_H · P_inv · (R_G · x_G + t_G_eff − p) + t_H
-    with P_inv = P_adj / det and t_G_eff already incorporating any G-lattice
-    image shift (t_G_eff = t_G + P @ img for the relevant lattice image img).
-    """
-    det_f = Fraction(det)
-    R_G_frac = [[Fraction(R_G_int[i][j]) for j in range(3)] for i in range(3)]
-    R_H_frac = [[Fraction(R_H_int[i][j]) for j in range(3)] for i in range(3)]
-
-    # P_inv @ R_G  (3*3, Fraction)
-    PiRG = [[sum(P_adj_frac[i][k] * R_G_frac[k][j] for k in range(3)) / det_f for j in range(3)] for i in range(3)]
-
-    # R_H @ PiRG  (3*3, rotation part of composed map)
-    rot = [[sum(R_H_frac[i][k] * PiRG[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
-
-    # P_inv @ (t_G_eff − p)  (3-vector, Fraction)
-    t_sub = [t_G_frac[k] - p[k] for k in range(3)]
-    Pit = [sum(P_adj_frac[i][k] * t_sub[k] for k in range(3)) / det_f for i in range(3)]
-
-    # R_H @ Pit + t_H  mod 1  (3-vector, translation part)
-    trans = [(sum(R_H_frac[i][k] * Pit[k] for k in range(3)) + t_H_frac[i]) % 1 for i in range(3)]
-
-    return [[rot[i][j] for j in range(3)] + [trans[i]] for i in range(3)]
 
 
 def _affine_coord_str(row, var_names=('x', 'y', 'z')):
@@ -1585,112 +1387,119 @@ def affine_to_xyz_str(affine_3x4, var_names=('x', 'y', 'z')):
 # ---------------------------------------------------------------------------
 
 
+@lru_cache(maxsize=None)
+def _splitting_wyckoff_data(hall_symbol):
+    sgi = sgtbx.space_group_info(symbol="Hall: " + hall_symbol)
+    return wyckoff_for_hall(_hall_symbol_to_key(hall_symbol), sgi)
+
+
+def _exact_group_ops(sg):
+    return [
+        (
+            [[Fraction(op.r().num()[3 * i + j], op.r().den()) for j in range(3)] for i in range(3)],
+            [Fraction(v, op.t().den()) for v in op.t().num()],
+        )
+        for op in sg
+    ]
+
+
+def _representative_affine(first_orbit):
+    rep = build_parametric_orbit(first_orbit)
+    return [row + [Fraction(0)] * (3 - rep.n_params) for row in rep.matrix], rep.offset
+
+
+def _act_on_affine(op, affine):
+    r, t = op
+    a, b = affine
+    return _mul3(r, a), [x + y for x, y in zip(_mv3(r, b), t)]
+
+
+def _symbolic_orbit_key(affine, parent_rep):
+    a, b = _act_on_affine(affine, parent_rep)
+    return tuple(tuple(row) + (off % 1,) for row, off in zip(a, b))
+
+
+def _on_representative_branch(affine, parent_rep, target):
+    """Move an image onto the target branch using only lattice translations."""
+    a, b = affine
+    target_rep = build_parametric_orbit(target)
+    n = target_rep.n_params
+    projector = [
+        [
+            sum((target_rep.matrix[i][k] * target_rep.decode_matrix[k][j] for k in range(n)), Fraction(0))
+            for j in range(3)
+        ]
+        for i in range(3)
+    ]
+    image_a, image_b = _act_on_affine(affine, parent_rep)
+    if _mul3(projector, image_a) != image_a:
+        return None
+    # Integer shifts modulo the projector denominator suffice to test every
+    # possible lattice translate of a rational representative manifold.
+    den = lcm(*(v.denominator for row in projector for v in row))
+    d = target_rep.offset
+    for shift in product(range(den), repeat=3):
+        point = [image_b[i] + shift[i] for i in range(3)]
+        projected = [v + d[i] for i, v in enumerate(_mv3(projector, [point[j] - d[j] for j in range(3)]))]
+        delta = [projected[i] - point[i] for i in range(3)]
+        if all(v.denominator == 1 for v in delta):
+            return a, [b[i] + shift[i] + delta[i] for i in range(3)]
+    return None
+
+
 def _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H, P, p):
-    """Compute the full Wyckoff splitting for transformation (P, p).
+    """Partition transformed symbolic parent orbits into disjoint H-orbits.
 
-    Returns dict: G-letter → list of (H-letter, first_orbit_expr, affine_3x4).
-
-    affine_3x4 is a 3*4 list of Fractions M such that:
-        x_H_canonical = M[:, :3] @ x_G + M[:, 3]   (mod 1)
-    maps the G-WP first_orbit position (with concrete free-parameter values
-    substituted) to the corresponding H-WP canonical orbit position.
-    Call affine_to_xyz_str(affine_3x4) for a human-readable expression.
+    Returned maps act on the published parent ``first_orbit`` coordinates and
+    land on the published child representative branch. All partitioning and
+    branch tests are exact; a failed group/orbit invariant raises an error.
     """
-    wt_G = sgi_G.wyckoff_table()
-    wt_H = sgi_H.wyckoff_table()
-
-    # Precompute H-WP first_orbit strings and multiplicities
-    h_first_orbit = {}
-    h_mult = {}
-    for i in range(wt_H.size()):
-        wp = wt_H.position(i)
-        letter = wp.letter()
-        if letter == '@':
-            letter = 'α'
-        fo, _, _, _ = _simplify_wyckoff(wp, sg_H)
-        h_first_orbit[letter] = fo
-        h_mult[letter] = wp.multiplicity()
-
-    # P_inv = P_adj / det  for mapping x_G → x_H = P_inv*(x_G - p)
-    det = _det3(P)
-    P_adj_frac = _frac_mat(_adj3(P))
-    p_float = [float(v) for v in p]
-
-    # Fraction P for computing lattice-image shifts in G fractional coords
-    P_frac_ws = _frac_mat(P)
-
-    # G-lattice images in H-cell (one image for det=1, det images otherwise)
-    g_images = _g_lattice_images_in_h_cell(P)  # list of Fraction 3-tuples
-
-    splitting = {}
-
-    for ig in range(wt_G.size()):
-        wp_G = wt_G.position(ig)
-        g_letter = wp_G.letter()
-        if g_letter == '@':
-            g_letter = 'α'
-
-        # Get all G-orbit positions with their generating G-ops
-        orbit_G_with_ops = _get_orbit_with_ops(wp_G, sg_G)
-
-        # Count how many G-orbit positions (*lattice-images) land on each H-WP.
-        # Collect one witness (G-op, H-op) per DISTINCT H-orbit within each
-        # H-WP letter.  Two positions are in the same H-orbit iff the canonical
-        # H-WP position (fixed point of sop_H) is the same (up to _pos_key).
-        h_count = Counter()
-        # h_letter → dict{ canonical_pos_key → (R_G_int, t_G_eff, R_H_int, t_H_frac) }
-        witnesses = {}
-
-        seen_tp = set()  # dedup positions that collapse under centering change
-        for x_G, R_G_int, t_G_frac in orbit_G_with_ops:
-            # Map to H coords: x_H = P_inv * (x_G - p)  (as float)
-            x_sub_p = [x_G[k] - p_float[k] for k in range(3)]
-            x_H_raw = [sum(float(P_adj_frac[k][j]) * x_sub_p[j] for j in range(3)) / det for k in range(3)]
-
-            # Enumerate all G-lattice images of this point in [0,1)^3 of H-cell
-            for img in g_images:
-                tp = tuple((x_H_raw[k] + float(img[k])) % 1.0 for k in range(3))
-                tp_key = _pos_key(tp)
-                if tp_key in seen_tp:
-                    continue  # centering translate collapsed to same H-position
-                seen_tp.add(tp_key)
-                h_letter, R_H_int, t_H_frac = _find_wyckoff_with_h_op(wt_H, sg_H, tp)
-                h_count[h_letter] += 1
-
-                # Compute the canonical H position (fixed point of sop_H) that
-                # (R_H, t_H) maps tp to — used to identify the distinct H-orbit.
-                x_H_can = tuple(
-                    (sum(R_H_int[k][j] * tp[j] for j in range(3)) + float(t_H_frac[k])) % 1.0 for k in range(3)
-                )
-                can_key = _pos_key(x_H_can)
-
-                if h_letter not in witnesses:
-                    witnesses[h_letter] = {}
-                if can_key not in witnesses[h_letter]:
-                    # Effective G-translation includes the lattice image shift.
-                    # t_G_eff = t_G + P @ img  (P maps H-img back to G-coords)
-                    P_img = [sum(P_frac_ws[k][j] * img[j] for j in range(3)) for k in range(3)]
-                    t_G_eff = [t_G_frac[k] + P_img[k] for k in range(3)]
-                    witnesses[h_letter][can_key] = (R_G_int, t_G_eff, R_H_int, t_H_frac)
-
-        # Build the list: each H-WP letter appears n_orbits = count // h_mult times,
-        # one entry per distinct H-orbit, each with its own affine map.
-        result_list = []
-        for h_letter in sorted(h_count.keys()):
-            n_orbits = h_count[h_letter] // h_mult[h_letter]
-            expr = h_first_orbit[h_letter]
-            orbit_witnesses = list(witnesses[h_letter].values())
-            # Should have exactly n_orbits distinct witnesses; pad/trim defensively
-            while len(orbit_witnesses) < n_orbits:
-                orbit_witnesses.append(orbit_witnesses[0])
-            for i in range(n_orbits):
-                R_G_int, t_G_eff, R_H_int, t_H_frac = orbit_witnesses[i]
-                affine = _compose_affine_3x4(R_G_int, t_G_eff, R_H_int, t_H_frac, P_adj_frac, det, p)
-                result_list.append((h_letter, expr, affine))
-
-        splitting[g_letter] = result_list
-
-    return splitting
+    g_data = _splitting_wyckoff_data(sgi_G.type().hall_symbol())
+    h_data = _splitting_wyckoff_data(sgi_H.type().hall_symbol())
+    det = Fraction(_det3(P))
+    inv = [[Fraction(v) / det for v in row] for row in _adj3(P)]
+    g_ops, h_ops = _exact_group_ops(sg_G), _exact_group_ops(sg_H)
+    images = _g_lattice_images_in_h_cell(P)
+    p = [Fraction(v) for v in p]
+    output = {}
+    for letter, wp in g_data.items():
+        parent = _representative_affine(wp['first_orbit'])
+        points = {}
+        for r, t in g_ops:
+            a = _mul3(inv, r)
+            base = _mv3(inv, [t[i] - p[i] for i in range(3)])
+            for image in images:
+                affine = a, [base[i] + image[i] for i in range(3)]
+                points.setdefault(_symbolic_orbit_key(affine, parent), affine)
+        expected = Fraction(wp['multiplicity']) * abs(det)
+        if len(points) != expected:
+            raise ValueError(f"Invalid transformed orbit size for {letter}: {len(points)} != {expected}")
+        pieces = []
+        while points:
+            seed = points[min(points)]
+            orbit = {}
+            for op in h_ops:
+                affine = _act_on_affine(op, seed)
+                orbit.setdefault(_symbolic_orbit_key(affine, parent), affine)
+            if not orbit.keys() <= points.keys():
+                raise ValueError(f"Child orbit is not a disjoint subset of parent {letter}")
+            matches = []
+            for child, child_wp in h_data.items():
+                if child_wp['multiplicity'] != len(orbit):
+                    continue
+                for affine in orbit.values():
+                    canonical = _on_representative_branch(affine, parent, child_wp['first_orbit'])
+                    if canonical is not None:
+                        a, b = canonical
+                        matches.append((child, child_wp['first_orbit'], [row + [off] for row, off in zip(a, b)]))
+                        break
+            if len(matches) != 1:
+                raise ValueError(f"Expected one child Wyckoff position for {letter}, found {[m[0] for m in matches]}")
+            pieces.append(matches[0])
+            for key in orbit:
+                del points[key]
+        output[letter] = sorted(pieces, key=lambda piece: (piece[0], piece[2]))
+    return output
 
 
 # ---------------------------------------------------------------------------
@@ -1855,39 +1664,6 @@ def _load_ita_editorial_choices():
 # Maps (from_it, to_it, index) → zero-based rank in the sorted exact choice
 # list for that triple.
 _IT_EDITORIAL_CHOICE_RANKS, _IT_EDITORIAL_HINTS = _load_ita_editorial_choices()
-
-# ---------------------------------------------------------------------------
-# Wyckoff label corrections
-# ---------------------------------------------------------------------------
-# cctbx's wyckoff_table.mapping() assigns Wyckoff letters differently from
-# ITA for some degenerate positions (same multiplicity and site symmetry).
-# Detected by comparing spacegroup_data.json orbit representatives with
-# wyckoff_table.mapping() output across all 230 space groups.
-# Only SG 224 (Pn-3m) is affected: positions 24i (..2) and 24j (..2).
-_WYCKOFF_RELABEL = {
-    224: {'i': 'j', 'j': 'i'},
-}
-
-
-def _relabel_splitting(splitting, from_sg, to_sg):
-    """Apply known ITA-vs-cctbx Wyckoff-letter relabelings to a splitting.
-
-    The underlying splitting geometry is unchanged.  This only corrects the few
-    cases where cctbx and the ITA assign different labels to degenerate
-    positions with the same multiplicity and site symmetry.
-    """
-    g_map = _WYCKOFF_RELABEL.get(from_sg)
-    h_map = _WYCKOFF_RELABEL.get(to_sg)
-    if not g_map and not h_map:
-        return splitting
-    result = {}
-    for g_letter, h_list in splitting.items():
-        g_out = g_map.get(g_letter, g_letter) if g_map else g_letter
-        if h_map:
-            h_list = [(h_map.get(hl, hl), expr, affine) for hl, expr, affine in h_list]
-        result[g_out] = h_list
-    return result
-
 
 # ---------------------------------------------------------------------------
 # Main API
@@ -2064,7 +1840,6 @@ def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
                     f"(P={hint_P}, p={hint_p}) failed subgroup verification"
                 )
             splitting = _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H, hint_P, hint_p)
-            splitting = _relabel_splitting(splitting, from_sg, to_sg)
             subgroup_type, k_subtype = _subgroup_classification(n_smx_G, n_smx_H, n_ltr_G, n_ltr_H, hint_P)
             results.append(
                 {
@@ -2301,7 +2076,6 @@ def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
                 )
             best_P, best_p = choice_pairs[choice_idx]
             splitting = _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H, best_P, best_p)
-            splitting = _relabel_splitting(splitting, from_sg, to_sg)
             subgroup_type, k_subtype = _subgroup_classification(n_smx_G, n_smx_H, n_ltr_G, n_ltr_H, best_P)
             results.append(
                 {
