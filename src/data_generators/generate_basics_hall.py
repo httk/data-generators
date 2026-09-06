@@ -30,7 +30,7 @@ from fractions import Fraction
 from itertools import permutations, product
 from pathlib import Path
 
-from cctbx import sgtbx, uctbx
+from cctbx import sgtbx
 from cctbx.sgtbx import harker
 
 import numpy as np
@@ -454,11 +454,12 @@ def _dir_slot_hex(ev):
     return None
 
 
-def _dir_slot_rtrig(ev):
-    """Return slot index for R-trigonal. 0 = [001], 1 = perpendicular."""
-    if _is_parallel(ev, (0, 0, 1)):
+def _dir_slot_rtrig(ev, rhombohedral_axes=False):
+    """Return the principal or transverse slot in hexagonal or rhombohedral axes."""
+    principal = (1, 1, 1) if rhombohedral_axes else (0, 0, 1)
+    if _is_parallel(ev, principal):
         return 0
-    if ev[2] == 0:
+    if (sum(ev) if rhombohedral_axes else ev[2]) == 0:
         return 1
     return None
 
@@ -556,28 +557,16 @@ def _orbit_sym_sort_key(sym):
 
 def _get_site_symmetry(sgn, wp, sg):
     """Get site symmetry object for a Wyckoff position using a generic point."""
-    csys = crystal_system(sgn)
-    scale = 500
-    if csys == "triclinic":
-        uc_params = (scale, scale * 1.2, scale * 1.4, 80, 85, 75)
-    elif csys == "monoclinic":
-        uc_params = (scale, scale * 1.2, scale * 1.4, 90, 95, 90)
-    elif csys == "orthorhombic":
-        uc_params = (scale, scale * 1.2, scale * 1.4, 90, 90, 90)
-    elif csys == "tetragonal":
-        uc_params = (scale, scale, scale * 1.4, 90, 90, 90)
-    elif csys in ("p-trigonal", "r-trigonal", "hexagonal"):
-        uc_params = (scale, scale, scale * 1.4, 90, 90, 120)
-    else:  # cubic
-        uc_params = (scale, scale, scale, 90, 90, 90)
-
-    uc = uctbx.unit_cell(uc_params)
+    uc = sgtbx.space_group_info(group=sg).any_compatible_unit_cell(volume=500**3)
     sop = wp.special_op()
     r = np.array(sop.r().as_double()).reshape(3, 3)
     t = np.array(sop.t().as_double())
     p = np.array([0.1234, 0.2567, 0.3891])
     site = tuple(r @ p + t)
-    return sgtbx.site_symmetry(uc, sg, site)
+    symmetry = sgtbx.site_symmetry(uc, sg, site)
+    if symmetry.n_matrices() * wp.multiplicity() != sg.order_z():
+        raise ValueError("Wyckoff probe has an unexpected stabilizer order")
+    return symmetry
 
 
 def _classify_elements(ss):
@@ -658,7 +647,7 @@ def oriented_sitesym(sgn, wp, sg):
     elif csys in ("p-trigonal", "hexagonal"):
         sym = _build_simple_slots(elements, 3, _dir_slot_hex, has_inv, csys)
     elif csys == "r-trigonal":
-        sym = _build_simple_slots(elements, 2, _dir_slot_rtrig, has_inv, csys)
+        sym = _build_simple_slots(elements, 2, lambda ev: _dir_slot_rtrig(ev, sg.n_ltr() == 1), has_inv, csys)
     elif csys == "cubic":
         sym = _oriented_cubic(elements, has_inv, ss)
     else:
@@ -3070,7 +3059,9 @@ def _extract_setting_from_universal_hm(universal_hm: str) -> str:
     return m.group(1).strip() if m else ""
 
 
-def _bravais_type(crystal_system: str, hall_key: str) -> str:
+def _bravais_type(crystal_system: str, hall_key: str, it_number: int) -> str:
+    if it_number in R_TRIGONAL:
+        return "hR"
     cs = str(crystal_system or "").strip().lower()
     system_map = {
         "triclinic": "a",
@@ -3360,7 +3351,7 @@ def main():
             "setting_plaintext": _n_c_to_setting_plaintext(n_c, props["crystal_system"]),
             "it_number": ita,
             "it_number_enantiomorphic": ENANTIOMORPHIC_PARTNER.get(ita),
-            "bravais_type": _bravais_type(props["crystal_system"], hall_key),
+            "bravais_type": _bravais_type(props["crystal_system"], hall_key, sgi.type().number()),
             "centring_type": _centring_type(hall_key),
             "hall_entry": hall_key,
             "hall": hall_ascii,
