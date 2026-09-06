@@ -1,0 +1,73 @@
+"""Failed writes preserve datasets; reproducibility includes code and inputs."""
+
+import gzip
+import json
+
+import pytest
+
+from data_generators import json_io
+
+
+def test_atomic_output_and_deterministic_gzip(tmp_path):
+    path = tmp_path / 'data.json.gz'
+    json_io.write_json(path, {'value': '1/3'}, pretty=False)
+    original = path.read_bytes()
+    json_io.write_json(path, {'value': '1/3'}, pretty=False)
+    assert path.read_bytes() == original
+    with pytest.raises(TypeError):
+        json_io.write_json(path, {'value': object()}, pretty=False)
+    assert path.read_bytes() == original
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_provenance_and_reproducible_metadata(tmp_path, monkeypatch):
+    monkeypatch.setenv('SOURCE_DATE_EPOCH', '1000000000')
+    monkeypatch.setattr(json_io, '_INPUT_PROVENANCE', {})
+    source = tmp_path / 'input.json'
+    source.write_text('{"value": 1}')
+    json_io.load_json(source)
+    output = tmp_path / 'result.json.gz'
+    json_io.write_jsonld_entries(
+        output, {'1': {'hm_symbol': '1', 'order': 1}}, pretty=False, dataset_type='pointgroups'
+    )
+    first = output.read_bytes()
+    json_io.write_jsonld_entries(
+        output, {'1': {'hm_symbol': '1', 'order': 1}}, pretty=False, dataset_type='pointgroups'
+    )
+    assert output.read_bytes() == first
+    document = json.loads(gzip.decompress(first))
+    assert document['dcterms:created'] == '2001-09-09T01:46:40Z'
+    assert document['prov:wasDerivedFrom'][0]['schema:name'] == 'input.json'
+    assert 'cctbx-base==' in document['prov:wasGeneratedBy']['schema:softwareRequirements']
+    assert document['prov:wasGeneratedBy']['schema:identifier'].startswith('sha256:')
+    source.write_text('{"value": 3}')
+    json_io.load_json(source)
+    json_io.write_jsonld_entries(
+        output, {'1': {'hm_symbol': '1', 'order': 1}}, pretty=False, dataset_type='pointgroups'
+    )
+    assert output.read_bytes() != first
+
+
+def test_release_provenance_rejects_stale_inputs(tmp_path, monkeypatch):
+    monkeypatch.setattr(json_io, '_repo_root', lambda: tmp_path)
+    monkeypatch.setattr(json_io, '_source_fingerprint', lambda: 'current')
+    source = tmp_path / 'input.json'
+    source.write_text('{}')
+    import hashlib
+
+    document = {
+        'prov:wasGeneratedBy': {
+            'schema:identifier': 'sha256:current',
+            'schema:softwareRequirements': json_io._software_requirements(),
+        },
+        'prov:wasDerivedFrom': [
+            {'schema:name': 'input.json', '@id': 'urn:sha256:' + hashlib.sha256(b'{}').hexdigest()}
+        ],
+    }
+    json_io.validate_generation_provenance(document)
+    source.write_text('{"changed":true}')
+    with pytest.raises(ValueError, match='input has changed'):
+        json_io.validate_generation_provenance(document)
+    document['prov:wasGeneratedBy']['schema:identifier'] = 'sha256:old'
+    with pytest.raises(ValueError, match='fingerprint'):
+        json_io.validate_generation_provenance(document)

@@ -289,3 +289,22 @@ Hence the database files are:
 - free to build upon,
 
 while ensuring attribution to the originating project.
+
+
+### Regeneration and publication checks
+
+Generator sources, bundled inputs and build configuration are prerequisites of
+all generated targets. Intermediate generators default to `build-data/`;
+the public concern wrappers write to `data/`.
+
+JSON writes replace their destination only after serialization succeeds.
+Gzip output omits variable timestamps and filenames. Set `SOURCE_DATE_EPOCH`
+to a fixed Unix timestamp to reproduce the JSON-LD creation metadata as well.
+Headers record the source revision (including uncommitted source changes), a
+source/input fingerprint, installed scientific dependency versions, and input
+file checksums. Generated data changes do not mark the source revision dirty.
+
+`make validate` checks schemas, current generation provenance and complete
+JSON/SQLar parity. Run it after regeneration in the generating environment;
+old tables cannot pass the provenance gate merely because their shape is valid.
+SQLar validation requires the optional httk-core implementation described above.

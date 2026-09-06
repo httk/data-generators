@@ -1,3 +1,4 @@
+.DEFAULT_GOAL := data-json
 PYTHON ?= python3
 SRC_DIR := $(CURDIR)/src
 RUN_MODULE := PYTHONPATH=$(SRC_DIR) $(PYTHON) -m
@@ -17,6 +18,12 @@ JSON_ARTIFACTS := \
 	data/isomorphic_subgroups_std.json.gz \
 	data/continuous_euclidean_normalizer_std.json.gz
 SQLAR_ARTIFACTS := $(JSON_ARTIFACTS:.json.gz=.sqlar)
+
+# Every generator output depends on source and bundled inputs, including shared
+# arithmetic/serialization helpers. Conservative invalidation prevents stale tables.
+GENERATOR_SOURCES := $(wildcard src/data_generators/*.py src/data_generators/*.json) pyproject.toml Makefile
+BUILD_JSON_ARTIFACTS := $(addprefix $(BUILD_DATA_DIR)/,point_group_basics.json.gz baernighausen_std.json.gz baernighausen_hall.json.gz backward_lift_criteria_std.json.gz isomorphic_subgroups_std.json.gz isomorphic_subgroups_hall.json.gz continuous_euclidean_normalizer_hall.json.gz continuous_euclidean_normalizer_std.json.gz)
+$(JSON_ARTIFACTS) $(BUILD_JSON_ARTIFACTS) data/spgpinfo_sitesym_orbits_affine.json.gz: $(GENERATOR_SOURCES)
 
 .PHONY: data data-json remove-compat-splits schemas validate test clean format format-check typecheck_pyright typecheck lint
 
@@ -44,7 +51,7 @@ schemas:
 	done
 
 validate: schemas
-	$(RUN_MODULE) data_generators.validate_dataset_schemas
+	$(RUN_MODULE) data_generators.validate_dataset_schemas --check-provenance
 	$(RUN_MODULE) data_generators.validate_sqlar_twins
 
 test:

@@ -10,6 +10,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from data_generators.json_io import validate_generation_provenance
+
 try:
     from jsonschema import Draft202012Validator, RefResolver
     from jsonschema.exceptions import SchemaError
@@ -74,6 +76,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--defs-dir", type=Path, default=DEFAULT_DEFS_DIR)
     parser.add_argument("--schema-base", default=DEFAULT_SCHEMA_BASE)
     parser.add_argument("--file", action="append", dest="files")
+    parser.add_argument(
+        "--check-provenance",
+        action="store_true",
+        help="Require current generator sources, dependency versions and input checksums.",
+    )
     parser.add_argument("--max-errors", type=int, default=100)
     return parser.parse_args()
 
@@ -105,6 +112,11 @@ def main() -> int:
 
         schema = load_json(schema_file)
         data = load_json(data_file)
+        if args.check_provenance:
+            try:
+                validate_generation_provenance(data)
+            except ValueError as exc:
+                failures.append(f"{data_file.name}: {exc}")
         try:
             Draft202012Validator.check_schema(schema)
         except SchemaError as exc:

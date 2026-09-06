@@ -4,11 +4,17 @@ from __future__ import annotations
 
 import functools
 import gzip
+import hashlib
+import io
 import json
+import os
+import platform
 import re
 import subprocess
+import tempfile
 import tomllib
 from datetime import UTC, datetime
+from importlib import metadata
 from pathlib import Path
 from typing import Any
 
@@ -31,8 +37,18 @@ def resolve_input_path(path: Path | str) -> Path:
     raise FileNotFoundError(f"Could not locate JSON input {path!s} or compressed/uncompressed variant.")
 
 
-def load_json(path: Path | str):
+_INPUT_PROVENANCE: dict[str, str] = {}
+
+
+def load_json(path: Path | str) -> Any:
     resolved = resolve_input_path(path)
+    with resolved.open("rb") as raw:
+        checksum = hashlib.file_digest(raw, "sha256").hexdigest()
+    try:
+        source_name = resolved.resolve().relative_to(_repo_root()).as_posix()
+    except ValueError:
+        source_name = resolved.name
+    _INPUT_PROVENANCE[source_name] = checksum
     opener = gzip.open if resolved.suffix == ".gz" else open
     with opener(resolved, "rt", encoding="utf-8") as f:
         payload = json.load(f)
@@ -740,7 +756,8 @@ def _build_jsonld_header(
         library_sentence = f" The data in this file was generated using {libs_text}."
     else:
         library_sentence = ""
-    now = datetime.now(UTC)
+    epoch = os.environ.get("SOURCE_DATE_EPOCH")
+    now = datetime.fromtimestamp(int(epoch), UTC) if epoch is not None else datetime.now(UTC)
     created = now.isoformat().replace("+00:00", "Z")
     issued = now.date().isoformat()
     project_metadata = _load_project_metadata()
@@ -769,7 +786,11 @@ def _build_jsonld_header(
         }
     if project_metadata["license"]:
         payload["dcterms:license"] = project_metadata["license"]
-    generated_by: dict[str, str] = {"@type": "prov:SoftwareAgent"}
+    generated_by: dict[str, str] = {
+        "@type": "prov:SoftwareAgent",
+        "schema:identifier": "sha256:" + _source_fingerprint(),
+        "schema:softwareRequirements": _software_requirements(),
+    }
     if project_metadata["generated_by"]:
         generated_by["@id"] = project_metadata["generated_by"]
     if project_metadata["name"]:
@@ -780,10 +801,56 @@ def _build_jsonld_header(
         generated_by["softwareVersion"] = git_describe
     if len(generated_by) > 1:
         payload["prov:wasGeneratedBy"] = generated_by
+    if _INPUT_PROVENANCE:
+        payload["prov:wasDerivedFrom"] = [
+            {"@id": "urn:sha256:" + checksum, "schema:name": name}
+            for name, checksum in sorted(_INPUT_PROVENANCE.items())
+        ]
     return payload
 
 
-@functools.lru_cache(maxsize=1)
+def _source_fingerprint() -> str:
+    """Hash generator sources, bundled inputs and project/build configuration."""
+    root = _repo_root()
+    paths = [root / "Makefile", root / "pyproject.toml"]
+    paths.extend(path for path in (root / "src").rglob("*") if path.suffix in {".py", ".json"})
+    digest = hashlib.sha256()
+    for path in sorted(paths):
+        if path.is_file():
+            digest.update(path.relative_to(root).as_posix().encode() + b"\0")
+            digest.update(path.read_bytes())
+            digest.update(b"\0")
+    return digest.hexdigest()
+
+
+def _software_requirements() -> str:
+    """Record installed scientific dependency versions without importing them."""
+    versions = ["Python==" + platform.python_version()]
+    for name in ("cctbx-base", "spglib", "spgrep", "numpy", "scipy", "pyld"):
+        try:
+            versions.append(name + "==" + metadata.version(name))
+        except metadata.PackageNotFoundError:
+            continue
+    return "; ".join(versions)
+
+
+def validate_generation_provenance(document: dict):
+    """Reject release artifacts from different sources, dependencies or inputs."""
+    agent = document.get("prov:wasGeneratedBy", {})
+    if agent.get("schema:identifier") != "sha256:" + _source_fingerprint():
+        raise ValueError("generator source fingerprint is absent or stale; regenerate the dataset")
+    if agent.get("schema:softwareRequirements") != _software_requirements():
+        raise ValueError("scientific dependency versions differ from the generating environment")
+    for source in document.get("prov:wasDerivedFrom", []):
+        path = _repo_root() / source["schema:name"]
+        if not path.is_file():
+            raise ValueError(f"generation input is unavailable: {source['schema:name']}")
+        with path.open("rb") as raw:
+            actual = "urn:sha256:" + hashlib.file_digest(raw, "sha256").hexdigest()
+        if actual != source["@id"]:
+            raise ValueError(f"generation input has changed: {source['schema:name']}")
+
+
 def _git_describe() -> str | None:
     repo_root = _repo_root()
     try:
@@ -796,8 +863,21 @@ def _git_describe() -> str | None:
         )
     except (OSError, subprocess.SubprocessError):
         return None
+    # Generated output changes do not change the generating source revision.
+    tracked = subprocess.run(
+        ["git", "diff", "--quiet", "HEAD", "--", "src", "pyproject.toml", "Makefile"],
+        cwd=repo_root,
+        capture_output=True,
+    )
+    untracked = subprocess.run(
+        ["git", "ls-files", "--others", "--exclude-standard", "--", "src"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
     out = result.stdout.strip()
-    return out or None
+    return (out + ("-dirty" if tracked.returncode or untracked.stdout.strip() else "")) if out else None
 
 
 def _repo_root() -> Path:
@@ -942,12 +1022,26 @@ def resolve_output_path(
 
 
 def write_json(path: Path | str, payload, pretty: bool, ensure_ascii: bool = False):
+    """Atomically replace JSON output; gzip bytes have no filename or clock stamp."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    opener = gzip.open if path.suffix == ".gz" else open
-    with opener(path, "wt", encoding="utf-8") as f:
-        if pretty:
-            json.dump(payload, f, ensure_ascii=ensure_ascii, indent=2)
-        else:
-            json.dump(payload, f, ensure_ascii=ensure_ascii, separators=(",", ":"))
-        f.write("\n")
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="wb", dir=path.parent, prefix=f".{path.name}.", delete=False) as raw:
+            temporary = Path(raw.name)
+            stream = gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) if path.suffix == ".gz" else raw
+            with io.TextIOWrapper(stream, encoding="utf-8", newline="\n") as text:
+                json.dump(
+                    payload,
+                    text,
+                    ensure_ascii=ensure_ascii,
+                    allow_nan=False,
+                    indent=2 if pretty else None,
+                    separators=None if pretty else (",", ":"),
+                )
+                text.write("\n")
+        temporary.chmod(path.stat().st_mode & 0o777 if path.exists() else 0o644)
+        temporary.replace(path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
