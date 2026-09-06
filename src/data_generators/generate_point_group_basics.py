@@ -423,7 +423,7 @@ def _irrep_sort_key(
     5. For 1D: sort by Frobenius-Schur (real=1 before complex=0)
     6. Sub 1 (χ(C2')>0 or χ(σv)>0) before sub 2
     7. For B1/B2/B3: which axis gives +1
-    8. For E1/E2: |χ(Cn)| descending (E1 has larger)
+    8. For E1/E2: signed Re χ(Cn) descending (2 cos(2πm/n))
     9. For T1/T2: χ(C2') or χ(σv)
     """
     # Find key class indices
@@ -512,9 +512,9 @@ def _irrep_sort_key(
     k_e_complex: float = 0  # E1 before E2 for complex pairs
     k_fs = 0  # a before b within pair
     if dim == 1 and fs == 0:
-        # Complex pair member — use |χ(Cn)| to distinguish E1 vs E2
+        # Complex pair member — use signed Re χ(Cn) to distinguish E1 vs E2
         if principal_cn_idx is not None:
-            k_e_complex = -abs(chi[principal_cn_idx].real)  # larger first
+            k_e_complex = -round(chi[principal_cn_idx].real, 8)  # first harmonic first
             k_fs = 0 if chi[principal_cn_idx].imag >= 0 else 1
         else:
             k_fs = 0
@@ -524,7 +524,7 @@ def _irrep_sort_key(
     ref_idx = c2_prime_idx if c2_prime_idx is not None else sigma_v_idx
     if ref_idx is not None and dim <= 2:
         chi_ref = chi[ref_idx].real
-        k_sub = 0 if chi_ref > 0 else 1
+        k_sub = 0 if chi_ref > 1e-8 else 1
 
     # For D2-type: B1/B2/B3 by which axis gives +1
     k_b_axis = 0
@@ -542,8 +542,8 @@ def _irrep_sort_key(
     # For E1/E2 distinction (real irreps with dim=2)
     k_e: float = 0
     if dim == 2 and principal_cn_idx is not None:
-        # E1 has |χ(Cn)| closer to dim, E2 has smaller
-        k_e = -abs(chi[principal_cn_idx].real)  # negative so larger comes first
+        # E_m has χ(Cn) = 2 cos(2πm/n); C6 distinguishes +1 from -1.
+        k_e = -round(chi[principal_cn_idx].real, 8)
 
     # For T1/T2 distinction (cubic groups)
     # Convention: T1 has χ(C4)=+1 (or χ(S4)=+1), T2 has χ(C4)=-1 (or χ(S4)=-1)
