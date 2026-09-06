@@ -366,8 +366,10 @@ def _classify_class(
     sn = sn_map.get(n, n)
 
     sense_vals = {op_infos[m]["sense"] for m in members}
-    if sn > 2 and sense_vals == {-1}:
-        power = sn - 1
+    # Roto-inversion sense is opposite to rotation-reflection sense.
+    # Odd S_n has order 2n, so its inverse is S_n^(2n-1).
+    if sn > 2 and sense_vals == {1}:
+        power = (sn if sn % 2 == 0 else 2 * sn) - 1
         result["label_ascii"] = f"{prefix}S{sn}^{power}"
         result["label_unicode"] = f"{prefix}S{_sub(str(sn))}{_sup(str(power))}"
         result["label_latex"] = f"{prefix}S_{{{sn}}}^{{{power}}}"
