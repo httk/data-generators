@@ -2645,56 +2645,16 @@ def _choose_asu_first_orbit(wp_entry, direct_space_asu):
 # α to a site in β.  Sets are computed by union-find over all operations of
 # the normalizer (represented as a space group by cctbx).
 #
-# Note: _wp_pos_key / _wp_orbit / _wp_find_wyckoff mirror the identically-
-# named helpers in baernighausen.py.  They are duplicated here because
-# baernighausen.py already imports simplify_wyckoff from this module, making
-# a reverse import circular.
-# ---------------------------------------------------------------------------
 
-# Generic (irrational) point used to produce a representative site for each WP.
 _WP_GEN = [0.12345678, 0.23456789, 0.34567891]
 
 
-def _wp_pos_key(pos):
-    """Round position to 5 dp for deduplication (same tolerance as baernighausen)."""
-    return tuple(round((x % 1.0) * 100000) for x in pos)
-
-
-def _wp_orbit(x_float, sg):
-    """Compute the full orbit of x_float under sg."""
-    seen = set()
-    orbit = []
-    for op in sg:
-        r = list(op.r().as_double())
-        t = list(op.t().as_double())
-        y = tuple((sum(r[3 * i + j] * x_float[j] for j in range(3)) + t[i]) % 1.0 for i in range(3))
-        key = _wp_pos_key(y)
-        if key not in seen:
-            seen.add(key)
-            orbit.append(y)
-    return orbit
-
-
-def _wp_find_wyckoff(wt, sg, x_float):
-    """Find the WP letter for point x_float.
-
-    Checks most-special WPs first; returns letter of the first WP whose
-    special_op fixes some element of orbit(x_float).
-    """
-    orbit = _wp_orbit(x_float, sg)
-    n = wt.size()
-    order = sorted(range(n), key=lambda i: wt.position(i).multiplicity())
-    for i in order:
-        wp = wt.position(i)
-        sop = wp.special_op()
-        r = list(sop.r().as_double())
-        t = list(sop.t().as_double())
-        for y in orbit:
-            sop_y = tuple((sum(r[3 * k + j] * y[j] for j in range(3)) + t[k]) % 1.0 for k in range(3))
-            if _wp_pos_key(sop_y) == _wp_pos_key(y):
-                letter = wp.letter()
-                return "α" if letter == "@" else letter
-    letter = wt.position(0).letter()
+def _wp_find_wyckoff(wt, sg, x_float, unit_cell=None):
+    """Identify the Wyckoff position including necessary lattice shifts."""
+    if unit_cell is None:
+        unit_cell = sgtbx.space_group_info(group=sg).any_compatible_unit_cell(volume=500**3)
+    site = sgtbx.site_symmetry(unit_cell, sg, tuple(x_float))
+    letter = wt.mapping(site).position().letter()
     return "α" if letter == "@" else letter
 
 
@@ -2709,8 +2669,7 @@ def wyckoff_sets_for_sg(sgi):
     Algorithm
     ---------
     1. Build a representative point for each WP by applying its special_op
-       projector to _WP_GEN (same method as _build_wp_label_map in
-       baernighausen_hall.py).
+       projector to _WP_GEN.
     2. Apply every operation of the Euclidean normalizer (returned by
        expand_addl_generators_of_euclidean_normalizer) to each representative.
     3. Determine which WP the image belongs to via _wp_find_wyckoff.
@@ -2734,6 +2693,14 @@ def wyckoff_sets_for_sg(sgi):
         x = [(sum(r[3 * k + j] * _WP_GEN[j] for j in range(3)) + t[k]) % 1.0 for k in range(3)]
         reps[letter] = x
 
+    properties = {
+        ("α" if wt.position(i).letter() == "@" else wt.position(i).letter()): (
+            wt.position(i).multiplicity(),
+            wt.position(i).point_group_type(),
+        )
+        for i in range(n)
+    }
+    unit_cell = sgi.any_compatible_unit_cell(volume=500**3)
     # Euclidean normalizer as a (finite) space group
     eucl_sg = sg_type.expand_addl_generators_of_euclidean_normalizer(True, True)
 
@@ -2757,7 +2724,9 @@ def wyckoff_sets_for_sg(sgi):
         t = list(op.t().as_double())
         for letter, x in reps.items():
             y = [(sum(r[3 * k + j] * x[j] for j in range(3)) + t[k]) % 1.0 for k in range(3)]
-            target = _wp_find_wyckoff(wt, sg, y)
+            target = _wp_find_wyckoff(wt, sg, y, unit_cell)
+            if properties[target] != properties[letter]:
+                raise ValueError(f"Normalizer changes Wyckoff multiplicity/site symmetry: {letter} -> {target}")
             if target != letter:
                 union(letter, target)
 
@@ -3597,9 +3566,7 @@ def main():
     ordered_spacegroup_keys = _ordered_spacegroup_keys(output, entries, hm_symbols_by_ita)
     spacegroups = [output[hall_key] for hall_key in ordered_spacegroup_keys]
     index_hall_entry_to_spacegroups = {entry["hall_entry"]: index for index, entry in enumerate(spacegroups)}
-    index_symop_key_to_spacegroups = {
-        _symop_set_key(entry["symops"]): index for index, entry in enumerate(spacegroups)
-    }
+    index_symop_key_to_spacegroups = {_symop_set_key(entry["symops"]): index for index, entry in enumerate(spacegroups)}
     assert len(spacegroups) == 527
     assert len(index_symop_key_to_spacegroups) == 527, "Symmetry-operation-set key collision"
     index_hm_entry_to_spacegroups = {}
