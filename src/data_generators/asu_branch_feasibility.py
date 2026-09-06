@@ -266,7 +266,7 @@ def first_orbit_can_hit_asu(first_orbit: str, direct_space_asu: dict, tol: float
     matrix, offset = _first_orbit_linear_forms(first_orbit)
     for shift in _candidate_wraps(matrix, offset):
         shifted = [d - k for d, k in zip(offset, shift)]
-        states = [[]]
+        states: list[list] = [[]]
         for cut in direct_space_asu["cuts"]:
             states = [out for state in states for out in _branch_states(cut, True, state, matrix, shifted)]
             if not states:
