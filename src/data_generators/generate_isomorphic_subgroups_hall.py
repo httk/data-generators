@@ -80,7 +80,7 @@ def _parse_args():
         default=None,
         help=(
             "Output path for generated isomorphic subgroup data "
-            f"(default: {_DATA_DIR / 'isomorphic_subgroups_hall.json.gz'}, or .json with --pretty)"
+            f"(default: {_ROOT / 'build-data/isomorphic_subgroups_hall.json.gz'}, or .json with --pretty)"
         ),
     )
     parser.add_argument(
@@ -183,7 +183,9 @@ def main():
 
     output = {hk: result_map[hk] for hk in hall_keys}
 
-    out_path = resolve_output_path(args.output, str(_DATA_DIR / "isomorphic_subgroups_hall"), args.pretty)
+    out_path = resolve_output_path(
+        args.output, str(Path(__file__).resolve().parents[2] / "build-data/isomorphic_subgroups_hall"), args.pretty
+    )
     print(f"Writing {out_path} ...", flush=True)
     write_jsonld_entries(
         out_path,

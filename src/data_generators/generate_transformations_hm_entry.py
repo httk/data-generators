@@ -264,19 +264,19 @@ def _parse_args():
     parser.add_argument(
         "--continuous-euclidean-normalizer",
         type=Path,
-        default=_DATA_DIR / "continuous_euclidean_normalizer_hall.json.gz",
+        default=Path(__file__).resolve().parents[2] / "build-data/continuous_euclidean_normalizer_hall.json.gz",
         help=("Path to continuous_euclidean_normalizer_hall.json.gz " "(falls back to .json if present)"),
     )
     parser.add_argument(
         "--isomorphic-subgroups",
         type=Path,
-        default=_DATA_DIR / "isomorphic_subgroups_hall.json.gz",
+        default=Path(__file__).resolve().parents[2] / "build-data/isomorphic_subgroups_hall.json.gz",
         help="Path to isomorphic_subgroups_hall.json.gz (falls back to .json if present)",
     )
     parser.add_argument(
         "--baernighausen",
         type=Path,
-        default=_DATA_DIR / "baernighausen_hall.json.gz",
+        default=Path(__file__).resolve().parents[2] / "build-data/baernighausen_hall.json.gz",
         help="Path to baernighausen_hall.json.gz (falls back to .json if present)",
     )
     parser.add_argument(

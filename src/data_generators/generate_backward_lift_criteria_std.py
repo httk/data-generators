@@ -81,7 +81,7 @@ def _parse_args():
     parser.add_argument(
         "--baernighausen-std",
         type=Path,
-        default=_DATA_DIR / "baernighausen_std.json.gz",
+        default=Path(__file__).resolve().parents[2] / "build-data/baernighausen_std.json.gz",
         help=("Path to baernighausen_std.json.gz " "(falls back to .json if present)"),
     )
     parser.add_argument(
@@ -96,7 +96,7 @@ def _parse_args():
         default=None,
         help=(
             "Output path for backward-lift criteria "
-            f"(default: {_DATA_DIR / 'backward_lift_criteria_std.json.gz'}, or .json with --pretty)"
+            f"(default: {_ROOT / 'build-data/backward_lift_criteria_std.json.gz'}, or .json with --pretty)"
         ),
     )
     parser.add_argument(
@@ -232,7 +232,9 @@ def main():
             pool.join()
 
     payload = {key: output[key] for key in sorted(output, key=int)}
-    out_path = resolve_output_path(args.output, str(_DATA_DIR / "backward_lift_criteria_std"), args.pretty)
+    out_path = resolve_output_path(
+        args.output, str(Path(__file__).resolve().parents[2] / "build-data/backward_lift_criteria_std"), args.pretty
+    )
 
     print(f"Writing {out_path} ...", flush=True)
     write_jsonld_entries(

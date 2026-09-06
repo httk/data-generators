@@ -76,7 +76,7 @@ def _parse_args():
         default=None,
         help=(
             "Output path for chosen standard-setting results "
-            f"(default: {_DATA_DIR / 'baernighausen_std.json.gz'}, or .json with --pretty)"
+            f"(default: {_ROOT / 'build-data/baernighausen_std.json.gz'}, or .json with --pretty)"
         ),
     )
     parser.add_argument(
@@ -181,7 +181,9 @@ def main():
 
     payload = {k: output[k] for k in sorted(output, key=int)}
 
-    out_path = resolve_output_path(args.output, str(_DATA_DIR / "baernighausen_std"), args.pretty)
+    out_path = resolve_output_path(
+        args.output, str(Path(__file__).resolve().parents[2] / "build-data/baernighausen_std"), args.pretty
+    )
     print(f"Writing {out_path} ...", flush=True)
     write_jsonld_entries(
         out_path,

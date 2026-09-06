@@ -40,7 +40,9 @@ def _parse_args():
         "--output",
         type=Path,
         default=None,
-        help=("Output path (default: continuous_euclidean_normalizer_std.json.gz, " "or .json with --pretty)"),
+        help=(
+            "Output path (default: build-data/continuous_euclidean_normalizer_std.json.gz, " "or .json with --pretty)"
+        ),
     )
     parser.add_argument(
         "--pretty",
@@ -72,7 +74,11 @@ def main():
         hall = std_to_hall[ita]
         out[ita] = hall_cont[hall]
 
-    out_path = resolve_output_path(args.output, "continuous_euclidean_normalizer_std", args.pretty)
+    out_path = resolve_output_path(
+        args.output,
+        str(Path(__file__).resolve().parents[2] / "build-data/continuous_euclidean_normalizer_std"),
+        args.pretty,
+    )
     write_jsonld_entries(
         out_path,
         out,

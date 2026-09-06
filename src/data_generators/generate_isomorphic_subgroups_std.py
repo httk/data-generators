@@ -72,7 +72,7 @@ def _parse_args():
         default=None,
         help=(
             "Output path for generated isomorphic subgroup data "
-            f"(default: {_DATA_DIR / 'isomorphic_subgroups_std.json.gz'}, or .json with --pretty)"
+            f"(default: {_ROOT / 'build-data/isomorphic_subgroups_std.json.gz'}, or .json with --pretty)"
         ),
     )
     parser.add_argument(
@@ -306,7 +306,9 @@ def main():
 
     output = {str(ita): result_map[str(ita)] for ita in ita_numbers}
 
-    out_path = resolve_output_path(args.output, str(_DATA_DIR / "isomorphic_subgroups_std"), args.pretty)
+    out_path = resolve_output_path(
+        args.output, str(Path(__file__).resolve().parents[2] / "build-data/isomorphic_subgroups_std"), args.pretty
+    )
     print(f"Writing {out_path} ...", flush=True)
     write_jsonld_entries(
         out_path,

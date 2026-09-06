@@ -1168,7 +1168,7 @@ def _parse_args():
         "--output",
         type=Path,
         default=None,
-        help="Output path (default: point_group_basics.json.gz)",
+        help="Output path (default: build-data/point_group_basics.json.gz)",
     )
     parser.add_argument(
         "--pretty",
@@ -1193,7 +1193,9 @@ def main():
         entry = _build_entry(hm, schoenflies, crystal_system, cctbx_data[hm])
         result[hm] = entry
 
-    out_path = resolve_output_path(args.output, "point_group_basics", args.pretty)
+    out_path = resolve_output_path(
+        args.output, str(Path(__file__).resolve().parents[2] / "build-data/point_group_basics"), args.pretty
+    )
     write_jsonld_entries(
         out_path,
         result,

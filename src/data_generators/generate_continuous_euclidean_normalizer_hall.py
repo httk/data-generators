@@ -65,7 +65,7 @@ def _parse_args():
         default=None,
         help=(
             "Output JSON path "
-            f"(default: {_DATA_DIR / 'continuous_euclidean_normalizer_hall.json.gz'}, or .json with --pretty)"
+            f"(default: {_ROOT / 'build-data/continuous_euclidean_normalizer_hall.json.gz'}, or .json with --pretty)"
         ),
     )
     parser.add_argument(
@@ -325,7 +325,7 @@ def main():
 
     out_path = resolve_output_path(
         args.output,
-        str(_DATA_DIR / "continuous_euclidean_normalizer_hall"),
+        str(Path(__file__).resolve().parents[2] / "build-data/continuous_euclidean_normalizer_hall"),
         args.pretty,
     )
     print(f"Writing {out_path} ...", flush=True)

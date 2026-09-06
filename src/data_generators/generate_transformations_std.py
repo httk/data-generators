@@ -82,25 +82,25 @@ def _parse_args():
     parser.add_argument(
         "--baernighausen-std",
         type=Path,
-        default=Path("baernighausen_std.json.gz"),
+        default=Path(__file__).resolve().parents[2] / "build-data/baernighausen_std.json.gz",
         help="Path to baernighausen_std.json.gz (falls back to .json if present)",
     )
     parser.add_argument(
         "--backward-lift-criteria-std",
         type=Path,
-        default=Path("backward_lift_criteria_std.json.gz"),
+        default=Path(__file__).resolve().parents[2] / "build-data/backward_lift_criteria_std.json.gz",
         help=("Path to backward_lift_criteria_std.json.gz " "(falls back to .json if present)"),
     )
     parser.add_argument(
         "--isomorphic-subgroups-std",
         type=Path,
-        default=Path("isomorphic_subgroups_std.json.gz"),
+        default=Path(__file__).resolve().parents[2] / "build-data/isomorphic_subgroups_std.json.gz",
         help=("Path to isomorphic_subgroups_std.json.gz " "(falls back to .json if present)"),
     )
     parser.add_argument(
         "--continuous-euclidean-normalizer-std",
         type=Path,
-        default=Path("continuous_euclidean_normalizer_std.json.gz"),
+        default=Path(__file__).resolve().parents[2] / "build-data/continuous_euclidean_normalizer_std.json.gz",
         help=("Path to continuous_euclidean_normalizer_std.json.gz " "(falls back to .json if present)"),
     )
     parser.add_argument(

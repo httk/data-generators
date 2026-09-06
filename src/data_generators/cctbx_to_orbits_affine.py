@@ -1,11 +1,11 @@
 import argparse
-from fractions import Fraction
 
 from cctbx import sgtbx
 
 from data_generators.generate_basics_hall import (
     E_GLIDE_RENAMES,
-    _canonicalize_and_sort_affines,
+    _affine_sort_key,
+    _canonicalize_affine,
     oriented_sitesym,
     simplify_wyckoff,
 )
@@ -272,6 +272,7 @@ def short_hm_symbol(number):
 
 
 def wyckoff_for_space_group(number: int):
+    """Return the legacy floating-point orbit format for one standard setting."""
     sgi = sgtbx.space_group_info(number=number)
     sg_type = sgi.type()
     sg = sg_type.group()
@@ -282,6 +283,7 @@ def wyckoff_for_space_group(number: int):
         "hall_symbol": HALL_NUMBERS[number],
     }
 
+    exact_affines = {}
     for i in range(wt.size()):
         wp = wt.position(i)
         letter = wp.letter()
@@ -292,6 +294,7 @@ def wyckoff_for_space_group(number: int):
         # definition of first_orbit rather than the ASU-canonicalized branch used
         # in symmetry_basics.json.gz.
         first_orbit, affines, hasfreedom, _ = simplify_wyckoff(wp, sg)
+        exact_affines[letter] = affines
         sitesym = oriented_sitesym(number, wp, sg)
 
         out[letter] = {
@@ -311,16 +314,19 @@ def wyckoff_for_space_group(number: int):
     if number == 98 and "e" in out:
         wp_e = out["e"]
         wp_e["first_orbit"] = "-x,x,0"
-        affines = [[[Fraction(str(value)) for value in row] for row in aff] for aff in wp_e["affine"]]
+        affines = exact_affines["e"]
         for aff in affines:
             for row in range(3):
                 aff[row][0] = -aff[row][0]
-        wp_e["affine"] = [_legacy_affine(a) for a in _canonicalize_and_sort_affines(affines)]
+        wp_e["affine"] = [
+            _legacy_affine(a) for a in sorted((_canonicalize_affine(aff) for aff in affines), key=_affine_sort_key)
+        ]
 
     return out
 
 
 def all_space_groups():
+    """Return all 230 legacy standard-setting records."""
     return {str(n): wyckoff_for_space_group(n) for n in range(1, 231)}
 
 

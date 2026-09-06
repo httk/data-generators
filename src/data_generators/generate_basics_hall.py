@@ -3195,7 +3195,7 @@ def main():
         "--point-group-basics",
         dest="point_group_basics",
         type=Path,
-        default=Path("point_group_basics.json.gz"),
+        default=Path(__file__).resolve().parents[2] / "build-data/point_group_basics.json.gz",
         help="Path to point_group_basics.json.gz (falls back to .json if present)",
     )
     parser.add_argument(

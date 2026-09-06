@@ -27,9 +27,8 @@ The important implementation choices are therefore documented explicitly:
    That is deliberate: many Hall settings share the same ITA number, so
    grouping them in the same worker allows the per-process caches to be reused
    heavily instead of recomputing the same ITA-pair search in multiple workers.
-4. The parent process injects the already-loaded ``symmetry_basics.json`` into
-   ``generators.baernighausen_hall`` before the worker pool is created so the
-   forked workers inherit the in-memory object instead of reloading it.
+4. Every worker receives the loaded symmetry data and lookup maps through
+   its initializer, including when the process start method is spawn.
 
 Output format
 -------------
@@ -139,7 +138,7 @@ def _convert(obj):
 
 
 # ---------------------------------------------------------------------------
-# Worker globals (set in main before each Pool creation; inherited via fork)
+# Worker globals (passed explicitly to the Pool initializer)
 # ---------------------------------------------------------------------------
 
 _G_hall_keys: list = []  # used by Hall-phase workers
@@ -151,12 +150,16 @@ _G_to_halls_by_ita: dict = {}  # used by Hall-phase workers
 _G_valid_to_itas_by_from_ita: dict = {}  # used by Hall-phase workers
 
 
-def _worker_init():
-    """Emit a small startup log line for each worker process.
-
-    The function does not mutate any state.  It exists purely to make long
-    generation runs easier to diagnose when multiprocessing starts or stalls.
-    """
+def _worker_init(sg_data, ita_for, from_halls, to_halls, to_itas, indices):
+    """Initialize every worker explicitly under fork, spawn and forkserver."""
+    global _G_ita_for, _G_from_halls_by_ita, _G_to_halls_by_ita
+    global _G_valid_to_itas_by_from_ita, _G_valid_ita_indices
+    _bnh_mod._SG_DATA = sg_data
+    _G_ita_for = ita_for
+    _G_from_halls_by_ita = from_halls
+    _G_to_halls_by_ita = to_halls
+    _G_valid_to_itas_by_from_ita = to_itas
+    _G_valid_ita_indices = indices
     print(f"  worker started  pid={os.getpid()}  ppid={os.getppid()}", flush=True)
 
 
@@ -235,7 +238,7 @@ def main():
         "--output",
         type=Path,
         default=None,
-        help="Output path (default: baernighausen_hall.json.gz, or .json with --pretty)",
+        help="Output path (default: build-data/baernighausen_hall.json.gz, or .json with --pretty)",
     )
     parser.add_argument(
         "--workers",
@@ -252,7 +255,9 @@ def main():
 
     sg_json_path = args.symmetry_basics
     sub_json_path = args.relations
-    out_path = resolve_output_path(args.output, "baernighausen_hall", args.pretty)
+    out_path = resolve_output_path(
+        args.output, str(Path(__file__).resolve().parents[2] / "build-data/baernighausen_hall"), args.pretty
+    )
 
     print(f"Loading {sg_json_path} ...", flush=True)
     sg_data = load_symmetry_basics(sg_json_path)
@@ -318,7 +323,18 @@ def main():
     t0 = time.monotonic()
     processed_halls = 0
 
-    with mp.Pool(processes=ncpus, initializer=_worker_init) as pool:
+    with mp.Pool(
+        processes=ncpus,
+        initializer=_worker_init,
+        initargs=(
+            sg_data,
+            ita_for,
+            from_halls_by_ita,
+            to_halls_by_ita,
+            valid_to_itas_by_from_ita,
+            _G_valid_ita_indices,
+        ),
+    ) as pool:
         for i, (_from_ita, rows) in enumerate(
             pool.imap_unordered(_process_from_ita, from_ita_keys, chunksize=1),
             1,
