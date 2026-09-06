@@ -55,6 +55,8 @@ from cctbx import sgtbx  # must be imported before numpy
 import numpy as np
 
 from data_generators.affine_transformation import wrap_basis_transform
+from data_generators.integer_lattice import integer_diagonalize as _integer_diagonalize
+from data_generators.integer_lattice import lattice_basis as _lattice_basis
 from data_generators.json_io import (
     load_symmetry_basics,
     resolve_output_path,
@@ -247,117 +249,6 @@ def _fraction_matrix_inverse(matrix):
     if determinant == 0:
         raise ValueError("singular 3x3 matrix")
     return tuple(tuple(cofactors[column][row] / determinant for column in range(3)) for row in range(3))
-
-
-def _ext_gcd(first: int, second: int) -> tuple[int, int, int]:
-    """Return positive ``g`` and coefficients with ``g = x*first + y*second``."""
-    old_r, r = first, second
-    old_s, s = 1, 0
-    old_t, t = 0, 1
-    while r:
-        quotient = old_r // r
-        old_r, r = r, old_r - quotient * r
-        old_s, s = s, old_s - quotient * s
-        old_t, t = t, old_t - quotient * t
-    if old_r < 0:
-        return -old_r, -old_s, -old_t
-    return old_r, old_s, old_t
-
-
-def _lattice_basis(generators: list[tuple[int, ...]]) -> list[list[int]]:
-    """Return a 3x3 basis (rows) for a rank-three integer lattice."""
-    pivots: list[list[int]] = []
-    leads: list[int] = []
-    for generator in generators:
-        vector = list(generator)
-        for pivot, lead in zip(pivots, leads):
-            if vector[lead]:
-                divisor, left, right = _ext_gcd(pivot[lead], vector[lead])
-                combined = [left * pivot[k] + right * vector[k] for k in range(3)]
-                reduced = [
-                    (vector[lead] // divisor) * pivot[k] - (pivot[lead] // divisor) * vector[k] for k in range(3)
-                ]
-                pivot[:] = combined
-                vector = reduced
-        head = next((k for k in range(3) if vector[k]), None)
-        if head is not None:
-            if vector[head] < 0:
-                vector = [-value for value in vector]
-            pivots.append(vector)
-            leads.append(head)
-            order = sorted(range(len(leads)), key=leads.__getitem__)
-            pivots = [pivots[index] for index in order]
-            leads = [leads[index] for index in order]
-    basis = [[0, 0, 0] for _ in range(3)]
-    for pivot, lead in zip(pivots, leads):
-        basis[lead] = pivot
-    if any(not any(row) for row in basis):
-        raise ValueError("translation lattice does not have rank three")
-    return basis
-
-
-def _integer_diagonalize(rows: tuple[tuple[int, ...], ...]) -> tuple[tuple[int, ...], list[list[int]]]:
-    """Diagonalize an integer n x 3 matrix, retaining its column transform.
-
-    If ``M V = D`` (up to unimodular row operations), then the finite solutions
-    of ``M x`` integral are represented by ``x = V c`` with ``c_i=k/d_i``.
-    A zero diagonal is a continuous direction and contributes only ``c_i=0``
-    to the discrete quotient.
-    """
-    work = [list(row) for row in rows]
-    transform = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
-    height = len(work)
-    for pivot in range(3):
-        while True:
-            if pivot >= height or work[pivot][pivot] == 0:
-                swapped = False
-                for row in range(pivot, height):
-                    for column in range(pivot, 3):
-                        if work[row][column]:
-                            if row != pivot:
-                                work[pivot], work[row] = work[row], work[pivot]
-                            if column != pivot:
-                                for line in work:
-                                    line[pivot], line[column] = line[column], line[pivot]
-                                for line in transform:
-                                    line[pivot], line[column] = line[column], line[pivot]
-                            swapped = True
-                            break
-                    if swapped:
-                        break
-                if not swapped:
-                    break
-            leader = work[pivot][pivot]
-            settled = True
-            for row in range(pivot + 1, height):
-                if work[row][pivot]:
-                    factor = work[row][pivot] // leader
-                    for column in range(3):
-                        work[row][column] -= factor * work[pivot][column]
-                    if work[row][pivot]:
-                        work[pivot], work[row] = work[row], work[pivot]
-                        settled = False
-                        break
-            if not settled:
-                continue
-            for column in range(pivot + 1, 3):
-                if work[pivot][column]:
-                    factor = work[pivot][column] // leader
-                    for line in work:
-                        line[column] -= factor * line[pivot]
-                    for line in transform:
-                        line[column] -= factor * line[pivot]
-                    if work[pivot][column]:
-                        for line in work:
-                            line[pivot], line[column] = line[column], line[pivot]
-                        for line in transform:
-                            line[pivot], line[column] = line[column], line[pivot]
-                        settled = False
-                        break
-            if settled:
-                break
-    diagonal = tuple(abs(work[index][index]) if index < height else 0 for index in range(3))
-    return diagonal, transform
 
 
 # ---------------------------------------------------------------------------

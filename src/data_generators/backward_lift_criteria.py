@@ -8,10 +8,10 @@ representatives:
 
 where ``x_i`` is the full 3D representative coordinate for one subgroup role.
 
-The key design point is that elimination happens through the subgroup
-``first_orbit`` local parameterization, not through unconstrained 3D role
-coordinates. This removes subgroup-intrinsic branch equations and keeps only the
-relations induced by the parent/split geometry.
+Elimination uses the saturated integer annihilator of the full coordinate
+image. Only integer coefficients define equations on coordinates modulo the
+lattice. Equations intrinsic to the subgroup representative manifolds are
+omitted after elimination; representative conventions must agree exactly.
 """
 
 from __future__ import annotations
@@ -20,6 +20,8 @@ import re
 from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any, cast
+
+from data_generators.integer_lattice import integer_kernel
 
 VARS = ("x", "y", "z")
 
@@ -455,38 +457,35 @@ def build_piece_role_image(
 
 def derive_constraints_from_split_images(parent_rep_vars: int, split_images: list[RoleImage]) -> list[dict]:
     """Eliminate parent variables and emit modular constraints on 3D role coords."""
-    del parent_rep_vars  # kept for signature parity with the proposal
-
-    total_local = sum(role.n_local_params for role in split_images)
-    if total_local == 0:
-        return []
-
-    stacked_matrix: list[list[Fraction]] = []
-    for role in split_images:
-        stacked_matrix.extend(role.image_local_matrix)
-
-    left_nullspace = _nullspace_basis(
-        _transpose(stacked_matrix),
-        ncols=total_local,
-    )
+    stacked_matrix = [row for role in split_images for row in role.image_3d.matrix]
+    if any(len(row) != parent_rep_vars for row in stacked_matrix):
+        raise ValueError("Split image parameter dimensions disagree")
+    relations = integer_kernel(_transpose(stacked_matrix), ncols=3 * len(split_images))
 
     constraints = []
-    for relation in left_nullspace:
+    for relation in relations:
         roles = []
         coeffs = []
-        relation_offset = 0
         target = Fraction(0)
-
-        for role in split_images:
-            segment = relation[relation_offset : relation_offset + role.n_local_params]
-            relation_offset += role.n_local_params
-            coeff_row = _matmul([segment], role.subgroup_orbit.decode_matrix)[0]
+        intrinsic_target = Fraction(0)
+        intrinsic = True
+        for index, role in enumerate(split_images):
+            coeff_row = [Fraction(v) for v in relation[3 * index : 3 * index + 3]]
             if _is_zero_vec(coeff_row):
                 continue
             roles.append([role.role_ref[0], role.role_ref[1]])
             coeffs.append([coeff_row])
             target += sum(coeff_row[j] * role.image_3d.offset[j] for j in range(3))
-
+            intrinsic_target += sum(coeff_row[j] * role.subgroup_orbit.offset[j] for j in range(3))
+            if any(
+                sum(coeff_row[j] * role.subgroup_orbit.matrix[j][k] for j in range(3))
+                for k in range(role.n_local_params)
+            ):
+                intrinsic = False
+        if intrinsic:
+            if (target - intrinsic_target) % 1:
+                raise ValueError("Split image does not satisfy its subgroup representative equations")
+            continue
         if not roles:
             continue
 
