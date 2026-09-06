@@ -6,7 +6,7 @@ it expands maximal subgroup IT-number relations and stores the chosen
 representative transform list returned by ``baernighausen_step(from_it, to_it)``.
 
 Unlike ``generate_baernighausen_std_all.py``, this writes only the normal output
-(one chosen representative per successful searched index), not the full exact
+(one chosen representative per successful maximal-relation index), not the full exact
 candidate corpus.
 
 Unlike the Hall-keyed generator, this ITA-keyed output is not filtered by a
@@ -113,25 +113,27 @@ def _convert(obj):
 
 def _process_from_it(work_item):
     """Compute all stored rows for one from_it bucket."""
-    from_it, to_its = work_item
+    from_it, to_indices = work_item
     row = {}
-    for to_it in to_its:
-        results = baernighausen_step(from_it, to_it)
+    for to_it, indices in to_indices.items():
+        results = [r for r in baernighausen_step(from_it, to_it) if r["index"] in indices]
         if results:
             row[str(to_it)] = normalize_affine_tree(_convert(results))
     return from_it, row
 
 
 def _ordered_pair_work(relations, from_filter):
-    """Build sorted work list: (from_it, [to_its...])."""
+    """Build sorted work buckets retaining the maximal relation indices."""
     work = []
     for from_key in sorted(relations, key=int):
         from_it = int(from_key)
         if from_filter and from_it not in from_filter:
             continue
-        to_its = sorted({int(v["it_number"]) if isinstance(v, dict) else int(v) for v in relations[from_key]})
-        if to_its:
-            work.append((from_it, to_its))
+        to_indices = {}
+        for relation in relations[from_key]:
+            to_indices.setdefault(int(relation["it_number"]), set()).add(int(relation["index"]))
+        if to_indices:
+            work.append((from_it, dict(sorted(to_indices.items()))))
     return work
 
 

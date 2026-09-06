@@ -52,4 +52,4 @@ show(225, 221, "(Fm-3m → Pm-3m, k-subgroup, index 4)")
 show(139, 123, "(I4/mmm → P4/mmm, k-subgroup, index 2)")
 
 # 6. Not a subgroup — returns empty list
-show(225, 229, "(Fm-3m vs Im-3m — not a subgroup)")
+show(225, 229, "(Fm-3m → Im-3m: no embedding within the searched bounds)")

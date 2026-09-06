@@ -251,8 +251,7 @@ def baernighausen_step_hall(from_hall_key, to_hall_key):
         results.append(
             {
                 'index': r['index'],
-                'subgroup_type': r['subgroup_type'],
-                'k_subtype': r['k_subtype'],
+                **{key: r[key] for key in ('subgroup_type', 'k_subtype') if key in r},
                 'P': P_hall,
                 'p': p_hall,
                 'wyckoff_splitting': splitting_hall,

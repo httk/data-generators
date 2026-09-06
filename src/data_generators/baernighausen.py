@@ -637,15 +637,21 @@ def _sort_exact_choice_pairs(from_sg, to_sg, index, rank_pairs):
 
 
 def _subgroup_classification(n_smx_G, n_smx_H, n_ltr_G, n_ltr_H, P):
-    """Return IT subgroup classification metadata for one chosen transform."""
-    if n_smx_H == n_smx_G:
-        p_det = abs(Fraction(_det3(P)))
-        if n_ltr_H < n_ltr_G and p_det == 1:
-            k_subtype = "loss_of_centering_translation"
-        else:
-            k_subtype = "enlarged_unit_cell"
-        return "k", k_subtype
-    return "t", None
+    """Classify loss of translations and point symmetry independently.
+
+    General subgroups (both losses), and the identity embedding, have no t/k
+    classification. Callers omit the maximal-subgroup metadata for these.
+    """
+    p_det = abs(Fraction(_det3(P)))
+    translation_index = p_det * Fraction(n_ltr_G, n_ltr_H)
+    if translation_index.denominator != 1 or translation_index < 1:
+        raise ValueError("Invalid translation subgroup index")
+    if n_smx_G == n_smx_H and translation_index > 1:
+        subtype = "loss_of_centering_translation" if n_ltr_H < n_ltr_G and p_det == 1 else "enlarged_unit_cell"
+        return "k", subtype
+    if translation_index == 1 and n_smx_H < n_smx_G:
+        return "t", None
+    return None, None
 
 
 @lru_cache(maxsize=None)
@@ -1137,62 +1143,34 @@ def _filter_shift_pairs_frac(g_ops_by_rot, prepared_ops, lcd, shift_pairs):
     return survivors
 
 
-def _check_subgroup_fast(g_ops_set, h_ops_np, P, p):
-    """Check if H <= G under the transformation (P, p) using integer arithmetic.
-
-    For each H-op (R_H, t_H), computes:
-        R_G = P * R_H * P_inv           (must be an integer matrix)
-        t_G = (I - R_G) * p + P * t_H  (mod 1)
-    and checks that (R_G, t_G) [in] g_ops_set.
-
-    All arithmetic is done with int64 numpy arrays.  Translations are encoded
-    as integer numerators with denominator _TRANS_DEN, so mod 1 becomes
-    mod _TRANS_DEN.
-
-    Parameters
-    ----------
-    g_ops_set : set of (r_tuple, t_den_tuple)
-        Precomputed from _precompute_g_ops.
-    h_ops_np : list of (R_np, t_n_np)
-        Precomputed from _precompute_h_ops.
-    P : 3*3 list of int
-        Candidate transformation matrix.
-    p : list of 3 Fraction
-        Origin shift in G fractional coordinates.
-    """
-    det = _det3(P)  # exact integer via cofactor expansion
-    if det == 0:
+def _check_subgroup_exact(g_ops_set, h_ops_np, P, p):
+    """Verify rational affine subgroup inclusion, including unit translations."""
+    P = [[Fraction(value) for value in row] for row in P]
+    p = [Fraction(value) for value in p]
+    determinant = _det3(P)
+    if determinant == 0:
         return False
+    inverse = [[value / determinant for value in row] for row in _adj3(P)]
+    identity = tuple(int(i == j) for i in range(3) for j in range(3))
 
-    P_np = np.array([[P[i][j] for j in range(3)] for i in range(3)], dtype=np.int64)
-    P_adj = np.array(_adj3(P), dtype=np.int64)  # exact integer adjugate
-
-    # Encode p exactly on the common translation grid.
-    p_n = np.array([int(Fraction(v) * _TRANS_DEN) for v in p], dtype=np.int64)
-    return _check_subgroup_fast_precomputed(g_ops_set, h_ops_np, P_np, P_adj, det, p_n)
-
-
-def _check_subgroup_fast_precomputed(g_ops_set, h_ops_np, P_np, P_adj, det, p_n):
-    """Prepared-matrix variant of _check_subgroup_fast."""
-    for R_H, t_H_n in h_ops_np:
-        # R_G * det = P @ R_H @ P_adj  (all-integer product)
-        R_G_det = P_np @ R_H @ P_adj
-
-        # R_G must be integer: every entry of R_G_det must be divisible by det
-        if np.any(R_G_det % det != 0):
+    def belongs(rotation, translation):
+        flattened = tuple(value for row in rotation for value in row)
+        encoded = tuple(value * _TRANS_DEN for value in translation)
+        if any(Fraction(value).denominator != 1 for value in flattened + encoded):
             return False
-        R_G_n = R_G_det // det  # the actual integer rotation matrix of G
+        return (tuple(int(v) for v in flattened), tuple(int(v) % _TRANS_DEN for v in encoded)) in g_ops_set
 
-        # t_G * den = (I - R_G) @ p*den + P @ t_H*den   (mod den)
-        t_G_den = ((_I3_NP - R_G_n) @ p_n + P_np @ t_H_n) % _TRANS_DEN
-
-        r_key = tuple(int(x) for x in R_G_n.flatten())
-        t_key = tuple(int(x) for x in t_G_den)
-        op_key = (r_key, t_key)
-
-        if op_key not in g_ops_set:
+    # The finite operation table omits the three unit-cell translations.
+    identity_matrix = [list(identity[i : i + 3]) for i in range(0, 9, 3)]
+    if any(not belongs(identity_matrix, [P[i][j] for i in range(3)]) for j in range(3)):
+        return False
+    for rotation, translation in h_ops_np:
+        mapped_rotation = _mul3(_mul3(P, rotation.tolist()), inverse)
+        mapped_translation = _mv3(P, [Fraction(int(v), _TRANS_DEN) for v in translation])
+        rotated_origin = _mv3(mapped_rotation, p)
+        shifted = [mapped_translation[i] + p[i] - rotated_origin[i] for i in range(3)]
+        if not belongs(mapped_rotation, shifted):
             return False
-
     return True
 
 
@@ -1254,55 +1232,6 @@ def _rot_inject_dedup_key(h_ops_np, P_list):
     P_np = np.array(P_list, dtype=np.int64)
     P_adj = np.array(_adj3(P_list), dtype=np.int64)
     return _rot_inject_dedup_key_precomputed(h_ops_np, P_np, P_adj, det, _TRANS_DEN)
-
-
-def _check_subgroup_frac(g_ops_set, h_ops_np, P_frac, p_frac):
-    """Subgroup check for centering-change P matrices.
-
-    Same logic as _check_subgroup_fast but works with non-integer P entries
-    by scaling to integer via LCD and using numpy int64 arithmetic.
-
-    Translation computation:
-        t_G * den * lcd = (I - R_G) @ (p * den * lcd) + P_int @ (t_H * den)
-    where P_int = P_frac * lcd.  If t_G * den * lcd is not divisible by lcd,
-    the translation is non-crystallographic and the candidate is invalid.
-    """
-    det = _det3(P_frac)
-    if det == 0:
-        return False
-    P_np, P_adj_np, det_int, lcd = _scale_P_to_int(P_frac)
-
-    # p encoded as *den * lcd integers
-    p_den_lcd = np.array([int(Fraction(v) * _TRANS_DEN * lcd) for v in p_frac], dtype=np.int64)
-    return _check_subgroup_frac_precomputed(g_ops_set, h_ops_np, P_np, P_adj_np, det_int, lcd, p_den_lcd)
-
-
-def _check_subgroup_frac_precomputed(g_ops_set, h_ops_np, P_np, P_adj_np, det_int, lcd, p_den_lcd):
-    """Prepared-matrix variant of _check_subgroup_frac."""
-
-    for R_H_np, t_H_n_np in h_ops_np:
-        # R_G * det_int = P_int @ R_H @ P_adj_int
-        R_G_det = P_np @ R_H_np @ P_adj_np
-        if np.any(R_G_det % det_int != 0):
-            return False
-        R_G_n = R_G_det // det_int
-
-        # t_G * den * lcd = (I - R_G) @ (p*den*lcd) + P_int @ (t_H*den)
-        t_G_den_lcd = (_I3_NP - R_G_n) @ p_den_lcd + P_np @ t_H_n_np
-
-        # t_G * den must be integer: check divisible by lcd
-        if np.any(t_G_den_lcd % lcd != 0):
-            return False
-        t_G_den = t_G_den_lcd // lcd
-
-        r_key = tuple(int(x) for x in R_G_n.flatten())
-        t_key = tuple(int(x) % _TRANS_DEN for x in t_G_den)
-        op_key = (r_key, t_key)
-
-        if op_key not in g_ops_set:
-            return False
-
-    return True
 
 
 def _g_lattice_images_in_h_cell(P):
@@ -1784,8 +1713,8 @@ def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
     # editorial lookup table for pairs where ITA's choice is still underivable
     # by scoring.
     #
-    # ITA stores exactly one transform per (G, H, index) triple, so one
-    # representative per det level is sufficient.
+    # This output selects one embedding per (G, H, index). It does not
+    # enumerate all subgroup conjugacy classes for that triple.
     # -----------------------------------------------------------------------
     results = []
     choice_pairs_by_index = {} if _return_choice_pairs else None
@@ -1825,15 +1754,10 @@ def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
 
         if hint is not None:
             hint_P, hint_p = hint
-            # Verify that the hint is a valid subgroup transformation.
-            # Use Fraction path for fractional P (centering-change hints).
-            _hint_has_frac = any(
-                isinstance(hint_P[i][j], Fraction) and hint_P[i][j].denominator > 1 for i in range(3) for j in range(3)
+            # Certify the entire infinite subgroup and the stated index.
+            _hint_ok = abs(Fraction(_det3(hint_P))) * idx_ratio == index and _check_subgroup_exact(
+                g_ops_set, h_ops_np, hint_P, hint_p
             )
-            if _hint_has_frac:
-                _hint_ok = _check_subgroup_frac(g_ops_set, h_ops_np, hint_P, hint_p)
-            else:
-                _hint_ok = _check_subgroup_fast(g_ops_set, h_ops_np, hint_P, hint_p)
             if not _hint_ok:
                 raise RuntimeError(
                     f"Editorial hint for SG{from_sg}→SG{to_sg} idx={index} "
@@ -1844,8 +1768,7 @@ def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
             results.append(
                 {
                     "index": index,
-                    "subgroup_type": subgroup_type,
-                    "k_subtype": k_subtype,
+                    **({"subgroup_type": subgroup_type, "k_subtype": k_subtype} if subgroup_type else {}),
                     "pmat": _exact_matrix_strings(hint_P),
                     "pvec": _exact_vector_strings(hint_p),
                     "wyckoff_splitting": splitting,
@@ -2075,13 +1998,14 @@ def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
                     f"{len(choice_pairs)} exact candidates were found"
                 )
             best_P, best_p = choice_pairs[choice_idx]
+            if not _check_subgroup_exact(g_ops_set, h_ops_np, best_P, best_p):
+                raise RuntimeError("Chosen transform failed exact infinite-group inclusion")
             splitting = _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H, best_P, best_p)
             subgroup_type, k_subtype = _subgroup_classification(n_smx_G, n_smx_H, n_ltr_G, n_ltr_H, best_P)
             results.append(
                 {
                     "index": index,
-                    "subgroup_type": subgroup_type,
-                    "k_subtype": k_subtype,
+                    **({"subgroup_type": subgroup_type, "k_subtype": k_subtype} if subgroup_type else {}),
                     "pmat": _exact_matrix_strings(best_P),
                     "pvec": _exact_vector_strings(best_p),
                     "wyckoff_splitting": splitting,

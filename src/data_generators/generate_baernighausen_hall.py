@@ -144,7 +144,8 @@ def _convert(obj):
 
 _G_hall_keys: list = []  # used by Hall-phase workers
 _G_ita_for: dict = {}  # used by Hall-phase workers
-_G_valid_ita_pairs: frozenset = frozenset()  # used by Hall-phase workers
+_G_valid_ita_pairs: frozenset = frozenset()
+_G_valid_ita_indices: dict = {}  # used by Hall-phase workers
 _G_from_halls_by_ita: dict = {}  # used by Hall-phase workers
 _G_to_halls_by_ita: dict = {}  # used by Hall-phase workers
 _G_valid_to_itas_by_from_ita: dict = {}  # used by Hall-phase workers
@@ -185,6 +186,8 @@ def _process_from_ita(from_ita: int) -> tuple:
             if from_hall == to_hall:
                 continue
             results = baernighausen_step_hall(from_hall, to_hall)
+            indices = _G_valid_ita_indices[(from_ita, _G_ita_for[to_hall])]
+            results = [result for result in results if result["index"] in indices]
             if results:
                 row[to_hall] = normalize_affine_tree(_convert(results))
         rows.append((from_hall, row))
@@ -210,7 +213,7 @@ def main():
     expected to be ``data-generators/data`` when invoked by the project Makefile
     but also works when run directly from the generators directory.
     """
-    global _G_hall_keys, _G_ita_for, _G_valid_ita_pairs
+    global _G_hall_keys, _G_ita_for, _G_valid_ita_pairs, _G_valid_ita_indices
     global _G_from_halls_by_ita, _G_to_halls_by_ita, _G_valid_to_itas_by_from_ita
 
     parser = argparse.ArgumentParser(
@@ -278,14 +281,12 @@ def main():
     print(f"Loading {sub_json_path} ...", flush=True)
     subgroup_relations = load_json(sub_json_path)
 
-    valid_ita_pairs = frozenset(
-        (
-            int(g),
-            int(item["it_number"]) if isinstance(item, dict) else int(item),
-        )
-        for g, subgroups in subgroup_relations.items()
-        for item in subgroups
-    )
+    _G_valid_ita_indices = {}
+    for from_ita, relations in subgroup_relations.items():
+        for relation in relations:
+            pair = (int(from_ita), int(relation["it_number"]))
+            _G_valid_ita_indices.setdefault(pair, set()).add(int(relation["index"]))
+    valid_ita_pairs = frozenset(_G_valid_ita_indices)
     valid_to_itas_by_from_ita = {}
     for from_ita, to_ita in valid_ita_pairs:
         valid_to_itas_by_from_ita.setdefault(from_ita, []).append(to_ita)
