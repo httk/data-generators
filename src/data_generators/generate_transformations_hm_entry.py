@@ -7,8 +7,8 @@ coset-representative datasets (N_A(G)/G), filtered to keep practical entries:
 - deduplicated modulo group action (one representative per non-trivial coset),
 - metric compatibility annotated per representative.
 It also folds in the Hall-entry to IT-standard basis transforms used by the
-std-setting lookup tables. The expensive normalizer sections are computed once
-per distinct Hall symbol and then emitted once per ITB A1.4.2.7 H-M entry.
+std-setting lookup tables. The canonical affine sections are read from affine_normalizer_cosets;
+finite Euclidean normalizers are computed once per distinct Hall symbol and then emitted once per ITB A1.4.2.7 H-M entry.
 
 Output shape::
 
@@ -40,23 +40,19 @@ Output shape::
 from __future__ import annotations
 
 import argparse
-import itertools
 import multiprocessing as mp
 import os
 import time
 from fractions import Fraction
-from math import gcd
 from pathlib import Path
 
 from cctbx import sgtbx  # must be imported before numpy
 
-import numpy as np
 
 from data_generators.affine_transformation import (
     affine_matrix,
     normalize_affine_tree,
     target_transform_groups,
-    wrap_basis_transform,
     wrap_op,
 )
 from data_generators.hall_to_it_std_transform import (
@@ -76,46 +72,6 @@ _GEN_DIR = Path(__file__).resolve().parent
 _ROOT = _GEN_DIR.parents[1]
 _DATA_DIR = _ROOT / "data"
 
-_SYSTEM_ORDER = [
-    "triclinic",
-    "monoclinic",
-    "orthorhombic",
-    "tetragonal",
-    "trigonal",
-    "hexagonal",
-    "cubic",
-]
-
-# Practical bound for non-orthogonal affine-normalizer representatives kept in
-# the transformations table.  Bound 1 enumerates 6960 unimodular integer linear
-# parts including the 48 signed permutations; bound 2 would be 135408.
-_MAX_ABS_AFFINE_LINEAR_ENTRY = 1
-
-
-def _build_signed_permutation_matrices() -> list[np.ndarray]:
-    result = []
-    for perm in itertools.permutations(range(3)):
-        for signs in itertools.product([-1, 1], repeat=3):
-            m = np.zeros((3, 3), dtype=int)
-            for i, j in enumerate(perm):
-                m[i, j] = signs[i]
-            result.append(m)
-    return result
-
-
-_SIGNED_PERMS = _build_signed_permutation_matrices()
-
-
-def _build_bounded_unimodular_matrices(max_abs_entry: int) -> list[np.ndarray]:
-    result = []
-    values = range(-max_abs_entry, max_abs_entry + 1)
-    for entries in itertools.product(values, repeat=9):
-        R = np.array(entries, dtype=int).reshape(3, 3)
-        if abs(_det3_int(R)) == 1:
-            result.append(R)
-    result.sort(key=lambda R: tuple(int(v) for v in R.ravel()))
-    return result
-
 
 def _frac_str(num: int, den: int) -> str:
     return str(Fraction(int(num), int(den)))
@@ -131,16 +87,6 @@ def _format_vector(vec: tuple[Fraction, Fraction, Fraction]) -> list[str]:
 
 def _format_cctbx_fraction_vector(value) -> list[str]:
     return [part.strip() for part in str(value).split(",")]
-
-
-def _frac_mod1(f: Fraction) -> Fraction:
-    return f - Fraction(int(f)) if f >= 0 else f - Fraction(int(f) - 1)
-
-
-def _lcm(a: int, b: int) -> int:
-    if a == 0 or b == 0:
-        return 0
-    return abs(a * b) // gcd(a, b)
 
 
 def _vector_delta(
@@ -185,42 +131,6 @@ def _factorize_symops_by_offsets(ops: list[dict], offsets: list[tuple[Fraction, 
     return sorted(factorized_ops, key=lambda op: op["affine_transformation"]["xyz"])
 
 
-def _frac_matvec(R: np.ndarray, v: np.ndarray) -> np.ndarray:
-    return np.array([sum(Fraction(int(R[i, j])) * v[j] for j in range(3)) for i in range(3)])
-
-
-def _compatible_crystal_systems(R: np.ndarray) -> list[str]:
-    result = []
-
-    if np.array_equal(R, np.eye(3, dtype=int)) or np.array_equal(R, -np.eye(3, dtype=int)):
-        result.append("triclinic")
-
-    if R[1, 0] == 0 and R[1, 2] == 0 and abs(R[1, 1]) == 1 and R[0, 1] == 0 and R[2, 1] == 0:
-        sub = R[np.ix_([0, 2], [0, 2])]
-        if sub[0, 1] == 0 and sub[1, 0] == 0:
-            result.append("monoclinic")
-
-    if all(R[i, j] == 0 for i in range(3) for j in range(3) if i != j):
-        result.append("orthorhombic")
-
-    if R[2, 0] == 0 and R[2, 1] == 0 and abs(R[2, 2]) == 1 and R[0, 2] == 0 and R[1, 2] == 0:
-        sub = R[np.ix_([0, 1], [0, 1])]
-        if np.array_equal(sub.T @ sub, np.eye(2, dtype=int)):
-            result.append("tetragonal")
-
-    if R[2, 0] == 0 and R[2, 1] == 0 and abs(R[2, 2]) == 1 and R[0, 2] == 0 and R[1, 2] == 0:
-        sub = R[np.ix_([0, 1], [0, 1])].astype(float)
-        g2 = np.array([[1.0, -0.5], [-0.5, 1.0]])
-        if np.allclose(sub.T @ g2 @ sub, g2):
-            result.append("trigonal")
-            result.append("hexagonal")
-
-    if np.array_equal(R.T @ R, np.eye(3, dtype=int)):
-        result.append("cubic")
-
-    return result
-
-
 def _extract_euclidean_symop_payload(s):
     r_mx = s.r()
     r_den = int(r_mx.den())
@@ -251,34 +161,6 @@ def _extract_euclidean_symop_payload(s):
     return wrap_op(payload)
 
 
-def _det3_int(R: np.ndarray) -> int:
-    return int(
-        R[0, 0] * (R[1, 1] * R[2, 2] - R[1, 2] * R[2, 1])
-        - R[0, 1] * (R[1, 0] * R[2, 2] - R[1, 2] * R[2, 0])
-        + R[0, 2] * (R[1, 0] * R[2, 1] - R[1, 1] * R[2, 0])
-    )
-
-
-_BOUNDED_AFFINE_LINEAR_PARTS = _build_bounded_unimodular_matrices(_MAX_ABS_AFFINE_LINEAR_ENTRY)
-
-
-def _inverse_unimodular_int(R: np.ndarray) -> np.ndarray:
-    det = _det3_int(R)
-    if abs(det) != 1:
-        raise ValueError(f"Expected unimodular matrix, got det={det}")
-    inv = np.empty((3, 3), dtype=int)
-    inv[0, 0] = R[1, 1] * R[2, 2] - R[1, 2] * R[2, 1]
-    inv[0, 1] = R[0, 2] * R[2, 1] - R[0, 1] * R[2, 2]
-    inv[0, 2] = R[0, 1] * R[1, 2] - R[0, 2] * R[1, 1]
-    inv[1, 0] = R[1, 2] * R[2, 0] - R[1, 0] * R[2, 2]
-    inv[1, 1] = R[0, 0] * R[2, 2] - R[0, 2] * R[2, 0]
-    inv[1, 2] = R[0, 2] * R[1, 0] - R[0, 0] * R[1, 2]
-    inv[2, 0] = R[1, 0] * R[2, 1] - R[1, 1] * R[2, 0]
-    inv[2, 1] = R[0, 1] * R[2, 0] - R[0, 0] * R[2, 1]
-    inv[2, 2] = R[0, 0] * R[1, 1] - R[0, 1] * R[1, 0]
-    return det * inv
-
-
 def _det3_frac_str_matrix(M: list[list[str]]) -> int:
     a = [[Fraction(v) for v in row] for row in M]
     det = (
@@ -289,241 +171,26 @@ def _det3_frac_str_matrix(M: list[list[str]]) -> int:
     return int(det)
 
 
-def _is_orthogonal_int(R: np.ndarray) -> bool:
-    return bool(np.array_equal(R.T @ R, np.eye(3, dtype=int)))
-
-
-def _max_abs_entry(R: np.ndarray) -> int:
-    return int(np.max(np.abs(R)))
-
-
-def _sg_ops_from_cctbx(hall_key: str) -> list[tuple[np.ndarray, np.ndarray]]:
-    hall_symbol = hall_key.replace("_", " ")
-    sgi = sgtbx.space_group_info(symbol=f"Hall: {hall_symbol}")
-    sg = sgi.group()
-    ops = []
-    for s in sg:
-        r_vals = s.r().as_double()
-        R = np.array([round(v) for v in r_vals], dtype=int).reshape(3, 3)
-        t_num = list(s.t().num())
-        t_den = int(s.t().den())
-        t = np.array([Fraction(int(t_num[i]), t_den) for i in range(3)])
-        ops.append((R, t))
-    return ops
-
-
-def _point_group_set(ops: list[tuple[np.ndarray, np.ndarray]]) -> set[tuple[int, ...]]:
-    return {tuple(R.ravel()) for R, _t in ops}
-
-
-def _ops_by_rotation(
-    ops: list[tuple[np.ndarray, np.ndarray]],
-) -> dict[tuple[int, ...], list[np.ndarray]]:
-    d: dict[tuple[int, ...], list[np.ndarray]] = {}
-    for R, t in ops:
-        d.setdefault(tuple(R.ravel()), []).append(t)
-    return d
-
-
-def _is_in_group(
-    R: np.ndarray,
-    t: np.ndarray,
-    by_rot: dict[tuple[int, ...], list[np.ndarray]],
-) -> bool:
-    ts = by_rot.get(tuple(R.ravel()))
-    if ts is None:
-        return False
-    t_mod = np.array([_frac_mod1(c) for c in t])
-    for t_g in ts:
-        if all(_frac_mod1(t_mod[i] - t_g[i]) == 0 for i in range(3)):
-            return True
-    return False
-
-
-def _affine_compose(
-    R1: np.ndarray,
-    t1: np.ndarray,
-    R2: np.ndarray,
-    t2: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray]:
-    R = R1 @ R2
-    t = _frac_matvec(R1, t2) + t1
-    t = np.array([_frac_mod1(c) for c in t])
-    return R, t
-
-
-def _conjugation_check(
-    R_cand: np.ndarray,
-    t_cand: np.ndarray,
-    ops: list[tuple[np.ndarray, np.ndarray]],
-    by_rot: dict[tuple[int, ...], list[np.ndarray]],
-) -> bool:
-    R_inv = _inverse_unimodular_int(R_cand)
-    t_inv = np.array([_frac_mod1(c) for c in -_frac_matvec(R_inv, t_cand)])
-    for R_g, t_g in ops:
-        R_mid, t_mid = _affine_compose(R_cand, t_cand, R_g, t_g)
-        R_conj, t_conj = _affine_compose(R_mid, t_mid, R_inv, t_inv)
-        if not _is_in_group(R_conj, t_conj, by_rot):
-            return False
-    return True
-
-
-def _find_all_normalizer_elements(
-    ops: list[tuple[np.ndarray, np.ndarray]],
-    pg_set: set[tuple[int, ...]],
-    by_rot: dict[tuple[int, ...], list[np.ndarray]],
-    candidate_linear_parts: list[np.ndarray],
-) -> list[tuple[np.ndarray, np.ndarray]]:
-    denoms = set()
-    for _R, t in ops:
-        for c in t:
-            denoms.add(c.denominator)
-    base_den = 1
-    for d in denoms:
-        base_den = _lcm(base_den, d)
-    base_den = min(base_den, 12)
-
-    out: list[tuple[np.ndarray, np.ndarray]] = []
-    for R_cand in candidate_linear_parts:
-        R_inv = _inverse_unimodular_int(R_cand)
-        pg_ok = True
-        for R_g, _t_g in ops:
-            conj_R = R_cand @ R_g @ R_inv
-            if tuple(conj_R.ravel()) not in pg_set:
-                pg_ok = False
-                break
-        if not pg_ok:
-            continue
-
-        for a, b, c in itertools.product(range(base_den), repeat=3):
-            t_cand = np.array([Fraction(a, base_den), Fraction(b, base_den), Fraction(c, base_den)])
-            if _conjugation_check(R_cand, t_cand, ops, by_rot):
-                out.append((R_cand.copy(), t_cand))
-    return out
-
-
-def _select_coset_representatives(
-    normalizer_elements: list[tuple[np.ndarray, np.ndarray]],
-    ops: list[tuple[np.ndarray, np.ndarray]],
-    by_rot: dict[tuple[int, ...], list[np.ndarray]],
-) -> list[tuple[np.ndarray, np.ndarray]]:
-    """Select one representative per non-trivial left coset of G in N_A(G)."""
-
-    def sig(R: np.ndarray, t: np.ndarray):
-        return tuple(R.ravel()), tuple(_frac_mod1(c) for c in t)
-
-    taken: set[tuple] = set()
-    representatives: list[tuple[np.ndarray, np.ndarray]] = []
-
-    for R_n, t_n in normalizer_elements:
-        s = sig(R_n, t_n)
-        if s in taken:
-            continue
-
-        if _is_in_group(R_n, t_n, by_rot):
-            taken.add(s)
-            continue
-
-        representatives.append((R_n, t_n))
-        for R_g, t_g in ops:
-            R_prod, t_prod = _affine_compose(R_n, t_n, R_g, t_g)
-            taken.add(sig(R_prod, t_prod))
-
-    return representatives
-
-
-def _xyz_str(R: np.ndarray, t: np.ndarray) -> str:
-    var_names = ["x", "y", "z"]
-    parts = []
-    for i in range(3):
-        terms = []
-        for j in range(3):
-            c = int(R[i, j])
-            if c == 0:
-                continue
-            v = var_names[j]
-            if c == 1:
-                terms.append(f"+{v}")
-            elif c == -1:
-                terms.append(f"-{v}")
-            else:
-                terms.append(f"{c:+d}*{v}")
-        ti = _frac_mod1(t[i])
-        if ti != 0:
-            terms.append(f"+{ti}" if ti > 0 else str(ti))
-        expr = "".join(terms)
-        expr = expr.removeprefix("+")
-        parts.append(expr or "0")
-    return ",".join(parts)
-
-
-def _affine_sig(R: np.ndarray, t: np.ndarray) -> tuple[tuple[int, ...], tuple[Fraction, ...]]:
-    return tuple(R.ravel()), tuple(_frac_mod1(c) for c in t)
-
-
-def _affine_payload_from_candidates(
-    *,
-    ops: list[tuple[np.ndarray, np.ndarray]],
-    pg_set: set[tuple[int, ...]],
-    by_rot: dict[tuple[int, ...], list[np.ndarray]],
-    candidate_linear_parts: list[np.ndarray],
-    normalizer_kind: str,
-    representation: str,
-    candidate_set: str,
-) -> dict:
-    all_aff = _find_all_normalizer_elements(ops, pg_set, by_rot, candidate_linear_parts)
-
-    dedup = {}
-    for R, t in all_aff:
-        dedup[_affine_sig(R, t)] = (R, t)
-    unique_aff = list(dedup.values())
-    representatives = _select_coset_representatives(unique_aff, ops, by_rot)
-
-    aff_symops = []
-    affine_linear_parts = set()
-    n_coset_pre_filter = len(representatives)
-    for R, t in representatives:
-        t_mod = np.array([_frac_mod1(c) for c in t])
-        systems = _compatible_crystal_systems(R)
-        if not systems:
-            continue
-        det = _det3_int(R)
-        P = [[str(Fraction(int(R[i, j]))) for j in range(3)] for i in range(3)]
-        p = [str(c) for c in t_mod]
-        affine_linear_parts.add(tuple(tuple(row) for row in P))
-        aff_symops.append(
-            wrap_basis_transform(
-                {
-                    "xyz": _xyz_str(R, t_mod),
-                    "matrix": P,
-                    "vector": p,
-                    "det": det,
-                    "is_orthogonal": _is_orthogonal_int(R),
-                    "compatible_systems": sorted(systems, key=_SYSTEM_ORDER.index),
-                    "operation_kind": normalizer_kind,
-                }
-            )
-        )
-    aff_symops.sort(key=lambda op: op["affine_transformation"]["xyz"])
-
+def _composed_affine_payload(cosets, key, kind):
+    """Expose the canonical cosets without independently recomputing them."""
+    symops = [{**op, "operation_kind": kind} for op in cosets[key]]
+    candidates = cosets["candidate_sets"][key]
     return {
-        "normalizer_kind": normalizer_kind,
-        "representation": representation,
-        "candidate_set": candidate_set,
-        "n_symops": len(aff_symops),
-        "n_linear_parts": len(affine_linear_parts),
-        "n_raw_candidates": len(all_aff),
-        "n_unique_candidates": len(unique_aff),
-        "n_coset_representatives": n_coset_pre_filter,
-        "bounds": {
-            "det_abs": 1,
-            "max_abs_linear_entry": int(max(_max_abs_entry(R) for R in candidate_linear_parts)),
-        },
-        "symops": aff_symops,
+        "normalizer_kind": kind,
+        "representation": (
+            "orthogonal_coset_representatives" if kind == "orthogonal_affine" else "coset_representatives"
+        ),
+        "candidate_set": candidates["candidate_set"],
+        "n_symops": len(symops),
+        "n_linear_parts": len({tuple(tuple(row) for row in affine_matrix(op)) for op in symops}),
+        "n_raw_candidates": candidates["n_raw_candidates"],
+        "n_coset_representatives": candidates["n_coset_representatives_before_metric_filter"],
+        "bounds": candidates.get("bounds", {"det_abs": 1, "max_abs_linear_entry": 1}),
+        "symops": symops,
     }
 
 
-def _extract_for_hall(hall_key: str) -> tuple[dict, dict, dict, dict]:
+def _extract_for_hall(hall_key: str, cosets: dict) -> tuple[dict, dict, dict, dict]:
     hall_symbol = hall_key.replace("_", " ")
     sgi = sgtbx.space_group_info(symbol=f"Hall: {hall_symbol}")
     centering_offsets = _centering_offsets(sgi.type().group())
@@ -532,10 +199,6 @@ def _extract_for_hall(hall_key: str) -> tuple[dict, dict, dict, dict]:
     eucl_symops = [_extract_euclidean_symop_payload(s) for s in eucl_sg]
     eucl_symops.sort(key=lambda op: op["affine_transformation"]["xyz"])
     eucl_symops_mod_centering = _factorize_symops_by_offsets(eucl_symops, centering_offsets)
-
-    ops = _sg_ops_from_cctbx(hall_key)
-    pg_set = _point_group_set(ops)
-    by_rot = _ops_by_rotation(ops)
 
     eucl_linear_parts = {tuple(tuple(row) for row in affine_matrix(op)) for op in eucl_symops}
 
@@ -551,29 +214,14 @@ def _extract_for_hall(hall_key: str) -> tuple[dict, dict, dict, dict]:
     centering_payload = {
         "centering_translations": [_format_vector(vec) for vec in centering_offsets],
     }
-    orthogonal_payload = _affine_payload_from_candidates(
-        ops=ops,
-        pg_set=pg_set,
-        by_rot=by_rot,
-        candidate_linear_parts=_SIGNED_PERMS,
-        normalizer_kind="orthogonal_affine",
-        representation="orthogonal_coset_representatives",
-        candidate_set="signed_permutation_matrices",
-    )
-    affine_payload = _affine_payload_from_candidates(
-        ops=ops,
-        pg_set=pg_set,
-        by_rot=by_rot,
-        candidate_linear_parts=_BOUNDED_AFFINE_LINEAR_PARTS,
-        normalizer_kind="affine",
-        representation="bounded_coset_representatives",
-        candidate_set="bounded_unimodular_integer_matrices",
-    )
+    orthogonal_payload = _composed_affine_payload(cosets, "orthogonal_affine_normalizer_cosets", "orthogonal_affine")
+    affine_payload = _composed_affine_payload(cosets, "affine_normalizer_cosets", "affine")
     return euclidean_payload, orthogonal_payload, affine_payload, centering_payload
 
 
-def _worker_one(hall_key: str):
-    return hall_key, _extract_for_hall(hall_key)
+def _worker_one(task):
+    hall_key, cosets = task
+    return hall_key, _extract_for_hall(hall_key, cosets)
 
 
 def _hm_entry_rows(sg_data: dict, hm_entry_filters: list[str]) -> list[tuple[str, str]]:
@@ -606,6 +254,12 @@ def _parse_args():
         type=Path,
         default=_DATA_DIR / "symmetry_basics.json.gz",
         help="Path to symmetry_basics.json.gz (falls back to .json if present)",
+    )
+    parser.add_argument(
+        "--affine-normalizer-cosets",
+        type=Path,
+        default=_DATA_DIR / "affine_normalizer_cosets.json.gz",
+        help="Canonical Hall-setting affine normalizer cosets.",
     )
     parser.add_argument(
         "--continuous-euclidean-normalizer",
@@ -664,9 +318,13 @@ def main():
     isomorphic_subgroups_data = load_json(args.isomorphic_subgroups)
     print(f"Loading {args.baernighausen} ...", flush=True)
     baernighausen_data = load_json(args.baernighausen)
+    canonical_normalizers = load_json(args.affine_normalizer_cosets)
+    normalizer_rows = canonical_normalizers["data"]["affine_normalizer_coset_data"]
+    normalizers = {row["hall_entry"]: row for row in normalizer_rows}
     hm_rows = _hm_entry_rows(sg_data, args.hm_entry)
     hall_keys = list(dict.fromkeys(hall_key for _hm_entry, hall_key in hm_rows))
 
+    tasks = [(hall_key, normalizers[hall_key]) for hall_key in hall_keys]
     total = len(hall_keys)
     workers = max(1, int(args.workers))
     print(
@@ -681,11 +339,11 @@ def main():
     affine_output = {}
     centering_output = {}
     if workers == 1:
-        iterator = map(_worker_one, hall_keys)
+        iterator = map(_worker_one, tasks)
         pool = None
     else:
         pool = mp.Pool(processes=workers)
-        iterator = pool.imap_unordered(_worker_one, hall_keys)
+        iterator = pool.imap_unordered(_worker_one, tasks)
 
     try:
         for done, (hall_key, payload) in enumerate(iterator, 1):

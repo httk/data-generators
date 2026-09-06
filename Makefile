@@ -103,7 +103,7 @@ $(BUILD_DATA_DIR)/isomorphic_subgroups_hall.json.gz: | $(BUILD_DATA_DIR)
 $(BUILD_DATA_DIR)/continuous_euclidean_normalizer_hall.json.gz: data/symmetry_basics.json.gz | $(BUILD_DATA_DIR)
 	cd data && $(RUN_MODULE) data_generators.generate_continuous_euclidean_normalizer_hall --output ../$(BUILD_DATA_DIR)/continuous_euclidean_normalizer_hall.json.gz
 
-data/transformations_hm_entry.json.gz: data/symmetry_basics.json.gz $(BUILD_DATA_DIR)/continuous_euclidean_normalizer_hall.json.gz $(BUILD_DATA_DIR)/isomorphic_subgroups_hall.json.gz $(BUILD_DATA_DIR)/baernighausen_hall.json.gz
+data/transformations_hm_entry.json.gz: data/symmetry_basics.json.gz data/affine_normalizer_cosets.json.gz $(BUILD_DATA_DIR)/continuous_euclidean_normalizer_hall.json.gz $(BUILD_DATA_DIR)/isomorphic_subgroups_hall.json.gz $(BUILD_DATA_DIR)/baernighausen_hall.json.gz
 	cd data && rm -f transformations_hall.json transformations_hall.json.gz && $(RUN_MODULE) data_generators.generate_transformations_hm_entry \
 		--continuous-euclidean-normalizer ../$(BUILD_DATA_DIR)/continuous_euclidean_normalizer_hall.json.gz \
 		--isomorphic-subgroups ../$(BUILD_DATA_DIR)/isomorphic_subgroups_hall.json.gz \
