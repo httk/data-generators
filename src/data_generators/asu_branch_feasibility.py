@@ -6,6 +6,7 @@ import math
 import re
 from fractions import Fraction
 from itertools import product
+from math import lcm
 from typing import Any, cast
 
 import numpy as np
@@ -163,25 +164,40 @@ def _first_orbit_linear_forms(first_orbit: str):
     return matrix, offset
 
 
-def _candidate_wraps(matrix, offset):
+def _parameter_periods(matrix):
+    """Smallest positive period of each parameter that repeats the branch modulo the lattice.
+
+    A parameter enters the coordinates with rational ratios; the branch repeats
+    once every ratio times the period is an integer (e.g. ``2x,x,z`` has period 2).
+    """
+    n_params = len(matrix[0]) if matrix else 0
+    return [Fraction(lcm(1, *(row[j].denominator for row in matrix if row[j]))) for j in range(n_params)]
+
+
+def _candidate_wraps(matrix, offset, periods):
     ranges = []
     for row, const in zip(matrix, offset):
-        lo = const + sum(min(c, 0) for c in row)
-        hi = const + sum(max(c, 0) for c in row)
+        lo = const + sum(min(c, 0) * period for c, period in zip(row, periods))
+        hi = const + sum(max(c, 0) * period for c, period in zip(row, periods))
         ranges.append(range(math.floor(lo) - 1, math.ceil(hi) + 2))
     return product(*ranges)
 
 
-def _feasible(inequalities, n_params):
+def _feasible(inequalities, periods):
     """Exact Fourier–Motzkin feasibility for at most three orbit parameters.
 
     Each row is (coefficients, upper bound, strict). Strictness survives
     elimination, so a face cannot satisfy an open half-space by LP tolerance.
+    ``periods`` bounds each parameter to one full period ``[0, period]``; an
+    integer is shorthand for that many unit-period parameters.
     """
+    if isinstance(periods, int):
+        periods = [Fraction(1)] * periods
+    n_params = len(periods)
     rows = list(inequalities)
-    for axis in range(n_params):
+    for axis, period in enumerate(periods):
         unit = tuple(Fraction(int(i == axis)) for i in range(n_params))
-        rows.extend(((unit, Fraction(1), False), (tuple(-v for v in unit), Fraction(0), False)))
+        rows.extend(((unit, Fraction(period), False), (tuple(-v for v in unit), Fraction(0), False)))
     remaining = n_params
     while True:
         reduced = {}
@@ -213,7 +229,7 @@ def _feasible(inequalities, n_params):
         remaining -= 1
 
 
-def _add_inequality(state, alpha, beta, sense, n_params):
+def _add_inequality(state, alpha, beta, sense, periods):
     if state is None:
         return None
     if sense in ("ge", "gt"):
@@ -221,10 +237,10 @@ def _add_inequality(state, alpha, beta, sense, n_params):
     else:
         row, bound = tuple(alpha), -beta
     out = state + [(row, bound, sense in ("gt", "lt"))]
-    return out if _feasible(out, n_params) else None
+    return out if _feasible(out, periods) else None
 
 
-def _branch_states(expr, desired_truth, state, matrix, offset):
+def _branch_states(expr, desired_truth, state, matrix, offset, periods):
     if state is None:
         return []
     if expr["kind"] == "expr":
@@ -232,29 +248,31 @@ def _branch_states(expr, desired_truth, state, matrix, offset):
         if op not in ("&", "|"):
             raise ValueError(f"Unsupported ASU expression operator {op!r}")
         sequential = (op == "&") == desired_truth
-        left = _branch_states(expr["lhs"], desired_truth, state, matrix, offset)
+        left = _branch_states(expr["lhs"], desired_truth, state, matrix, offset, periods)
         if sequential:
             return [
-                out for branch in left for out in _branch_states(expr["rhs"], desired_truth, branch, matrix, offset)
+                out
+                for branch in left
+                for out in _branch_states(expr["rhs"], desired_truth, branch, matrix, offset, periods)
             ]
-        return left + _branch_states(expr["rhs"], desired_truth, state, matrix, offset)
+        return left + _branch_states(expr["rhs"], desired_truth, state, matrix, offset, periods)
     if expr["kind"] != "cut":
         raise ValueError(f"Unsupported ASU expression kind {expr['kind']!r}")
-    n_params = len(matrix[0])
+    n_params = len(periods)
     normal = [Fraction(str(v)) for v in expr["normal"]]
     alpha = tuple(sum(normal[i] * matrix[i][j] for i in range(3)) for j in range(n_params))
     beta = sum(n * d for n, d in zip(normal, offset)) + Fraction(str(expr["const"]))
     condition = expr.get("condition")
     if condition is None:
         sense = ("ge" if expr["inclusive"] else "gt") if desired_truth else ("lt" if expr["inclusive"] else "le")
-        out = _add_inequality(state, alpha, beta, sense, n_params)
+        out = _add_inequality(state, alpha, beta, sense, periods)
         return [out] if out is not None else []
     # The nested predicate owns only the zero plane; retain both alternatives.
-    interior = _add_inequality(state, alpha, beta, "gt" if desired_truth else "lt", n_params)
-    boundary = _add_inequality(state, alpha, beta, "ge", n_params)
-    boundary = _add_inequality(boundary, alpha, beta, "le", n_params)
+    interior = _add_inequality(state, alpha, beta, "gt" if desired_truth else "lt", periods)
+    boundary = _add_inequality(state, alpha, beta, "ge", periods)
+    boundary = _add_inequality(boundary, alpha, beta, "le", periods)
     out = [interior] if interior is not None else []
-    return out + _branch_states(condition, desired_truth, boundary, matrix, offset)
+    return out + _branch_states(condition, desired_truth, boundary, matrix, offset, periods)
 
 
 def first_orbit_can_hit_asu(first_orbit: str, direct_space_asu: dict, tol: float = 1e-9) -> bool:
@@ -264,11 +282,12 @@ def first_orbit_can_hit_asu(first_orbit: str, direct_space_asu: dict, tol: float
     """
     direct_space_asu = asu_as_cctbx_recursive_data(direct_space_asu)
     matrix, offset = _first_orbit_linear_forms(first_orbit)
-    for shift in _candidate_wraps(matrix, offset):
+    periods = _parameter_periods(matrix)
+    for shift in _candidate_wraps(matrix, offset, periods):
         shifted = [d - k for d, k in zip(offset, shift)]
         states: list[list] = [[]]
         for cut in direct_space_asu["cuts"]:
-            states = [out for state in states for out in _branch_states(cut, True, state, matrix, shifted)]
+            states = [out for state in states for out in _branch_states(cut, True, state, matrix, shifted, periods)]
             if not states:
                 break
         if states:
