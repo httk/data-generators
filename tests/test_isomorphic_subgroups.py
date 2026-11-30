@@ -12,6 +12,7 @@ from data_generators.generate_isomorphic_subgroups_std import (
     class_representatives,
     euclidean_normalizer_generators,
     isomorphic_subgroup_classes,
+    transform_is_maximal,
 )
 
 
@@ -85,11 +86,19 @@ def test_hall_settings_are_transports_of_the_standard_table():
     std = []
     for index in range(1, 6):
         for _s, P, p, _n, _pool in class_representatives(_info(146), index):
-            std.append((index, [[Fraction(v) for v in row] for row in P], [Fraction(v) for v in p]))
-    assert Counter(index for index, _P, _p in std) == {1: 1, 2: 1, 4: 2, 5: 1}
+            std.append(
+                (
+                    index,
+                    [[Fraction(v) for v in row] for row in P],
+                    [Fraction(v) for v in p],
+                    transform_is_maximal(_info(146), P, p),
+                )
+            )
+    assert Counter(index for index, _P, _p, _m in std) == {1: 1, 2: 1, 4: 2, 5: 1}
     for hall_key in ("r_3", "p_3*"):
         items = transport_items(hall_key, std)["items"]
-        assert [item["index"] for item in items] == [index for index, _P, _p in std]
+        assert [item["index"] for item in items] == [index for index, _P, _p, _m in std]
+        assert [item["is_maximal"] for item in items] == [flag for _i, _P, _p, flag in std]
         for item in items:
             matrix = item["affine_transformation"]["matrix"]
             rows = [[Fraction(v) for v in row] for row in matrix]
@@ -105,3 +114,90 @@ def test_hall_settings_are_transports_of_the_standard_table():
     assert [[int(v) for v in row] for row in hexagonal[1]["affine_transformation"]["matrix"]] == [
         [int(v) for v in row] for row in std[1][1]
     ]
+
+
+def _maximal_flags(number, index):
+    info = _info(number)
+    return sorted(transform_is_maximal(info, P, p) for _s, P, p, _n, _pool in class_representatives(info, index))
+
+
+def test_identity_is_not_a_maximal_subgroup():
+    for number in (1, 14, 75, 146, 221):
+        assert _maximal_flags(number, 1) == [False]
+
+
+def test_prime_index_subgroups_are_maximal_and_index_six_and_eight_never_are():
+    for number in (4, 14, 19, 75, 143):
+        for index in (2, 3, 5, 7):
+            assert all(_maximal_flags(number, index)), (number, index)
+        for index in (6, 8):
+            assert not any(_maximal_flags(number, index)), (number, index)
+    # Pm-3m: the only isomorphic subgroup up to index 9 is 2a,2b,2c (index 8),
+    # which contains the F and I sublattices in between and is not maximal.
+    assert _maximal_flags(221, 8) == [False]
+
+
+def test_composite_index_is_decided_by_the_lattice_not_by_the_index():
+    # P4, index 4: 2a,2b has the centred lattice (a+b, a-b) in between, the
+    # (a+b, a-b, 2c) cell has (a+b, a-b, c), and c' = 4c has c' = 2c: none is
+    # maximal.  Index 9: 3a,3b is maximal (no invariant lattice of index 3 in
+    # the tetragonal plane), c' = 9c is not.
+    assert _maximal_flags(75, 4) == [False, False, False]
+    assert _maximal_flags(75, 9) == [False, True]
+    # P3 and P6 the other way round: 2a,2b (index 4) is maximal because the
+    # threefold axis leaves no lattice of index 2 in the plane invariant, while
+    # 3a,3b (index 9) contains the sqrt3 x sqrt3 lattice of index 3.
+    for number in (143, 168):
+        assert _maximal_flags(number, 4) == [False, True]
+        assert not any(_maximal_flags(number, 9))
+    # Orthorhombic and lower: every index-4 or index-9 sublattice has an
+    # invariant lattice in between.
+    for number in (14, 16):
+        assert not any(_maximal_flags(number, 4))
+        assert not any(_maximal_flags(number, 9))
+
+
+def test_maximality_survives_the_transport_and_a_wrong_flag_is_rejected():
+    info = _info(146)
+    std = [
+        (4, [[Fraction(v) for v in row] for row in P], [Fraction(v) for v in p], transform_is_maximal(info, P, p))
+        for _s, P, p, _n, _pool in class_representatives(info, 4)
+    ]
+    # Rhombohedral axes: a different basis and a different cell multiplicity.
+    items = transport_items("p_3*", std)["items"]
+    assert sorted(item["is_maximal"] for item in items) == [False, True]
+    flipped = [(index, P, p, not flag) for index, P, p, flag in std]
+    try:
+        transport_items("p_3*", flipped)
+    except RuntimeError as exc:
+        assert "is_maximal" in str(exc)
+    else:
+        raise AssertionError("a wrong is_maximal flag was transported without complaint")
+
+
+def test_klassengleiche_is_maximal_agrees_with_the_maximal_sublattice_enumeration():
+    # The lattice criterion and the maximal-subgroup enumeration used for the
+    # relations table are two routes to the same answer.
+    for number in (5, 15, 75, 143, 168, 195):
+        parent = se.ParentGroup(_info(number))
+        maximal_handles = set(parent.maximal_invariant_sublattices(range(2, 10)))
+        for index in range(2, 10):
+            for handle in parent.invariant_sublattices(index):
+                for subgroup in parent.klassengleiche_subgroups(handle)[:1]:
+                    assert parent.klassengleiche_is_maximal(subgroup) == (handle in maximal_handles)
+
+
+def test_is_maximal_reaches_the_public_and_composed_records():
+    # The per-concern file and both composed files pass the build records
+    # through normalize_affine_tree; the flag must survive it unchanged.
+    from data_generators.affine_transformation import normalize_affine_tree
+    from data_generators.generate_isomorphic_subgroups_std import (
+        _valid_transforms_for_group,
+    )
+
+    built = _valid_transforms_for_group(_info(143), 4)
+    flags = [(item["index"], item["is_maximal"]) for item in built["items"]]
+    assert flags == [(1, False), (2, True), (3, True), (3, True), (4, True), (4, False)]
+    public = normalize_affine_tree(built)
+    assert [(item["index"], item["is_maximal"]) for item in public["items"]] == flags
+    assert all(isinstance(item["is_maximal"], bool) for item in public["items"])

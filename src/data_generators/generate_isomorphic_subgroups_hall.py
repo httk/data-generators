@@ -17,6 +17,9 @@ group must be a subgroup of the Hall-setting group with the recorded index.
 
 Because the table is transported, every setting of a space-group type has the
 same number of records per index, in the same order, as the standard setting.
+The ``is_maximal`` flag of each record is carried over, and checked: the
+transported subgroup must be maximal in the Hall-setting group exactly when the
+flag says so.
 
 The output is written as exact strings (integers/Fractions) to preserve
 lossless round-tripping, with the shape:
@@ -26,6 +29,7 @@ lossless round-tripping, with the shape:
         "items": [
           {
             "index": <int>,
+            "is_maximal": <bool>,
             "affine_transformation": {
               "matrix": [[...], [...], [...]],
               "vector": [...]
@@ -136,18 +140,26 @@ def _worker_init(max_index: int, std_items: dict):
     _G_STD_ITEMS = std_items
 
 
-def _std_items_by_it(std_table) -> dict[str, list[tuple[int, list, list]]]:
-    """Reduce the loaded standard table to exact ``(index, P, p)`` triples per IT number."""
+def _std_items_by_it(std_table) -> dict[str, list[tuple[int, list, list, bool]]]:
+    """Reduce the loaded standard table to exact ``(index, P, p, is_maximal)`` tuples per IT number."""
     out = {}
     for ita, payload in std_table.items():
-        out[str(ita)] = [
-            (
-                int(item["index"]),
-                [[Fraction(v) for v in row] for row in affine_matrix(item)],
-                [Fraction(v) for v in affine_vector(item)],
+        items = []
+        for item in payload["items"]:
+            if not isinstance(item.get("is_maximal"), bool):
+                raise KeyError(
+                    f"IT {ita}: a standard-setting isomorphic-subgroup record lacks the boolean 'is_maximal' "
+                    "(the standard table was built by an older generator; rebuild it)"
+                )
+            items.append(
+                (
+                    int(item["index"]),
+                    [[Fraction(v) for v in row] for row in affine_matrix(item)],
+                    [Fraction(v) for v in affine_vector(item)],
+                    item["is_maximal"],
+                )
             )
-            for item in payload["items"]
-        ]
+        out[str(ita)] = items
     return out
 
 
@@ -156,15 +168,21 @@ def _exact_str(value):
 
 
 def transport_items(hall_key, std_items, max_index=None):
-    """Conjugate standard-setting ``(index, P, p)`` records into the Hall setting ``hall_key``."""
+    """Conjugate standard-setting ``(index, P, p, is_maximal)`` records into the Hall setting ``hall_key``.
+
+    Maximality is invariant under the change of setting; the transported flag
+    is nevertheless recomputed from the lattices in the Hall setting and a
+    disagreement is an error.
+    """
     hall_symbol = hall_key.replace("_", " ")
     sgi = sgtbx.space_group_info(symbol=f"Hall: {hall_symbol}")
     sg = sgi.type().group()
     T, t, T_inv, _t_inv = _cb_op_matrices(hall_symbol)
-    parent = _se.ParentGroup(sgi).as_subgroup
+    parent_group = _se.ParentGroup(sgi)
+    parent = parent_group.as_subgroup
 
     items = []
-    for index, P_std, p_std in std_items:
+    for index, P_std, p_std, is_maximal in std_items:
         if max_index is not None and index > max_index:
             continue
         P_hall = _transform_P(P_std, T_inv, T)
@@ -172,11 +190,17 @@ def transport_items(hall_key, std_items, max_index=None):
         subgroup = _se.conjugate_subgroup(parent, P_hall, p_hall)
         if not _se.is_subgroup(parent, subgroup) or _se.subgroup_index(parent, subgroup) != index:
             raise RuntimeError(f"{hall_key}: transported transform of index {index} is not a subgroup of that index")
+        if parent_group.klassengleiche_is_maximal(subgroup) != bool(is_maximal):
+            raise RuntimeError(
+                f"{hall_key}: transported transform of index {index} has is_maximal={is_maximal!r}, "
+                "which the lattices in this setting contradict"
+            )
         splitting = _bh._wyckoff_splitting(sgi, sg, sgi, sg, P_hall, p_hall)
         items.append(
             wrap_basis_transform(
                 {
                     "index": index,
+                    "is_maximal": bool(is_maximal),
                     "wyckoff_splitting": _convert(splitting),
                     "matrix": [[_exact_str(v) for v in row] for row in P_hall],
                     "vector": [_exact_str(v) for v in p_hall],

@@ -48,6 +48,9 @@ FIELDS_WITHOUT_HTTK_DEFINITION: dict[str, set[str]] = {
         "baernighausen.transforms.conjugacy_class",
         "baernighausen.transforms.n_conjugate_subgroups",
     },
+    "isomorphic_subgroups_std": {
+        "isomorphic_subgroups.items.is_maximal",
+    },
     "maximal_subgroup_relations": {
         "relations.n_subgroup_conjugacy_classes",
     },
@@ -74,6 +77,7 @@ FIELDS_WITHOUT_HTTK_DEFINITION: dict[str, set[str]] = {
         "euclidean_normalizer.n_space_group_centering_translations",
         "euclidean_normalizer.normalizer_translations",
         "hall_to_it_std_transform.transform_convention",
+        "isomorphic_subgroups.items.is_maximal",
         "orthogonal_affine_normalizer.bounds.basis",
         "orthogonal_affine_normalizer.metric_filter",
         "orthogonal_affine_normalizer.n_coset_representatives_before_metric_filter",
@@ -91,6 +95,7 @@ FIELDS_WITHOUT_HTTK_DEFINITION: dict[str, set[str]] = {
         "backward_lift_criteria.transforms.conjugacy_class",
         "baernighausen.transforms.conjugacy_class",
         "baernighausen.transforms.n_conjugate_subgroups",
+        "isomorphic_subgroups.items.is_maximal",
         "orthogonal_affine_normalizer.bounds.basis",
         "orthogonal_affine_normalizer.metric_filter",
         "orthogonal_affine_normalizer.n_coset_representatives_before_metric_filter",

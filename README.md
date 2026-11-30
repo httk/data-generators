@@ -750,8 +750,8 @@ settings.
   `index_it_number_to_isomorphic_subgroups_std`.
 
 Record fields: `it_number` and `isomorphic_subgroups`, an object whose `items`
-list holds one record per subgroup with `index`, `affine_transformation` and
-`wyckoff_splitting` (as above).
+list holds one record per subgroup with `index`, `is_maximal`,
+`affine_transformation` and `wyckoff_splitting` (as above).
 
 One transformation (P, p), with `x_G = P·x_H + p`, is listed per class of
 subgroups of the same space-group type and index 1 to 9; the listed subgroup
@@ -767,6 +767,30 @@ specialised metric or by the affine normalizer are listed separately. The
 Hall-setting tables in `transformations_hm_entry` are exact transports of this
 table, so every setting of a type has the same entries per index in the same
 order.
+
+`is_maximal` is `true` when the listed subgroup H is a maximal subgroup of G:
+H is a proper subgroup and no subgroup lies strictly between H and G. An
+isomorphic subgroup has the full point group of G, so this holds exactly when
+no lattice that is invariant under the point group lies strictly between the
+translation lattices of H and G; the flag is computed from that criterion and
+not from the index. Subgroups of index 2, 3, 5 and 7 are always maximal, those
+of index 6 and 8 never, and those of index 4 and 9 in some cases only (in P3,
+a′ = 2a, b′ = 2b is maximal and a′ = 3a, b′ = 3b is not; in P4 it is the other
+way round). The index-1 record is G itself and has `is_maximal: false`.
+
+The records with `is_maximal: true` are the isomorphic part of
+`maximal_subgroup_relations`: a space-group type has such a record at an index
+exactly when its relations list contains itself as a klassengleiche subgroup of
+that index, and both tables stop at index 9 (the maximal-subgroup table covers
+the indices 2, 3, 4, 5, 7 and 9; no maximal subgroup has index 6 or 8). The
+numbers of records differ, because the two tables use different equivalences:
+this table lists one subgroup per class under the Euclidean normalizer, while
+`n_subgroup_conjugacy_classes` and `baernighausen_std` count classes under
+conjugation by G alone, of which a normalizer class can contain several. The
+number of `is_maximal` records of an index is therefore at most
+`n_subgroup_conjugacy_classes` of the corresponding relation. Maximal
+subgroups of the enantiomorphic type (P4₁ ⊃ P4₃) are in the relations table
+and not here.
 
 ### `data/continuous_euclidean_normalizer_std.json.gz`
 
@@ -820,7 +844,8 @@ Record fields:
 - `continuous_normalizer`: as in `continuous_euclidean_normalizer_std`, for
   this setting.
 - `isomorphic_subgroups`: the table of `isomorphic_subgroups_std`,
-  transported to this setting.
+  transported to this setting (same records in the same order, `is_maximal`
+  included).
 - `baernighausen`: as in `baernighausen_std`, with target groups keyed by
   `target_hall_entry`. Pairs with the same Hall setting on both sides are not
   listed here (they are isomorphic subgroups), so the list is empty for `P 1`.

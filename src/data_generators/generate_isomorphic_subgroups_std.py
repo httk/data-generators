@@ -33,6 +33,15 @@ For triclinic, monoclinic and orthorhombic groups, classes that only a
 specialised metric (or the affine normalizer) would relate are listed
 separately.
 
+Each item carries ``is_maximal``: whether the listed subgroup is a maximal
+subgroup of the group, i.e. a proper subgroup with no subgroup strictly in
+between.  For a subgroup with the full point group this holds exactly when no
+lattice invariant under the point group lies strictly between the two
+translation lattices; the flag is computed from that criterion, not from the
+index (subgroups of index 4 and 9 occur both maximal and non-maximal, those of
+index 6 and 8 are never maximal, those of index 2, 3, 5 and 7 always are).
+The index-1 item is the group itself and has ``is_maximal = false``.
+
 Output shape
 ------------
 {
@@ -40,6 +49,7 @@ Output shape
     "items": [
       {
         "index": <int>,
+        "is_maximal": <bool>,
         "affine_transformation": {
           "matrix": [[...], [...], [...]],
           "vector": [...]
@@ -249,13 +259,14 @@ def _convert(obj):
     return obj
 
 
-def _serialize_transform_entry(sgi, sg, index, P, p):
+def _serialize_transform_entry(sgi, sg, index, P, p, is_maximal):
     matrix = _serialize_matrix(P)
     shift = _serialize_shift(p)
     splitting = _convert(_bh._wyckoff_splitting(sgi, sg, sgi, sg, P, p))
     return wrap_basis_transform(
         {
             "index": index,
+            "is_maximal": bool(is_maximal),
             "wyckoff_splitting": splitting,
             "matrix": matrix,
             "vector": shift,
@@ -356,6 +367,20 @@ def class_representatives(sgi, index, *, parent=None, generators=None):
     return sorted(best.values(), key=lambda item: item[0])
 
 
+def transform_is_maximal(sgi, P, p, *, parent=None):
+    """Whether the isomorphic subgroup ``(P, p) G (P, p)^-1`` of ``sgi`` is a maximal subgroup.
+
+    ``sgi`` must be in the standard setting of its type.  The answer comes from
+    the translation lattice of the explicit subgroup (see
+    :meth:`~data_generators.subgroup_embedding.ParentGroup.klassengleiche_is_maximal`),
+    not from the index.
+    """
+    if parent is None:
+        parent = _se.ParentGroup(sgi)
+    subgroup = _se.subgroup_from_transform(sgi.type().number(), P, p)
+    return parent.klassengleiche_is_maximal(subgroup)
+
+
 def _valid_transforms_for_group(sgi, max_index):
     """Complete class-representative table for one group in its standard setting."""
     sg = sgi.type().group()
@@ -364,7 +389,8 @@ def _valid_transforms_for_group(sgi, max_index):
     items = []
     for index in range(1, max_index + 1):
         for _score, P, p, _size, _from_pool in class_representatives(sgi, index, parent=parent, generators=generators):
-            items.append(_serialize_transform_entry(sgi, sg, index, P, p))
+            is_maximal = transform_is_maximal(sgi, P, p, parent=parent)
+            items.append(_serialize_transform_entry(sgi, sg, index, P, p, is_maximal))
     return {"items": items}
 
 

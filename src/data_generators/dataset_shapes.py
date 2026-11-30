@@ -189,6 +189,7 @@ ISOMORPHIC_SUBGROUPS: Schema = obj(
             obj(
                 {
                     "index": POSITIVE,
+                    "is_maximal": BOOLEAN,
                     "wyckoff_splitting": WYCKOFF_SPLITTING,
                     "affine_transformation": AFFINE_PLAIN,
                 }
