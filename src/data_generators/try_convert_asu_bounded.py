@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
+import math
 import sys
 from fractions import Fraction
 from itertools import product
@@ -20,6 +21,8 @@ from pathlib import Path
 from typing import Any, cast
 
 from cctbx import sgtbx
+
+from boost_adaptbx.boost import rational
 
 TOL = 0.0
 
@@ -179,23 +182,37 @@ def _validate_basic_cctbx_shape(asu: dict[str, Any]) -> None:
                     raise ValueError(f"shape_only cut unexpectedly is exclusive: {cut!r}")
 
 
-def _candidate_points() -> list[tuple[Fraction, Fraction, Fraction]]:
-    # Deterministic rational grid.  Include common boundary coordinates so the
-    # face/edge/vertex rule tables are exercised, not just the open volume.
-    values = [
-        Fraction(0),
-        Fraction(1, 8),
-        Fraction(1, 4),
-        Fraction(1, 3),
-        Fraction(3, 8),
-        Fraction(1, 2),
-        Fraction(5, 8),
-        Fraction(2, 3),
-        Fraction(3, 4),
-        Fraction(7, 8),
-        Fraction(1),
-    ]
-    return cast(list[tuple[Fraction, Fraction, Fraction]], list(product(values, repeat=3)))
+_UNIT_VALUES = (
+    Fraction(0),
+    Fraction(1, 8),
+    Fraction(1, 4),
+    Fraction(1, 3),
+    Fraction(3, 8),
+    Fraction(1, 2),
+    Fraction(5, 8),
+    Fraction(2, 3),
+    Fraction(3, 4),
+    Fraction(7, 8),
+)
+
+
+def _candidate_points(cctbx_asu: Any = None) -> list[tuple[Fraction, Fraction, Fraction]]:
+    """Deterministic rational grid covering the ASU's own bounding box.
+
+    Common boundary coordinates are included so the face/edge/vertex rule
+    tables are exercised, not just the open volume.  cctbx ASUs are not
+    confined to the unit cell (coordinates run from below -1/2 up to 2), so the
+    grid is laid over the integer-rounded bounding box of the ASU vertices.
+    Without an ASU the unit cube is used.
+    """
+    axes = []
+    for axis in range(3):
+        low, high = 0, 1
+        if cctbx_asu is not None:
+            coordinates = [Fraction(v[axis].numerator(), v[axis].denominator()) for v in cctbx_asu.shape_vertices()]
+            low, high = math.floor(min(coordinates)), math.ceil(max(coordinates))
+        axes.append([Fraction(k) + v for k in range(low, high) for v in _UNIT_VALUES] + [Fraction(high)])
+    return cast(list[tuple[Fraction, Fraction, Fraction]], list(product(*axes)))
 
 
 def _build_partial_bounded_candidate(asu: dict[str, Any]) -> dict[str, Any]:
@@ -446,14 +463,31 @@ def _eval_bounded_candidate(
     return True
 
 
-def try_convert(row: dict[str, Any], points: list[tuple[Fraction, Fraction, Fraction]]) -> dict[str, Any]:
+def try_convert(row: dict[str, Any], points: list[tuple[Fraction, Fraction, Fraction]] | None = None) -> dict[str, Any]:
+    """Convert one ASU and check the result point by point.
+
+    ``points`` defaults to a grid over the bounding box of this ASU.  Each
+    point is evaluated three ways: by cctbx itself (``is_inside`` on exact
+    rationals), by this module's reading of the serialized recursive cuts, and
+    by the bounded rule-table candidate.  All three must agree.
+    """
     hall = row["hall"]
-    asu, cctbx_asu, cctbx_shape_only = _extract_asu_from_cctbx(hall)
+    asu, cctbx_asu, _cctbx_shape_only = _extract_asu_from_cctbx(hall)
     _validate_basic_cctbx_shape(asu)
     candidate = _build_partial_bounded_candidate(asu)
+    if points is None:
+        points = _candidate_points(cctbx_asu)
 
     for point in points:
         recursive = _eval_recursive_asu(asu, point)
+        # Exact rationals: float evaluation misjudges boundary points of some ASUs.
+        reference = bool(cctbx_asu.is_inside(tuple(rational.int(v.numerator, v.denominator) for v in point)))
+        if recursive != reference:
+            raise ValueError(
+                "serialized recursive cuts disagree with cctbx is_inside. "
+                f"hall_entry={row.get('hall_entry')!r}, hall={hall!r}, "
+                f"point={[str(x) for x in point]}, cctbx={reference}, serialized={recursive}"
+            )
         bounded_volume_anywhere = _eval_bounded_volume(asu, point)
         bounded = _eval_bounded_candidate(candidate, point)
 
@@ -508,7 +542,6 @@ def main() -> int:
     args = parser.parse_args()
 
     rows = _spacegroup_rows(args.symmetry_basics)
-    points = _candidate_points()
     failures: list[str] = []
     converted = 0
 
@@ -516,7 +549,7 @@ def main() -> int:
         if index and index % 50 == 0:
             print(f"checked {index}/{len(rows)} ASUs", file=sys.stderr, flush=True)
         try:
-            try_convert(row, points)
+            try_convert(row)
         except Exception as exc:
             message = f"[row {index} n:c={row.get('setting_it_nc')} hall_entry={row.get('hall_entry')}] {exc}"
             if not args.keep_going:
