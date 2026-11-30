@@ -15,6 +15,7 @@ Output format
     "<to_it>": [
       {
         "index": <int>,
+        "conjugacy_class": <int>,
         "affine_transformation": {
           "matrix": [["<frac>", ...], ...],
           "vector": ["<frac>", ...]
@@ -38,10 +39,13 @@ Output format
 All Fraction values are serialized as exact strings.
 
 There is one criteria record per ``baernighausen_std`` record, in the same
-order within each ``(from_it, to_it)`` list.  Several records may share
-``(from_it, to_it, index)`` (one per conjugacy class of maximal subgroups); nothing here
-depends on that triple being unique.  A ``conjugacy_class`` ordinal on the
-source record is copied so that the two tables can be joined on it.
+order within each ``(from_it, to_it)`` list.  Several records share
+``(from_it, to_it, index)`` when the relation has several conjugacy classes of
+maximal subgroups, so that triple does not identify a record: the join key
+between the two tables is ``(from_it, to_it, index, conjugacy_class)``.  Every
+source record must carry its ``conjugacy_class`` ordinal; it is copied to the
+criteria record, and a source record without it, or two source records with
+the same key, are errors.
 
 How a consumer must evaluate the rows is specified in the module docstring of
 ``data_generators.backward_lift_criteria`` ("Consumer contract").
@@ -77,10 +81,6 @@ _GEN_DIR = Path(__file__).resolve().parent
 _ROOT = _GEN_DIR.parents[1]
 _DATA_DIR = _ROOT / "data"
 
-
-# Optional fields of a Bärnighausen record that identify it among records with
-# the same (from_it, to_it, index); copied to the criteria record when present.
-_JOIN_FIELDS = ("conjugacy_class",)
 
 _BARNIGHAUSEN_STD = None
 _STD_TO_HALL = None
@@ -153,6 +153,23 @@ def _ordered_pair_work(baernighausen_std, from_filter):
     return work
 
 
+def record_join_key(from_it, to_it, transform) -> tuple[int, int, int, int]:
+    """``(from_it, to_it, index, conjugacy_class)`` of one Bärnighausen record.
+
+    This is the key on which criteria records and Bärnighausen records are
+    joined.  A record without a positive integer ``conjugacy_class`` cannot be
+    joined and is rejected, naming the relation.
+    """
+    index = int(transform["index"])
+    ordinal = transform.get("conjugacy_class")
+    if not isinstance(ordinal, int) or isinstance(ordinal, bool) or ordinal < 1:
+        raise ValueError(
+            f"Bärnighausen record of {from_it} -> {to_it} (index {index}) has no valid conjugacy_class "
+            f"(found {ordinal!r}); the criteria cannot be joined to it"
+        )
+    return int(from_it), int(to_it), index, ordinal
+
+
 def _process_from_it(work_item):
     if _BARNIGHAUSEN_STD is None or _STD_TO_HALL is None or _SYMMETRY_BASICS is None:
         raise RuntimeError("Backward-lift worker has not been initialized")
@@ -167,12 +184,20 @@ def _process_from_it(work_item):
         subgroup_info = _SYMMETRY_BASICS[sub_hall]
         transforms = _BARNIGHAUSEN_STD[str(from_it)][str(to_it)]
         generated = []
+        seen_keys = set()
         for transform in transforms:
+            join_key = record_join_key(from_it, to_it, transform)
+            if join_key in seen_keys:
+                raise ValueError(
+                    f"Bärnighausen records of {from_it} -> {to_it} repeat the key "
+                    f"(index {join_key[2]}, conjugacy_class {join_key[3]})"
+                )
+            seen_keys.add(join_key)
             generated.append(
                 wrap_basis_transform(
                     {
-                        "index": transform["index"],
-                        **{key: transform[key] for key in _JOIN_FIELDS if key in transform},
+                        "index": join_key[2],
+                        "conjugacy_class": join_key[3],
                         "matrix": affine_matrix(transform),
                         "vector": affine_vector(transform),
                         "criteria": convert_for_json(

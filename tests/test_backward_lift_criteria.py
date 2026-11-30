@@ -371,3 +371,45 @@ def test_rows_are_deterministic_and_in_canonical_form():
         assert 0 <= F(row['target'][0]) < 1
         # Supported on the decoding coordinates of 4e (x and z), never on y.
         assert all(F(coeff[0][1]) == 0 for coeff in row['coeffs'])
+
+
+# ---------------------------------------------------------------------------
+# Join key of criteria records and Bärnighausen records
+# ---------------------------------------------------------------------------
+
+
+def test_join_key_needs_the_conjugacy_class():
+    from data_generators.generate_backward_lift_criteria_std import record_join_key
+
+    assert record_join_key(62, '14', {'index': 2, 'conjugacy_class': 2}) == (62, 14, 2, 2)
+    for record in ({'index': 2}, {'index': 2, 'conjugacy_class': None}, {'index': 2, 'conjugacy_class': 0}):
+        with pytest.raises(ValueError, match=r'62 -> 14 \(index 2\) has no valid conjugacy_class'):
+            record_join_key(62, 14, record)
+    with pytest.raises(ValueError, match='no valid conjugacy_class'):
+        record_join_key(62, 14, {'index': 2, 'conjugacy_class': True})
+
+
+def test_generator_rejects_unlabelled_and_repeated_records(monkeypatch):
+    from data_generators import generate_backward_lift_criteria_std as generator
+
+    identity = {'matrix': [['1', '0', '0'], ['0', '1', '0'], ['0', '0', '1']], 'vector': ['0', '0', '0']}
+    basics = {
+        '-p_1': {'it_number': 2, 'wyckoff': {}},
+        'p_1': {'it_number': 1, 'wyckoff': {}},
+    }
+    monkeypatch.setattr(generator, '_STD_TO_HALL', {'1': 'p_1', '2': '-p_1'})
+    monkeypatch.setattr(generator, '_SYMMETRY_BASICS', basics)
+
+    def run(records):
+        monkeypatch.setattr(generator, '_BARNIGHAUSEN_STD', {'2': {'1': records}})
+        return generator._process_from_it((2, [1], 1))
+
+    def record(**fields):
+        return {'index': 2, 'affine_transformation': identity, 'wyckoff_splitting': {}, **fields}
+
+    _from_it, row, _count = run([record(conjugacy_class=1), record(conjugacy_class=2)])
+    assert [(item['index'], item['conjugacy_class']) for item in row['1']] == [(2, 1), (2, 2)]
+    with pytest.raises(ValueError, match=r'2 -> 1 \(index 2\) has no valid conjugacy_class'):
+        run([record()])
+    with pytest.raises(ValueError, match=r'2 -> 1 repeat the key \(index 2, conjugacy_class 1\)'):
+        run([record(conjugacy_class=1), record(conjugacy_class=1)])

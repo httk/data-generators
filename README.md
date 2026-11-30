@@ -712,9 +712,16 @@ the supergroup along a `baernighausen_std` transform.
 
 Record fields: `it_number` and `backward_lift_criteria`, a list of target
 groups (`target_it_number`, `transforms`). Each transform has `index`,
-`affine_transformation` (the `baernighausen_std` transform the criteria belong
-to) and `criteria`: one record per parent Wyckoff position (`parent`) with
-`constraints`. A constraint is a congruence `Σ_i c_i·q_i ≡ t (mod 1)` over the
+`conjugacy_class`, `affine_transformation` (the `baernighausen_std` transform
+the criteria belong to) and `criteria`: one record per parent Wyckoff position
+(`parent`) with `constraints`. There is exactly one criteria record per
+`baernighausen_std` record, and the two are joined on the full key
+(supergroup `it_number`, `target_it_number`, `index`, `conjugacy_class`): a
+relation with several conjugacy classes of subgroups has several records with
+the same `index`, each with criteria of its own, so the first three alone do
+not identify a record. The `affine_transformation` is repeated for
+convenience and equals that of the joined record; `criteria` has a record for
+every Wyckoff position of the supergroup. A constraint is a congruence `Σ_i c_i·q_i ≡ t (mod 1)` over the
 representative coordinates `q_i` of child orbits: `roles` names the child
 orbits (by `letter` and by `index`, the 0-based ordinal among the splits with
 that letter in the corresponding `wyckoff_splitting` entry), `coeffs` holds
