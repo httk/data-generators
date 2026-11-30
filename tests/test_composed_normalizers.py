@@ -7,6 +7,7 @@ from cctbx import sgtbx
 import pytest
 
 from data_generators import generate_affine_normalizer_cosets as canonical
+from data_generators.euclidean_normalizer import euclidean_normalizer_group
 from data_generators.generate_transformations_hm_entry import (
     _euclidean_normalizer_payload,
     _extract_for_hall,
@@ -114,3 +115,17 @@ def test_affine_images_are_reduced_modulo_centring_translations():
         for image in images
     }
     assert len(keys) == 96
+
+
+def test_euclidean_fft_grid_factors_use_the_full_normalizer():
+    from data_generators.generate_basics_hall import extract_sg_properties
+
+    for number in (2, 80, 143, 198, 221):
+        sgi = sgtbx.space_group_info(number=number)
+        gridding = sgtbx.structure_seminvariants(sgi.group()).gridding()
+        expected = list(euclidean_normalizer_group(sgi).refine_gridding(gridding))
+        assert extract_sg_properties(sgi)['cctbx_fft_grid_factors']['euclidean'] == expected
+        # The normalizer translations are the seminvariant shifts, whose gridding is applied
+        # separately, so the point generators alone give the same factors.
+        point_generators_only = sgi.type().expand_addl_generators_of_euclidean_normalizer(True, True)
+        assert list(point_generators_only.refine_gridding(gridding)) == expected

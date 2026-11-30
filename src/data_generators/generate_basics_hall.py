@@ -3052,7 +3052,8 @@ def extract_sg_properties(sgi):
 
     # Structure seminvariants (shared object needed for grid factors)
     ss = sgtbx.structure_seminvariants(sg)
-    eucl_sg = sg_type.expand_addl_generators_of_euclidean_normalizer(True, True)
+    # The full Euclidean normalizer, i.e. including its translations (see euclidean_normalizer.py).
+    eucl_sg = euclidean_normalizer_group(sgi)
     centering_offsets = _centering_offsets(sg)
     symops = _extract_symops(sg)
     symops_mod_centering = _factorize_symops_by_offsets(symops, centering_offsets)
