@@ -73,13 +73,18 @@ deterministically with a context-aware score:
     4. finally apply a deterministic exact ordering over origin shifts
 
 Some ITA tables intentionally choose a different but equivalent representative.
-Those editorial overrides are handled in two stages:
-    - ``_IT_EDITORIAL_CHOICE_RANKS`` can choose a specific zero-based entry
-      from the fully ordered exact candidate list
-    - ``_IT_EDITORIAL_HINTS`` stores the smaller set of triples that still
-      need an explicit exact ``(P, p)`` rather than a rank
-Both tables are loaded from ``baernighausen_IT_editorial_choices.json``.
-Both forms are still verified against the exact subgroup constraints before the
+Those editorial overrides are stored in
+``baernighausen_IT_editorial_choices.json`` in one of two forms:
+
+    - ``_IT_EDITORIAL_HINTS`` holds the explicit exact ``(P, p)`` of the ITA
+      choice.  This is the form used by the bundled file: it does not depend
+      on the order or scoring of the candidate search, and a hinted index
+      skips the search altogether.
+    - ``_IT_EDITORIAL_CHOICE_RANKS`` (legacy) selects a zero-based entry from
+      the fully ordered exact candidate list.  A rank is valid only for the
+      exact candidate ordering it was generated with.
+
+Both forms are verified against the exact subgroup constraints before the
 result is emitted.
 
 The function returns ``[]`` if no searched index level yields a valid embedding.
@@ -1613,10 +1618,11 @@ def baernighausen_step(from_sg, to_sg, *, _return_choice_pairs=False):
     - unless an editorial override applies
 
     Editorial overrides are supported in two forms:
-    - ``_IT_EDITORIAL_CHOICE_RANKS`` selects a zero-based entry from the full
-      deterministically sorted exact candidate list for that triple
-    - ``_IT_EDITORIAL_HINTS`` injects the smaller set of explicit ITA
-      ``(P, p)`` choices that are still not representable as a rank alone
+    - ``_IT_EDITORIAL_HINTS`` gives the explicit ITA ``(P, p)``; the candidate
+      search is skipped for that index and the hint is verified exactly
+    - ``_IT_EDITORIAL_CHOICE_RANKS`` (legacy) selects a zero-based entry from
+      the full deterministically sorted exact candidate list for that triple;
+      a rank takes precedence over a hint for the same triple
 
     Both tables are loaded from ``baernighausen_IT_editorial_choices.json``.
 
