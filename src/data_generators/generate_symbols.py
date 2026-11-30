@@ -183,7 +183,7 @@ def main() -> int:
             "(2006). Volume B, Reciprocal space.  ISBN: 978-0-7923-6592-1, "
             "https://doi.org/10.1107/97809553602060000102, table A1.4.2.7."
         ),
-        dataset_id="urn:data-generators:spacegroup_symbols",
+        dataset_id=None,
     )
     index_hall_entry_to_spacegroup_symbols = {str(item["hall_entry"]): index for index, item in enumerate(items)}
     index_setting_it_nc_to_spacegroup_symbols = {str(item["setting_it_nc"]): index for index, item in enumerate(items)}

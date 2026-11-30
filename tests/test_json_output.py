@@ -90,6 +90,28 @@ def test_inputs_of_one_output_are_not_attributed_to_the_next(tmp_path):
     assert names(tmp_path / 'third.json.gz') == []
 
 
+def test_dataset_identifiers(tmp_path):
+    def identifier(path, dataset_id=None):
+        return json_io._build_jsonld_header(path, context=None, title=None, description=None, dataset_id=dataset_id)[
+            '@id'
+        ]
+
+    version = json_io._load_project_metadata()['version']
+    assert (
+        identifier(tmp_path / 'data' / 'baernighausen_std.json.gz')
+        == f'urn:data-generators:baernighausen_std/{version}'
+    )
+    # The intermediate build product of the same name is a different dataset.
+    assert (
+        identifier(tmp_path / 'build-data' / 'baernighausen_std.json.gz')
+        == f'urn:data-generators:build:baernighausen_std/{version}'
+    )
+    # An explicit identifier also carries the version, exactly once.
+    explicit = 'urn:data-generators:spacegroup_symbols'
+    assert identifier(tmp_path / 'spacegroup_symbols.json.gz', explicit) == f'{explicit}/{version}'
+    assert identifier(tmp_path / 'spacegroup_symbols.json.gz', f'{explicit}/{version}') == f'{explicit}/{version}'
+
+
 def test_release_provenance_rejects_stale_inputs(tmp_path, monkeypatch):
     monkeypatch.setattr(json_io, '_repo_root', lambda: tmp_path)
     monkeypatch.setattr(json_io, '_source_fingerprint', lambda: 'current')

@@ -780,8 +780,11 @@ def _build_jsonld_header(
     project_metadata = _load_project_metadata()
     git_describe = _git_describe()
     dataset_version = project_metadata["version"]
-    base_id = dataset_id or f"urn:data-generators:{stem}"
-    if dataset_id is None and dataset_version:
+    # Intermediate build products share stems with the public files derived
+    # from them; keep their identifiers apart.
+    is_build_product = Path(path).resolve().parent.name == "build-data"
+    base_id = dataset_id or f"urn:data-generators:{'build:' if is_build_product else ''}{stem}"
+    if dataset_version and not base_id.endswith(f"/{dataset_version}"):
         base_id = f"{base_id}/{dataset_version}"
     payload = {
         "@context": _context_with_metadata_prefixes(context),
