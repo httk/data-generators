@@ -39,6 +39,7 @@ import spglib
 from data_generators.affine_transformation import make_affine_transformation, wrap_op
 from data_generators.asu import extract_bounded_asu
 from data_generators.asu_branch_feasibility import first_orbit_index_hitting_asu
+from data_generators.euclidean_normalizer import euclidean_normalizer_group
 from data_generators.json_io import (
     load_json,
     resolve_output_path,
@@ -2658,10 +2659,13 @@ def _choose_asu_first_orbit(wp_entry, direct_space_asu):
 # Two Wyckoff positions α and β belong to the same Wyckoff set iff there
 # exists an operation in the Euclidean normalizer N_E(G) that maps a site in
 # α to a site in β.  Sets are computed by union-find over all operations of
-# the normalizer (represented as a space group by cctbx).
+# the generic-metric Euclidean normalizer, which is built by
+# ``euclidean_normalizer_group`` from cctbx's additional generators *and* the
+# normalizer translations (permissible origin shifts).  The additional
+# generators alone are not the normalizer: for P-1 or Pm-3m they add nothing.
 #
 
-_WP_GEN = [0.12345678, 0.23456789, 0.34567891]
+_WP_GEN = (Fraction(12345678, 10**8), Fraction(23456789, 10**8), Fraction(34567891, 10**8))
 
 
 def _cctbx_letter(wp):
@@ -2669,60 +2673,67 @@ def _cctbx_letter(wp):
     return "α" if letter == "@" else letter
 
 
-def _wp_find_wyckoff(wt, sg, x_float, unit_cell=None):
-    """Identify the Wyckoff position including necessary lattice shifts."""
+def _rt_mx_exact(op):
+    """Exact (rotation rows, translation) of a cctbx rt_mx as Fractions."""
+    r = op.r().as_rational()
+    t = op.t().as_rational()
+    rot = [
+        [Fraction(int(r[3 * i + j].numerator()), int(r[3 * i + j].denominator())) for j in range(3)] for i in range(3)
+    ]
+    trans = [Fraction(int(t[i].numerator()), int(t[i].denominator())) for i in range(3)]
+    return rot, trans
+
+
+def _apply_exact(rot, trans, x):
+    return [sum(rot[k][j] * x[j] for j in range(3)) + trans[k] for k in range(3)]
+
+
+def _wp_find_wyckoff(wt, sg, x, unit_cell=None):
+    """Identify the Wyckoff position (cctbx letter) of the point ``x``."""
     if unit_cell is None:
         unit_cell = sgtbx.space_group_info(group=sg).any_compatible_unit_cell(volume=500**3)
-    site = sgtbx.site_symmetry(unit_cell, sg, tuple(x_float))
-    letter = wt.mapping(site).position().letter()
-    return "α" if letter == "@" else letter
+    site = sgtbx.site_symmetry(unit_cell, sg, tuple(float(v % 1) for v in x))
+    return _cctbx_letter(wt.mapping(site).position())
 
 
-def wyckoff_sets_for_sg(sgi):
+def wyckoff_sets_for_sg(sgi, letter_map=None):
     """Compute Wyckoff sets for the space group given by sgi.
 
     Returns a list of lists of WP letters.  Each inner list is one Wyckoff
     set (WPs related by the Euclidean normalizer); singletons are included.
-    Groups and letters within groups are sorted alphabetically (the Greek
-    alpha 'α' sorts after 'z' in Python, so the alias for '@' lands last).
+    Letters within a set are sorted alphabetically (α, the alias for cctbx's
+    '@', last); the sets are listed like the Wyckoff positions themselves,
+    the set containing the general position first.
+
+    ``letter_map`` maps the letters of cctbx's Wyckoff table for this setting
+    to the published letters (see ``wyckoff_letter_map``); identity if None.
 
     Algorithm
     ---------
-    1. Build a representative point for each WP by applying its special_op
-       projector to _WP_GEN.
-    2. Apply every operation of the Euclidean normalizer (returned by
-       expand_addl_generators_of_euclidean_normalizer) to each representative.
+    1. Build an exact generic representative point for each WP by applying
+       its special_op projector to _WP_GEN.
+    2. Apply every operation of the Euclidean normalizer (cctbx additional
+       generators plus the discrete normalizer translations from the
+       structure seminvariants) to each representative.
     3. Determine which WP the image belongs to via _wp_find_wyckoff.
     4. Union the source and target WPs; return the connected components.
     """
     sg = sgi.type().group()
-    sg_type = sgi.type()
     wt = sgi.wyckoff_table()
     n = wt.size()
 
-    # Build representative point for each WP
     letters = []
     reps = {}
+    properties = {}
     for i in range(n):
         wp = wt.position(i)
-        letter = "α" if wp.letter() == "@" else wp.letter()
+        letter = _cctbx_letter(wp)
         letters.append(letter)
-        sop = wp.special_op()
-        r = list(sop.r().as_double())
-        t = list(sop.t().as_double())
-        x = [(sum(r[3 * k + j] * _WP_GEN[j] for j in range(3)) + t[k]) % 1.0 for k in range(3)]
-        reps[letter] = x
+        reps[letter] = _apply_exact(*_rt_mx_exact(wp.special_op()), _WP_GEN)
+        properties[letter] = (wp.multiplicity(), wp.point_group_type())
 
-    properties = {
-        ("α" if wt.position(i).letter() == "@" else wt.position(i).letter()): (
-            wt.position(i).multiplicity(),
-            wt.position(i).point_group_type(),
-        )
-        for i in range(n)
-    }
     unit_cell = sgi.any_compatible_unit_cell(volume=500**3)
-    # Euclidean normalizer as a (finite) space group
-    eucl_sg = sg_type.expand_addl_generators_of_euclidean_normalizer(True, True)
+    eucl_sg = euclidean_normalizer_group(sgi)
 
     # Union-Find
     parent = {letter: letter for letter in letters}
@@ -2740,23 +2751,22 @@ def wyckoff_sets_for_sg(sgi):
 
     # Apply each normalizer operation to every WP representative
     for op in eucl_sg:
-        r = list(op.r().as_double())
-        t = list(op.t().as_double())
+        rot, trans = _rt_mx_exact(op)
         for letter, x in reps.items():
-            y = [(sum(r[3 * k + j] * x[j] for j in range(3)) + t[k]) % 1.0 for k in range(3)]
-            target = _wp_find_wyckoff(wt, sg, y, unit_cell)
+            target = _wp_find_wyckoff(wt, sg, _apply_exact(rot, trans, x), unit_cell)
             if properties[target] != properties[letter]:
                 raise ValueError(f"Normalizer changes Wyckoff multiplicity/site symmetry: {letter} -> {target}")
             if target != letter:
                 union(letter, target)
 
-    # Collect groups in original WP-table order, sort letters within each group
-    seen_roots: dict = {}
+    groups: dict = {}
     for letter in letters:
-        root = find(letter)
-        seen_roots.setdefault(root, []).append(letter)
+        published = letter if letter_map is None else letter_map[letter]
+        groups.setdefault(find(letter), []).append(published)
 
-    return [sorted(group) for group in seen_roots.values()]
+    sets = [sorted(group, key=wyckoff_letter_sort_key) for group in groups.values()]
+    sets.sort(key=lambda group: wyckoff_letter_sort_key(group[-1]), reverse=True)
+    return sets
 
 
 # ---------------------------------------------------------------------------
@@ -3365,10 +3375,7 @@ def main():
         print(f"[{idx:3d}/{total}] {hall_key:<32s} ITA {ita:3d}  {hm_short}", flush=True)
 
         wyckoff = wyckoff_for_hall(hall_key, sgi)
-        wsets = wyckoff_sets_for_sg(sgi)
-        # Mirror the i↔j label swap applied to the wyckoff dict for SG 224:2
-        if hall_key == "-p_4bc_2bc_3":
-            wsets = [["j" if letter == "i" else "i" if letter == "j" else letter for letter in grp] for grp in wsets]
+        wsets = wyckoff_sets_for_sg(sgi, letter_map=wyckoff_letter_map(hall_key))
         props = extract_sg_properties(sgi)
         crystal_system = str(props.get("crystal_system", "")).strip().lower()
         short_stack = False
