@@ -292,9 +292,9 @@ def _pool_transforms(sgi, index):
             continue
 
         P_adj = np.array(_bh._adj3(P), dtype=np.int64)
-        ok, dedup_key, prepared_ops = _bh._prepare_candidate_ops_precomputed(
-            h_ops_np, P_np, P_adj, index, _bh._TRANS_DEN
-        )
+        # The engine's own key only covers the p-independent part; candidates are
+        # deduplicated here by the embedded subgroup itself.
+        ok, _, prepared_ops = _bh._prepare_candidate_ops_precomputed(h_ops_np, P_np, P_adj, index, _bh._TRANS_DEN)
         if not ok:
             continue
 
