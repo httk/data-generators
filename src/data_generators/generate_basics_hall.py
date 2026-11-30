@@ -2651,7 +2651,11 @@ def _extract_symops(sg):
 
 
 def _extract_symops_representative(sg):
-    """Return one full-group operation per coset of centring translations."""
+    """Return one full-group operation per coset of centring translations.
+
+    This is the list published as ``symops_mod_centering``; the field
+    ``symops_representative`` is a copy of it.
+    """
     return _factorize_symops_by_offsets(_extract_symops(sg), _centering_offsets(sg))
 
 

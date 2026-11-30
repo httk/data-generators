@@ -270,9 +270,15 @@ Indices, all into `spacegroups`:
 - `centering_translations`: centring translations, `(0,0,0)` first.
 - `symops_mod_centering`: `symops` factorized modulo
   `centering_translations`, one operation per pair of linear part and
-  translation class.
-- `symops_representative`: one representative operation per coset of the
-  centring translations, including inversion-related operations.
+  translation class, i.e. one per operation of the point group
+  (`n_pointgroup_symops` entries, inversion-related operations included). The
+  representative of each class is the member of `symops` with the
+  lexicographically smallest translation vector; the list is sorted by `xyz`.
+  Combining every entry with every centring translation gives `symops`.
+- `symops_representative`: the same list as `symops_mod_centering`, entry for
+  entry (a convenience copy kept under the name the httk-schemas definition
+  uses; it is not cctbx's operation list factored additionally by the
+  inversion).
 - `symops_generators`: a minimum-size generating set of the space group: a
   subset of `symops` that, together with the integer lattice translations
   (a, b, c), generates every operation of the group, centring translations
