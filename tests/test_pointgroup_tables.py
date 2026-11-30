@@ -7,6 +7,7 @@ the generator.
 """
 
 import cmath
+import collections
 import json
 import math
 import os
@@ -409,25 +410,36 @@ def test_cyclic_tables_and_complex_pair_convention(pointgroups):
                 assert abs(_character(irrep['characters'][ci]) - expected) < 1e-9, (hm, irrep['label'])
 
 
-def test_single_operation_class_labels_reproduce_the_matrix(pointgroups):
-    """C_n^k and S_n^k labels of one-member classes are powers of the counter-clockwise generator."""
-    checked = 0
+def test_axis_class_labels_reproduce_the_matrices(pointgroups):
+    """C_n^k and S_n^k labels, with or without a class-size prefix, name powers of the counter-clockwise generator.
+
+    A one-member class is the power itself; a two-member class (``2C3``, ``2S4``, ...) is the power and its inverse.
+    """
+    checked = collections.Counter()
     for hm, group in pointgroups.items():
         if group['crystal_system'] not in ('tetragonal', 'trigonal', 'hexagonal'):
             continue
         ops = _cartesian_ops(group)
         for cls in group['conjugacy_classes']:
-            match = re.fullmatch(r'([CS])(\d+)(?:\^(\d+))?', cls['label']['ascii'])
+            match = re.fullmatch(r'(\d*)([CS])(\d+)(?:\^(\d+))?', cls['label']['ascii'])
             if match is None:
                 continue
-            n = int(match[2])
-            power = int(match[3] or 1)
+            count = int(match[1] or 1)
+            n = int(match[3])
+            power = int(match[4] or 1)
             generator = _rotation([0, 0, 1], 360 / n)
-            if match[1] == 'S':
+            if match[2] == 'S':
                 generator = _mirror([0, 0, 1]) @ generator
-            assert np.allclose(ops[cls['representative']], np.linalg.matrix_power(generator, power)), (hm, cls['label'])
-            checked += 1
-    assert checked >= 40
+            expected = [np.linalg.matrix_power(generator, power)]
+            if count == 2:
+                expected.append(np.linalg.inv(expected[0]))
+            assert count in (1, 2) and len(cls['members']) == count, (hm, cls['label'])
+            if count == 1:
+                assert np.allclose(ops[cls['representative']], expected[0]), (hm, cls['label'])
+            for matrix in expected:
+                assert sum(np.allclose(ops[member], matrix) for member in cls['members']) == 1, (hm, cls['label'])
+            checked[count] += 1
+    assert checked[1] >= 40 and checked[2] >= 15, checked
 
 
 def test_sixfold_harmonic_labels(pointgroups):
