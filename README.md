@@ -131,6 +131,9 @@ Every public file has the same outer layout:
   the same name without the suffix, as an object with `html`, `latex` and
   `unicode` members (`latex` and `unicode` only where noted). For alias lists
   the markup field is a list aligned element by element with the plain list.
+  The `unicode` variants use substitute glyphs for subscript letters that
+  Unicode lacks; see
+  [Unicode markup and fallback glyphs](#unicode-markup-and-fallback-glyphs).
   Count fields are named `n_<plural>`.
 
 Header fields: `@id`, `dcterms:title`, `rdfs:comment`, `dcterms:created`,
@@ -379,6 +382,48 @@ Conventions of the point-group records:
   real table merges each pair into one two-dimensional `E` without marker.
 - The point group `-3` has Schoenflies symbol `S6` here, while the space-group
   records of Nos. 147 and 148 use `C3i`.
+
+#### Unicode markup and fallback glyphs
+
+The `unicode` member of a `_markup` field, and of a conjugacy-class `label`,
+is written with Unicode subscript and superscript characters. Unicode has such
+characters for the digits but only for some Latin letters. Where a letter has
+no subscript character, the data uses a fixed substitute glyph instead of
+dropping the subscript. The substitutes are part of the data format and are
+kept stable; software that parses or compares the `unicode` strings has to
+expect them. The `latex` and `html` variants are not affected.
+
+| Subscript letter | Glyph | Unicode character |
+| --- | --- | --- |
+| b | ᵦ | U+1D66 Greek subscript small letter beta |
+| c | ꜀ | U+A700 modifier letter Chinese tone yin ping |
+| d | ₔ | U+2094 Latin subscript small letter schwa |
+| w | ᵩ | U+1D69 Greek subscript small letter phi |
+
+The letters a, e, h, i, j, k, l, m, n, o, p, r, s, t, u, v and x have a
+subscript character of their own and use it; a letter with neither a character
+of its own nor a substitute in the table (for example g) stays a plain letter.
+All `unicode` renderings share one table,
+`src/data_generators/unicode_glyphs.py`.
+
+Point-group class labels, Mulliken symbols and Schoenflies symbols:
+
+- Class labels (`conjugacy_classes[].label.unicode`): the mirror classes are
+  `σₕ`, `σᵥ` and `σₔ` for `sigma_h`, `sigma_v` and `sigma_d` (`ₔ` is the
+  substitute for a subscript d). The order of a rotation is a subscript digit
+  and its power a superscript digit (`C₃²`, `S₆⁵`). Primes, the class size and
+  axis or plane names in parentheses are plain (`3C₂'`, `σᵥ'(yz)`, `C₂(z)`).
+- Mulliken symbols (`label_markup.unicode`): numeric subscripts are subscript
+  digits (`B₂`, `E₁`). The parity letters g and u are plain letters (`A₁g`,
+  `E₂u`): Unicode has a subscript u but no subscript g, and the two are kept
+  alike. Primes are plain apostrophes. The members of a complex-conjugate
+  pair carry a left superscript (`¹E`, `²E`), see the conventions above.
+- Schoenflies symbols of the `pointgroups` records
+  (`schoenflies_markup.unicode`): digits and the letters h, v, i and s are
+  subscripts (`C₂ᵥ`, `D₆ₕ`, `Cᵢ`, `Cₛ`). The d of `D2d`, `D3d` and `Td` is
+  written with the modifier letter small d, U+1D48 (`D₂ᵈ`, `D₃ᵈ`, `Tᵈ`). The
+  Schoenflies symbols of the `spacegroups` records are rendered from their
+  LaTeX form through the table above and therefore show `ₔ` (`D₂ₔ¹`).
 
 ### `data/spacegroup_symbols.json.gz`
 

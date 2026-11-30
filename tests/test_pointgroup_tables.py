@@ -444,6 +444,48 @@ def test_pair_members_have_distinct_markup(pointgroups):
     assert table["E''_a"] == {'latex': '{}^{1}E^{\\prime\\prime}', 'unicode': "¹E''"}
 
 
+def test_class_label_unicode_uses_the_subscript_glyphs(pointgroups):
+    """sigma_h/v/d are subscripted with the shared glyph table; d uses its fallback glyph."""
+    glyph = {'h': '\u2095', 'v': '\u1d65', 'd': '\u2094'}
+    seen: collections.Counter = collections.Counter()
+    for hm, group in pointgroups.items():
+        for cls in group['conjugacy_classes']:
+            ascii_label, unicode_label = cls['label']['ascii'], cls['label']['unicode']
+            mirror = re.fullmatch(r"(\d*)sigma_([hvd])('?)(\([a-z]+\))?", ascii_label)
+            if mirror is None:
+                assert not set(unicode_label) & set(glyph.values()), (hm, ascii_label)
+                continue
+            size, letter, prime, plane = mirror.groups()
+            assert unicode_label == f"{size}\u03c3{glyph[letter]}{prime}{plane or ''}", (hm, ascii_label)
+            assert cls['label']['latex'] == f"{size}\\sigma_{{{letter}}}{prime}{plane or ''}", (hm, ascii_label)
+            seen[letter] += 1
+    assert seen == {'h': 10, 'v': 8, 'd': 8}
+    labels = {cls['label']['ascii']: cls['label']['unicode'] for cls in pointgroups['mm2']['conjugacy_classes']}
+    assert labels["sigma_v'(yz)"] == "\u03c3\u1d65'(yz)"
+
+
+def test_parity_letters_and_schoenflies_rendering_are_stable(pointgroups):
+    """g/u stay plain letters (there is no subscript g); the Schoenflies rendering is unchanged."""
+    for hm, group in pointgroups.items():
+        for table in ('character_table_complex', 'character_table_real'):
+            for irrep in group[table]:
+                parity = re.search(r'[gu]$', irrep['label'])
+                rendered = irrep['label_markup']['unicode']
+                assert '\u1d64' not in rendered, (hm, irrep['label'])  # subscript u
+                if parity:
+                    assert rendered.endswith(parity.group(0)), (hm, irrep['label'])
+    table = {irrep['label']: irrep['label_markup']['unicode'] for irrep in pointgroups['6/mmm']['character_table_real']}
+    assert table['A1g'] == 'A\u2081g' and table['E2u'] == 'E\u2082u'
+    schoenflies = {hm: group['schoenflies_markup']['unicode'] for hm, group in pointgroups.items()}
+    assert schoenflies['-42m'] == 'D\u2082\u1d48'
+    assert schoenflies['-3m'] == 'D\u2083\u1d48'
+    assert schoenflies['-43m'] == 'T\u1d48'
+    assert schoenflies['mm2'] == 'C\u2082\u1d65'
+    assert schoenflies['6/mmm'] == 'D\u2086\u2095'
+    assert schoenflies['-1'] == 'C\u1d62'
+    assert schoenflies['m'] == 'C\u209b'
+
+
 def test_axis_class_labels_reproduce_the_matrices(pointgroups):
     """C_n^k and S_n^k labels, with or without a class-size prefix, name powers of the counter-clockwise generator.
 

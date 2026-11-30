@@ -78,6 +78,11 @@ import spgrep
 from data_generators.affine_transformation import wrap_op
 from data_generators.json_io import resolve_output_path, write_jsonld_entries
 from data_generators.symmetry_helpers import rot_type_str as _rot_type_str
+from data_generators.unicode_glyphs import (
+    SUBSCRIPT_GLYPHS,
+    to_subscript,
+    to_superscript,
+)
 
 # ---------------------------------------------------------------------------
 # Point group metadata
@@ -278,14 +283,28 @@ def _extract_cctbx_data(pg_reps: dict[str, int]) -> dict:
 
 
 def _sub(s: str) -> str:
-    """Convert chars to Unicode subscripts."""
-    # Only safe for digits
-    return s.translate(str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉"))
+    """Render digits and letters as Unicode subscripts.
+
+    Uses the shared glyph table of the Unicode markup (``unicode_glyphs``),
+    including its fallback glyphs: the ``h``, ``v`` and ``d`` of the mirror
+    classes become ``σₕ``, ``σᵥ`` and ``σₔ`` (``ₔ`` is the fallback glyph for a
+    subscript d).
+    """
+    return to_subscript(s)
 
 
 def _sup(s: str) -> str:
-    """Convert digits to Unicode superscripts."""
-    return s.translate(str.maketrans("0123456789", "⁰¹²³⁴⁵⁶⁷⁸⁹"))
+    """Render digits as Unicode superscripts."""
+    return to_superscript(s)
+
+
+# The parity letters g and u of Mulliken symbols are subscripted only as a
+# pair.  Unicode has a subscript u but no subscript g, and the glyph table
+# defines no fallback for g, so both stay plain letters ("A₁g", "A₁u") rather
+# than rendering the two members of a g/u pair differently.
+_PARITY_UNICODE = (
+    {ch: SUBSCRIPT_GLYPHS[ch] for ch in "gu"} if all(ch in SUBSCRIPT_GLYPHS for ch in "gu") else {"g": "g", "u": "u"}
+)
 
 
 # ---------------------------------------------------------------------------
@@ -600,13 +619,13 @@ def _finish_class(cls: dict, rotations: np.ndarray, op_infos: list[dict], cubic:
             sub = kind[-1]
             if "axis_index" in cls:  # mm2: sigma_v(xz)
                 plane = _PLANE_NAME[cls["axis_index"]]
-                cls.update(_labels(prefix, f"sigma_v({plane})", f"σv({plane})", f"\\sigma_{{v}}({plane})"))
+                cls.update(_labels(prefix, f"sigma_v({plane})", f"σ{_sub('v')}({plane})", f"\\sigma_{{v}}({plane})"))
             else:
                 cls.update(_labels(prefix, f"sigma_{sub}", f"σ{_sub(sub)}", f"\\sigma_{{{sub}}}"))
             key = (5, "hvd".index(sub))
         elif kind == "sigma_v'":
             plane = _PLANE_NAME[cls["axis_index"]]
-            cls.update(_labels(prefix, f"sigma_v'({plane})", f"σv'({plane})", f"\\sigma_{{v}}'({plane})"))
+            cls.update(_labels(prefix, f"sigma_v'({plane})", f"σ{_sub('v')}'({plane})", f"\\sigma_{{v}}'({plane})"))
             key = (5, 2)
         else:  # sigma(xy), sigma(xz), sigma(yz)
             plane = _PLANE_NAME[cls["axis_index"]]
@@ -1040,13 +1059,7 @@ def _mulliken_unicode(label: str) -> str:
             result += _sub(ch)
             i += 1
         elif ch in "gu" and (i == len(base) - 1 or base[i + 1] == "'"):
-            result += _sub(ch)
-            i += 1
-        elif ch == "g" and i == len(base) - 1:
-            result += _sub(ch)
-            i += 1
-        elif ch == "u" and i == len(base) - 1:
-            result += _sub(ch)
+            result += _PARITY_UNICODE[ch]
             i += 1
         else:
             result += ch
