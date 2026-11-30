@@ -197,6 +197,30 @@ a list of generated subgroup-relation objects, including:
 - `subgroup_type`: IT subgroup class, `t` or `k`.
 - `k_subtype`: `loss_of_centering_translation` or `enlarged_unit_cell` for
   `k` subgroups, otherwise `null`.
+### `data/spacegroup_setting_transforms.json.gz`
+
+One exact transform from each tabulated Hall setting to the IT-standard Hall
+setting of its space-group type.
+
+- Collection `spacegroup_setting_transforms`: 527 records.
+- Indices `index_hall_entry_to_spacegroup_setting_transforms` and
+  `index_hm_entry_to_spacegroup_setting_transforms` (530 keys, including the
+  three space group 68 alias labels).
+
+Record fields: `hall_entry`, `hm_entry`, `it_number`, `to_hall_entry` (the
+standard setting), `index` (always 1), `affine_transformation` (`matrix` P
+and `vector` p with `x_setting = P·x_standard + p`) and
+`transform_convention`, the rule that fixed the choice among the valid
+transformations: `identity` (reference setting), `ita_axis_permutation` (the
+signed axis permutation named by the setting code), `ita_origin_shift`
+(origin choice 1 against origin choice 2),
+`ita_origin_shift_and_axis_permutation`, or `cctbx` (cctbx's change-of-basis
+operator; monoclinic and rhombohedral settings). Wyckoff letters are invariant
+under these transforms. The three space group 68 settings with two labels have
+`aliases`: one record per alias label (`setting_it_nc`, `hm_entry`,
+`transform_convention`, `affine_transformation`) with the transformation that
+belongs to that label.
+
 
 ### `data/transformations_hm_entry.json.gz`
 

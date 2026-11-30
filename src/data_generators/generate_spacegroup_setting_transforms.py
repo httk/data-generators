@@ -6,7 +6,10 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from data_generators.hall_to_it_std_transform import build_hall_to_it_std_transform
+from data_generators.hall_to_it_std_transform import (
+    build_alias_setting_transforms,
+    build_hall_to_it_std_transform,
+)
 from data_generators.json_io import (
     load_symmetry_basics,
     resolve_output_path,
@@ -46,19 +49,25 @@ def main():
     print(f"Computing setting transforms for {len(symmetry_basics)} Hall entries ...", flush=True)
     transforms = build_hall_to_it_std_transform(symmetry_basics, std_to_hall)
 
+    alias_transforms = build_alias_setting_transforms(symmetry_basics, std_to_hall)
+
     rows = []
     for hall_entry, spacegroup in symmetry_basics.items():
         transform = transforms[hall_entry]
-        rows.append(
-            {
-                "hall_entry": hall_entry,
-                "hm_entry": spacegroup["hm_entry"],
-                "it_number": transform["it_number"],
-                "to_hall_entry": transform["to_hall_entry"],
-                "index": transform["index"],
-                "affine_transformation": transform["affine_transformation"],
-            }
-        )
+        row = {
+            "hall_entry": hall_entry,
+            "hm_entry": spacegroup["hm_entry"],
+            "it_number": transform["it_number"],
+            "to_hall_entry": transform["to_hall_entry"],
+            "index": transform["index"],
+            "transform_convention": transform["transform_convention"],
+            "affine_transformation": transform["affine_transformation"],
+        }
+        if hall_entry in alias_transforms:
+            # Same operations under a second ITA setting label, with that
+            # label's own conventional transform (see setting_conventions).
+            row["aliases"] = alias_transforms[hall_entry]
+        rows.append(row)
 
     out_path = resolve_output_path(
         args.output,

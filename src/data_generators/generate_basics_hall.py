@@ -44,6 +44,12 @@ from data_generators.json_io import (
     resolve_output_path,
     write_jsonld_collections,
 )
+from data_generators.setting_conventions import (
+    conventional_setting_transform,
+    setting_codes,
+    wyckoff_letter_map,
+    wyckoff_letter_sort_key,
+)
 from data_generators.spglib_default_settings import SPGLIB_SETTINGS
 from data_generators.symmetry_helpers import centering_offsets as _centering_offsets
 from data_generators.symmetry_helpers import rot_type_str as _rot_type_str
@@ -2518,7 +2524,18 @@ def simplify_wyckoff(wp, sg):
 # ---------------------------------------------------------------------------
 
 
-def wyckoff_for_hall(hall_key, sgi):
+def _tabulated_hall_key(hall_key, sgi):
+    """Hall key of the tabulated setting with the operations of ``sgi``."""
+    try:
+        setting_codes(hall_key)
+    except KeyError:
+        matched = _hall_symbol_to_key(sgi.group().match_tabulated_settings().hall())
+        setting_codes(matched)  # raises KeyError if the group is not a tabulated setting
+        return matched
+    return hall_key
+
+
+def wyckoff_for_hall(hall_key, sgi, setting_code=None):
     """Extract all Wyckoff data for the space group given by its Hall key.
 
     Parameters
@@ -2527,28 +2544,37 @@ def wyckoff_for_hall(hall_key, sgi):
         Key from the ITA table (underscores for spaces).
     sgi : sgtbx.space_group_info
         Already-loaded space group info for this hall_key.
+    setting_code : str, optional
+        ITA setting label (the part after ``n:``) for the three SG 68 Hall
+        settings that carry two labels; default is the primary label.
 
     Returns
     -------
-    dict mapping Wyckoff letter → WyckoffObject
+    dict mapping Wyckoff letter → WyckoffObject, highest letter (general
+    position) first.
+
+    The letters are not taken from cctbx's Wyckoff table of this setting
+    directly: they are the ITA letters of the reference setting transported
+    through the conventional setting transformation (see
+    ``setting_conventions``), which differs from cctbx's own transport in a few
+    orthorhombic and origin-choice-1 settings.
     """
     sg = sgi.type().group()
     ita = sgi.type().number()
     wt = sgi.wyckoff_table()
     direct_space_asu = extract_bounded_asu(sgi)
     centering_offsets = _centering_offsets(sg)
+    letter_map = wyckoff_letter_map(_tabulated_hall_key(hall_key, sgi), setting_code)
 
-    wyckoff = {}
+    by_letter = {}
     for i in range(wt.size()):
         wp = wt.position(i)
-        letter = wp.letter()
-        if letter == "@":
-            letter = "α"
+        letter = letter_map[_cctbx_letter(wp)]
 
         first_orbit_ita, orbit_affine, hasfreedom, orbit_xyz = simplify_wyckoff(wp, sg)
         sitesym = oriented_sitesym(ita, wp, sg)
 
-        wyckoff[letter] = {
+        by_letter[letter] = {
             "multiplicity": wp.multiplicity(),
             "sitesym": sitesym,
             "hasfreedom": hasfreedom,
@@ -2556,12 +2582,10 @@ def wyckoff_for_hall(hall_key, sgi):
             "first_orbit": first_orbit_ita,
             "orbit": [_affine_transformation_from_homogeneous(aff, xyz) for aff, xyz in zip(orbit_affine, orbit_xyz)],
         }
-
-    # --- Special case: SG 224:2 (-p_4bc_2bc_3) ---
-    # cctbx and ITA assign opposite Wyckoff letters for WP i vs j; swap to
-    # match old_data convention (same fix as in the legacy script).
-    if hall_key == "-p_4bc_2bc_3" and "i" in wyckoff and "j" in wyckoff:
-        wyckoff["i"], wyckoff["j"] = wyckoff["j"], wyckoff["i"]
+    wyckoff = {letter: by_letter[letter] for letter in sorted(by_letter, key=wyckoff_letter_sort_key, reverse=True)}
+    multiplicities = [entry["multiplicity"] for entry in wyckoff.values()]
+    if multiplicities != sorted(multiplicities, reverse=True):
+        raise ValueError(f"Wyckoff letters of {hall_key!r} are not ordered by multiplicity: {list(wyckoff)}")
 
     # --- Special case: SG 98 (i_4bw_2bw), WP e ---
     # old_data uses the sign convention -x,x,0 rather than cctbx's x,-x,0.
@@ -2638,6 +2662,11 @@ def _choose_asu_first_orbit(wp_entry, direct_space_asu):
 #
 
 _WP_GEN = [0.12345678, 0.23456789, 0.34567891]
+
+
+def _cctbx_letter(wp):
+    letter = wp.letter()
+    return "α" if letter == "@" else letter
 
 
 def _wp_find_wyckoff(wt, sg, x_float, unit_cell=None):
@@ -3197,6 +3226,39 @@ def extract_sg_properties(sgi):
     }
 
 
+def _setting_alias_wyckoff_letters(hall_key, n_c, n_c_aliases, hm_entry_aliases):
+    """Wyckoff letters under the alias setting labels of a Hall setting.
+
+    Three SG 68 origin-choice-1 Hall settings carry two ITA setting labels
+    each.  The operations are the same, but the conventional transformation to
+    the reference setting differs between the two labels, and so do the
+    letters of some positions.  The record itself uses the letters of the
+    primary label ``n_c``; this lists, for each alias label, the letter every
+    position carries under that label.
+    """
+    if len(n_c_aliases) != len(hm_entry_aliases):
+        raise ValueError(f"Alias labels of {n_c!r} do not pair up: {n_c_aliases!r} vs {hm_entry_aliases!r}")
+    primary = wyckoff_letter_map(hall_key)
+    out = []
+    for alias_n_c, alias_hm_entry in zip(n_c_aliases, hm_entry_aliases):
+        alias_code = alias_n_c.split(":", 1)[1]
+        alias = wyckoff_letter_map(hall_key, alias_code)
+        pairs = sorted(
+            ((primary[cctbx_letter], alias[cctbx_letter]) for cctbx_letter in primary),
+            key=lambda pair: wyckoff_letter_sort_key(pair[0]),
+            reverse=True,
+        )
+        out.append(
+            {
+                "setting_it_nc": alias_n_c,
+                "hm_entry": alias_hm_entry,
+                "transform_convention": conventional_setting_transform(hall_key, alias_code).convention,
+                "letters": [{"letter": letter, "alias_letter": alias_letter} for letter, alias_letter in pairs],
+            }
+        )
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
@@ -3420,6 +3482,10 @@ def main():
         #     full_aliases.append(raw_full_ascii.replace("_", " "))
         # elif legacy_short_changed and hm_full_ascii == hm_short_ascii:
         #     full_aliases.append(raw_short_ascii.replace("_", " "))
+        if n_c_aliases:
+            entry["setting_alias_wyckoff_letters"] = _setting_alias_wyckoff_letters(
+                hall_key, n_c, n_c_aliases, entry.get("hm_entry_aliases", [])
+            )
 
         if short_aliases:
             entry["hm_short_aliases"] = short_aliases

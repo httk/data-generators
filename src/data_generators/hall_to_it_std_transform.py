@@ -8,6 +8,7 @@ stored Hall entry:
         "it_number": <int>,
         "to_hall_entry": "<reference_hall_entry>",
         "index": 1,
+        "transform_convention": "<identity|ita_axis_permutation|ita_origin_shift|...|cctbx>",
         "affine_transformation": {
           "matrix": [["<frac>", ...], ...],
           "vector": ["<frac>", ...]
@@ -19,31 +20,22 @@ The matrix/shift convention matches the Bärnighausen generators:
 
     x_from_hall = P * x_to_ref_hall + p
 
-For same-space-group ITA tables the chosen representative is the trivial
-identity transform in the ITA reference setting.  Transporting that identity
-through the exact Hall-setting change-of-basis machinery in
-``baernighausen_hall.py`` therefore yields the same highest-priority transform
-that ``baernighausen_step_hall(from_hall, ref_hall)`` would expose, without
-rerunning the full subgroup search for every Hall entry.
+The transform is the *conventional* setting transformation defined in
+``setting_conventions``: the identity for the reference setting, the pure axis
+permutation for orthorhombic axis settings, the ITA origin shift for origin
+choice 1, and cctbx's change-of-basis operator otherwise.  The published
+Wyckoff letters of ``symmetry_basics`` are transported through the same
+transformation, so the letter of a position does not change when it is mapped
+to the reference setting with the transform published here.  The rule that
+was applied is recorded in ``transform_convention``.
 """
 
 from __future__ import annotations
 
-import functools
 from fractions import Fraction
 
-import data_generators.baernighausen_hall as _bnh_mod
 from data_generators.affine_transformation import wrap_basis_transform
-from data_generators.baernighausen_hall import (
-    _resolve_hall_key,
-    _transform_P,
-    _transform_p,
-)
-
-# Reuse the same exact Hall change-of-basis extraction as the Hall
-# Bärnighausen wrapper, but cache it here since this generator calls it for all
-# Hall entries in the database.
-_bnh_mod._cb_op_matrices = functools.lru_cache(maxsize=None)(_bnh_mod._cb_op_matrices)
+from data_generators.setting_conventions import conventional_setting_transform
 
 
 def _convert(obj):
@@ -56,44 +48,63 @@ def _convert(obj):
     return obj
 
 
-def _identity_matrix():
-    return [
-        [Fraction(1), Fraction(0), Fraction(0)],
-        [Fraction(0), Fraction(1), Fraction(0)],
-        [Fraction(0), Fraction(0), Fraction(1)],
-    ]
-
-
-def _zero_shift():
-    return [Fraction(0), Fraction(0), Fraction(0)]
+def _transform_record(from_hall_key: str, to_hall_key: str, setting_code: str | None = None) -> dict:
+    transform = conventional_setting_transform(from_hall_key, setting_code)
+    return {
+        "hall_entry": from_hall_key,
+        "it_number": transform.it_number,
+        "to_hall_entry": to_hall_key,
+        "index": 1,
+        "transform_convention": transform.convention,
+        "matrix": [list(row) for row in transform.matrix],
+        "vector": list(transform.vector),
+    }
 
 
 def build_hall_to_it_std_transform(symmetry_basics: dict, std_to_hall: dict) -> dict:
     """Build the Hall-entry keyed transform table to the ITA reference Hall setting."""
-    _bnh_mod._SG_DATA = symmetry_basics
-    identity = _identity_matrix()
-    zero = _zero_shift()
     output = {}
-
     for from_hall_key, payload in symmetry_basics.items():
         it_number = int(payload["it_number"])
         to_hall_key = std_to_hall[str(it_number)]
-        _from_ita, from_hall_symbol = _resolve_hall_key(from_hall_key)
-        _to_ita, to_hall_symbol = _resolve_hall_key(to_hall_key)
+        record = _transform_record(from_hall_key, to_hall_key)
+        if record["it_number"] != it_number:
+            raise ValueError(f"IT number mismatch for {from_hall_key!r}: {record['it_number']} vs {it_number}")
+        if (from_hall_key == to_hall_key) != (record["transform_convention"] == "identity"):
+            raise ValueError(f"Reference-setting flag and transform convention disagree for {from_hall_key!r}")
+        output[from_hall_key] = _convert(wrap_basis_transform(record))
+    return output
 
-        T_G, t_G, T_G_inv, _t_G_inv = _bnh_mod._cb_op_matrices(from_hall_symbol)
-        T_H, t_H, _T_H_inv, _t_H_inv = _bnh_mod._cb_op_matrices(to_hall_symbol)
 
-        transform = wrap_basis_transform(
-            {
-                "hall_entry": from_hall_key,
-                "it_number": it_number,
-                "to_hall_entry": to_hall_key,
-                "index": 1,
-                "matrix": _transform_P(identity, T_G_inv, T_H),
-                "vector": _transform_p(zero, T_G_inv, t_G, identity, t_H),
-            }
-        )
-        output[from_hall_key] = _convert(transform)
+def build_alias_setting_transforms(symmetry_basics: dict, std_to_hall: dict) -> dict:
+    """Conventional transforms for the alias setting labels of shared Hall settings.
 
+    Three SG 68 origin-choice-1 Hall settings carry a second ITA setting label
+    whose conventional transformation to the reference setting differs from
+    the primary label's (the operations are the same; the Wyckoff letters are
+    not).  Returns ``{hall_entry: [{setting_it_nc, hm_entry,
+    transform_convention, affine_transformation}, ...]}`` for those settings.
+    """
+    output = {}
+    for hall_key, payload in symmetry_basics.items():
+        alias_codes = [str(v) for v in payload.get("setting_it_nc_aliases", [])]
+        if not alias_codes:
+            continue
+        alias_hm_entries = [str(v) for v in payload.get("hm_entry_aliases", [])]
+        if len(alias_codes) != len(alias_hm_entries):
+            raise ValueError(f"Alias labels of {hall_key!r} do not pair up: {alias_codes!r} vs {alias_hm_entries!r}")
+        to_hall_key = std_to_hall[str(int(payload["it_number"]))]
+        rows = []
+        for alias_n_c, alias_hm_entry in zip(alias_codes, alias_hm_entries):
+            record = _transform_record(hall_key, to_hall_key, alias_n_c.split(":", 1)[1])
+            wrapped = _convert(wrap_basis_transform(record))
+            rows.append(
+                {
+                    "setting_it_nc": alias_n_c,
+                    "hm_entry": alias_hm_entry,
+                    "transform_convention": wrapped["transform_convention"],
+                    "affine_transformation": wrapped["affine_transformation"],
+                }
+            )
+        output[hall_key] = rows
     return output

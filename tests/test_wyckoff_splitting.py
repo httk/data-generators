@@ -90,12 +90,21 @@ def test_hall_transport_uses_actual_cell_orbits(monkeypatch, g_hall, h_hall):
     hdata = bh._splitting_wyckoff_data(child.type().hall_symbol())
     wt = child.wyckoff_table()
     uc = child.any_compatible_unit_cell(volume=1000000)
+
+    def cctbx_letter(point):
+        ss = sgtbx.site_symmetry(uc, child.group(), tuple(map(float, point)))
+        return wt.mapping(ss).position().letter()
+
+    # cctbx transports letters to non-reference settings with its own change
+    # of basis, which need not be the published convention.  Identify each
+    # published position by where its representative lies instead.
+    published = {cctbx_letter(point_on_branch(wp['first_orbit'])): label for label, wp in hdata.items()}
+    assert len(published) == len(hdata)
     for letter, pieces in row['wyckoff_splitting'].items():
         assert len(pieces) == 1
         label, expr, affine = pieces[0]
         assert expr == hdata[label]['first_orbit']
         x = point_on_branch(gdata[letter]['first_orbit'])
         y = apply([r[:3] for r in affine], [r[3] for r in affine], x)
-        ss = sgtbx.site_symmetry(uc, child.group(), tuple(map(float, y)))
-        assert wt.mapping(ss).position().letter() == label
+        assert published[cctbx_letter(y)] == label
         assert len(orbit(y, child.group())) == hdata[label]['multiplicity']

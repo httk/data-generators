@@ -1,14 +1,14 @@
 """baernighausen_hall.py
 
-Hall-setting wrapper around :func:`generators.baernighausen.baernighausen_step`.
+Hall-setting wrapper around :func:`data_generators.baernighausen.baernighausen_step`.
 
 ``baernighausen.py`` does the expensive subgroup search in the ITA reference
 setting for each space group.  This module does *not* redo that search.
 Instead, it:
 
 1. resolves the requested Hall keys from ``symmetry_basics.json``
-2. obtains the cctbx change-of-basis operator from each Hall setting to the
-   ITA reference setting
+2. obtains the published conventional change-of-basis operator from each
+   Hall setting to the ITA reference setting
 3. runs ``baernighausen_step(from_ita, to_ita)`` once in the standard setting
 4. transports every returned object back into the requested Hall settings:
    - the basis matrix ``P``
@@ -47,6 +47,12 @@ from .baernighausen import (
 
 # Import from the core baernighausen module (no numpy needed here)
 from .json_io import load_symmetry_basics
+from .setting_conventions import conventional_cb_op_matrices
+
+# Subgroup-class metadata carried over unchanged from the standard-setting
+# record: a change of setting of G and H conjugates the whole configuration, so
+# class membership and class sizes are setting independent.
+_CLASS_FIELDS = ('conjugacy_class', 'n_conjugate_subgroups', 'n_equivalent_subgroups')
 
 # ---------------------------------------------------------------------------
 # Lazy-loaded symmetry_basics.json
@@ -105,38 +111,21 @@ def _resolve_hall_key(hall_key):
 
 
 def _cb_op_matrices(hall_symbol):
-    """Extract the Hall<->reference change-of-basis operators from cctbx.
+    """Return the Hall<->reference change-of-basis operators of a setting.
 
-    Conventions (cctbx):
+    Conventions (same layout as a cctbx change-of-basis operator):
         x_ref  = T     @ x_hall + t      (forward:  hall → ref/std)
         x_hall = T_inv @ x_ref  + t_inv  (inverse:  ref/std → hall)
 
-    The values are converted immediately into exact ``Fraction`` objects.  That
-    avoids any later ambiguity about whether a transformed subgroup description
-    is merely numerically close to an exact rational result.
+    The operator is the *published* conventional setting transform
+    (``setting_conventions.conventional_cb_op_matrices``), not cctbx's own
+    ``change_of_basis_op_to_reference_setting``.  The two differ by a
+    normalizer element in some settings.  Using the published one makes every
+    Hall record the exact conjugate of the standard-setting record through the
+    transform a consumer finds in ``spacegroup_setting_transforms``.  All
+    entries are exact ``Fraction`` values.
     """
-    sgi = sgtbx.space_group_info(symbol='Hall: ' + hall_symbol)
-    cb_op = sgi.change_of_basis_op_to_reference_setting()
-
-    def _extract(c):
-        # Use the exact integer numerators and the operator's own denominators
-        # rather than re-quantizing floats. Change-of-basis operators do not use
-        # the symmetry-operation translation base of 12 (cctbx stores them with a
-        # larger base, e.g. 144), so any hardcoded denominator silently corrupts
-        # shifts such as 1/8 that are not representable on that grid.
-        r_mx = c.r()
-        r_num = r_mx.num()
-        r_den = r_mx.den()
-        T = [[Fraction(int(r_num[3 * i + j]), r_den) for j in range(3)] for i in range(3)]
-        t_vec = c.t()
-        t_num = t_vec.num()
-        t_den = t_vec.den()
-        t = [Fraction(int(t_num[i]), t_den) for i in range(3)]
-        return T, t
-
-    T, t = _extract(cb_op.c())
-    T_inv, t_inv = _extract(cb_op.c_inv())
-    return T, t, T_inv, t_inv
+    return conventional_cb_op_matrices(hall_symbol)
 
 
 # ---------------------------------------------------------------------------
