@@ -38,8 +38,18 @@ def test_provenance_and_reproducible_metadata(tmp_path, monkeypatch):
     document = json.loads(gzip.decompress(first))
     assert document['dcterms:created'] == '2001-09-09T01:46:40Z'
     assert document['prov:wasDerivedFrom'][0]['schema:name'] == 'input.json'
-    assert 'cctbx-base==' in document['prov:wasGeneratedBy']['schema:softwareRequirements']
-    assert document['prov:wasGeneratedBy']['schema:identifier'].startswith('sha256:')
+    agent = document['prov:wasAttributedTo']
+    assert agent['@type'] == 'prov:SoftwareAgent'
+    assert agent['@id'] == 'https://github.com/httk/data-generators'
+    assert 'cctbx-base==' in agent['schema:softwareRequirements']
+    assert agent['schema:identifier'].startswith('sha256:')
+    assert document['prov:wasGeneratedBy'] == {
+        '@type': 'prov:Activity',
+        'prov:endedAtTime': '2001-09-09T01:46:40Z',
+        'prov:wasAssociatedWith': {'@id': agent['@id']},
+    }
+    assert json_io.generating_software(document) is agent
+
     source.write_text('{"value": 3}')
     json_io.load_json(source)
     json_io.write_jsonld_entries(
@@ -56,7 +66,8 @@ def test_release_provenance_rejects_stale_inputs(tmp_path, monkeypatch):
     import hashlib
 
     document = {
-        'prov:wasGeneratedBy': {
+        'prov:wasAttributedTo': {
+            '@type': 'prov:SoftwareAgent',
             'schema:identifier': 'sha256:current',
             'schema:softwareRequirements': json_io._software_requirements(),
         },
@@ -65,10 +76,14 @@ def test_release_provenance_rejects_stale_inputs(tmp_path, monkeypatch):
         ],
     }
     json_io.validate_generation_provenance(document)
+    # Files written before the PROV keys were corrected carry the agent under wasGeneratedBy.
+    legacy = {'prov:wasGeneratedBy': document['prov:wasAttributedTo'], 'prov:wasDerivedFrom': []}
+    json_io.validate_generation_provenance(legacy)
+
     source.write_text('{"changed":true}')
     with pytest.raises(ValueError, match='input has changed'):
         json_io.validate_generation_provenance(document)
-    document['prov:wasGeneratedBy']['schema:identifier'] = 'sha256:old'
+    document['prov:wasAttributedTo']['schema:identifier'] = 'sha256:old'
     with pytest.raises(ValueError, match='fingerprint'):
         json_io.validate_generation_provenance(document)
 

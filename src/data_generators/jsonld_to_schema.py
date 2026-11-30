@@ -41,6 +41,7 @@ REQUIRED_METADATA_FIELDS = [
     "version",
     "creator",
     "dcterms:license",
+    "prov:wasAttributedTo",
     "prov:wasGeneratedBy",
     "data",
 ]
@@ -344,8 +345,11 @@ def metadata_properties() -> dict[str, Any]:
             "type": "string",
             "format": "uri",
         },
-        "prov:wasGeneratedBy": {
+        "prov:wasAttributedTo": {
             "$ref": "#/$defs/softwareAgent",
+        },
+        "prov:wasGeneratedBy": {
+            "$ref": "#/$defs/generationActivity",
         },
         "prov:wasDerivedFrom": {
             "type": "array",
@@ -433,6 +437,21 @@ def build_schema_with_data_wrapper(
                     "softwareVersion": {"type": "string"},
                     "schema:identifier": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
                     "schema:softwareRequirements": {"type": "string"},
+                },
+                "unevaluatedProperties": False,
+            },
+            "generationActivity": {
+                "type": "object",
+                "required": ["@type", "prov:endedAtTime", "prov:wasAssociatedWith"],
+                "properties": {
+                    "@type": {"const": "prov:Activity"},
+                    "prov:endedAtTime": {"type": "string", "format": "date-time"},
+                    "prov:wasAssociatedWith": {
+                        "type": "object",
+                        "required": ["@id"],
+                        "properties": {"@id": {"type": "string", "format": "uri"}},
+                        "unevaluatedProperties": False,
+                    },
                 },
                 "unevaluatedProperties": False,
             },
