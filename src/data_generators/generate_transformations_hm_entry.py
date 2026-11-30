@@ -172,10 +172,17 @@ def _det3_frac_str_matrix(M: list[list[str]]) -> int:
 
 
 def _composed_affine_payload(cosets, key, kind):
-    """Expose the canonical cosets without independently recomputing them."""
+    """Expose the canonical cosets without independently recomputing them.
+
+    ``n_symops`` counts the listed representatives.  ``n_coset_representatives``
+    keeps its schema meaning, the number of cosets found by the bounded search
+    *before* the metric-compatibility filter; the same number is repeated under
+    the explicit name ``n_coset_representatives_before_metric_filter``.
+    """
     symops = [{**op, "operation_kind": kind} for op in cosets[key]]
     candidates = cosets["candidate_sets"][key]
-    return {
+    before_filter = candidates["n_coset_representatives_before_metric_filter"]
+    payload = {
         "normalizer_kind": kind,
         "representation": (
             "orthogonal_coset_representatives" if kind == "orthogonal_affine" else "coset_representatives"
@@ -184,10 +191,15 @@ def _composed_affine_payload(cosets, key, kind):
         "n_symops": len(symops),
         "n_linear_parts": len({tuple(tuple(row) for row in affine_matrix(op)) for op in symops}),
         "n_raw_candidates": candidates["n_raw_candidates"],
-        "n_coset_representatives": candidates["n_coset_representatives_before_metric_filter"],
+        "n_coset_representatives": before_filter,
+        "n_coset_representatives_before_metric_filter": before_filter,
         "bounds": candidates.get("bounds", {"det_abs": 1, "max_abs_linear_entry": 1}),
         "symops": symops,
     }
+    for optional in ("search_hall_entry", "metric_filter"):
+        if optional in candidates:
+            payload[optional] = candidates[optional]
+    return payload
 
 
 def _extract_for_hall(hall_key: str, cosets: dict) -> tuple[dict, dict, dict, dict]:

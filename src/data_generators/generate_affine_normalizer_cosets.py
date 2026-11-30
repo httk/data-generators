@@ -796,6 +796,16 @@ def _coset_payload_for_candidates(
         t_mod = np.array([_frac_mod1(c) for c in t])
         systems = _compatible_crystal_systems(R, to_reference)
         if not systems:
+            # The filter is a property of the coset, not of the element the
+            # search happened to meet first: keep the coset if any of its
+            # elements preserves a reference metric family.
+            for R_g, t_g in ops:
+                R_alt, t_alt = _affine_compose(R, t, R_g, t_g)
+                systems = _compatible_crystal_systems(R_alt, to_reference)
+                if systems:
+                    R, t = R_alt, t_alt
+                    break
+        if not systems:
             continue
         coset_reps.append(
             wrap_basis_transform(
@@ -812,6 +822,12 @@ def _coset_payload_for_candidates(
 
     coset_reps.sort(key=lambda c: c["affine_transformation"]["xyz"])
     return coset_reps, len(all_elements), len(representatives)
+
+
+_METRIC_FILTER_NOTE = (
+    "Listed representatives preserve at least one of the seven reference metric families "
+    "in reference-setting axes (see compatible_systems); cosets without such an operation are omitted."
+)
 
 
 def _compute_cosets_for_hall(hall_key: str, entry: dict) -> dict:
@@ -848,12 +864,14 @@ def _compute_cosets_for_hall(hall_key: str, entry: dict) -> dict:
                 "n_linear_candidates": len(_SIGNED_PERMS),
                 "n_raw_candidates": n_orthogonal_raw,
                 "n_coset_representatives_before_metric_filter": n_orthogonal_pre_filter,
+                "metric_filter": _METRIC_FILTER_NOTE,
             },
             "affine_normalizer_cosets": {
                 "candidate_set": "bounded_unimodular_integer_matrices",
                 "n_linear_candidates": len(_BOUNDED_AFFINE_LINEAR_PARTS),
                 "n_raw_candidates": n_raw,
                 "n_coset_representatives_before_metric_filter": n_pre_filter,
+                "metric_filter": _METRIC_FILTER_NOTE,
                 "bounds": {
                     "det_abs": 1,
                     "max_abs_linear_entry": _MAX_ABS_AFFINE_LINEAR_ENTRY,
