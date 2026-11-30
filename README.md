@@ -458,8 +458,14 @@ What the lists contain:
   operation has the same linear part (P2₁ lists the same cosets as P2).
 - The search is done once per space-group type, in the reference setting, over
   unimodular integer linear parts with entries in {-1, 0, 1}. Other settings
-  list the conjugates, so all settings of a type have the same cosets, counts
-  and annotations.
+  list the conjugates through the published setting transform
+  (`spacegroup_setting_transforms`), so all settings of a type have the same
+  cosets, counts and annotations, and "reference-setting axes" always means
+  the axes reached through that published transform. A Hall entry with two
+  setting labels (the three origin-choice-1 entries of space group 68) is
+  transported with the transform of its primary label; the transform of the
+  other label gives the same cosets and annotations, with another
+  representative of three of the seven cosets.
 - Only cosets containing an operation that preserves at least one of the seven
   reference metric families (triclinic to cubic, in reference-setting axes)
   are listed. The listed set is exactly the cosets with a linear part in the

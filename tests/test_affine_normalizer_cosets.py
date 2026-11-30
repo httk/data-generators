@@ -167,6 +167,37 @@ def test_non_reference_setting_lists_conjugates_of_reference_cosets() -> None:
     assert _compute_cosets_for_hall("-P_2yn", {})["n_cosets"] < 15
 
 
+def test_transport_uses_the_published_setting_transform() -> None:
+    """I 41/a m d origin choice 1: the published transform is the ITA origin shift, not cctbx's operator."""
+    from data_generators.generate_affine_normalizer_cosets import (
+        _reference_change_of_basis,
+    )
+    from data_generators.setting_conventions import conventional_setting_transform
+
+    hall, reference_hall = "I_4bw_2bw_-1bw", "-I_4bd_2"
+    matrix, vector = _reference_change_of_basis(hall, reference_hall)
+    published = conventional_setting_transform(hall)
+    assert published.convention == "ita_origin_shift"
+    # x_setting = P x_reference + p  <=>  x_reference = P^-1 x_setting - P^-1 p.
+    assert matrix == tuple(tuple(Fraction(int(i == j)) for j in range(3)) for i in range(3))
+    assert tuple(value % 1 for value in vector) == tuple((-value) % 1 for value in published.vector)
+    cctbx_shift = (
+        sgtbx.space_group_info(symbol="Hall: I 4bw 2bw -1bw").change_of_basis_op_to_reference_setting().c().t()
+    )
+    assert tuple(Fraction(int(n), int(cctbx_shift.den())) % 1 for n in cctbx_shift.num()) != tuple(
+        value % 1 for value in vector
+    )
+    reference = _compute_cosets_for_hall(reference_hall, {})
+    transported = _transport_cosets_to_hall(reference, hall, {})
+    ops = _sg_ops_from_cctbx(hall)
+    by_rotation = _ops_by_rotation(ops)
+    assert len(transported["affine_normalizer_cosets"]) == len(reference["affine_normalizer_cosets"])
+    for rotation, translation in _as_ops(transported):
+        assert _conjugation_check(rotation, translation, ops, by_rotation)
+    with pytest.raises(ValueError):
+        _reference_change_of_basis(hall, hall)
+
+
 def test_transport_to_reference_setting_is_identity() -> None:
     reference = _compute_cosets_for_hall("-P_2ybc", {})
     assert _transport_cosets_to_hall(reference, "-P_2ybc", {})["affine_normalizer_cosets"] == (

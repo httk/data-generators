@@ -54,9 +54,17 @@ generic-metric Euclidean normalizer modulo ``T_cont``.
 Setting covariance
 ------------------
 Non-reference settings are not searched independently.  Their cosets are the
-reference-setting cosets conjugated through cctbx's change-of-basis operator
-to the reference setting, so every setting of a space-group type has the same
-number of cosets with the same annotations.
+reference-setting cosets conjugated through the *published* conventional
+setting transform (``setting_conventions.conventional_cb_op_matrices``, the
+transform listed in ``spacegroup_setting_transforms``), so every setting of a
+space-group type has the same number of cosets with the same annotations, and
+"reference-setting axes" always means the axes reached through that published
+transform.  cctbx's own ``change_of_basis_op_to_reference_setting`` is not
+used: it can differ from the published transform by a normalizer element,
+which would list other representatives and, for families with a distinguished
+axis, other annotations.  A Hall entry with two ITA setting labels (the three
+origin-choice-1 entries of space group 68) is transported with the transform
+of its primary label.
 
 Output shape
 ------------
@@ -115,6 +123,7 @@ from data_generators.json_io import (
     std_to_hall_from_symmetry_basics,
     write_jsonld_collections,
 )
+from data_generators.setting_conventions import conventional_cb_op_matrices
 
 _GEN_DIR = Path(__file__).resolve().parent
 _ROOT = _GEN_DIR.parents[1]
@@ -905,9 +914,7 @@ def _compute_cosets_for_hall(hall_key: str, entry: dict) -> dict:
     The published table calls this for reference settings only; other
     settings are obtained with :func:`_transport_cosets_to_hall`.
     """
-    info = sgtbx.space_group_info(symbol="Hall: " + hall_key.replace("_", " "))
-    change = info.change_of_basis_op_to_reference_setting().c().r()
-    to_reference = tuple(tuple(Fraction(change.num()[3 * i + j], change.den()) for j in range(3)) for i in range(3))
+    to_reference = _linear_part_to_reference(hall_key)
     ops = _sg_ops_from_cctbx(hall_key)
     pg_set = _point_group_set(ops)
     by_rot = _ops_by_rotation(ops)
@@ -957,21 +964,26 @@ def _compute_cosets_for_hall(hall_key: str, entry: dict) -> dict:
     }
 
 
+def _linear_part_to_reference(hall_key: str):
+    """Linear part ``C`` of the published transform ``x_reference = C x_hall + c`` of a Hall setting."""
+    to_reference, _shift, _to_hall, _shift_back = conventional_cb_op_matrices(hall_key)
+    return tuple(tuple(Fraction(value) for value in row) for row in to_reference)
+
+
 def _reference_change_of_basis(hall_key: str, reference_hall_key: str):
-    """Return exact ``(C, c)`` with ``x_reference = C x_hall + c`` after checking the target group."""
+    """Return exact ``(C, c)`` with ``x_reference = C x_hall + c`` from the published setting transform.
+
+    The transform is the conventional one of ``setting_conventions`` (verified
+    there to map the reference group of the space-group type onto the Hall
+    setting).  ``reference_hall_key`` must be that reference group.
+    """
     info = sgtbx.space_group_info(symbol="Hall: " + hall_key.replace("_", " "))
     reference = sgtbx.space_group_info(symbol="Hall: " + reference_hall_key.replace("_", " "))
-    cb_op = info.change_of_basis_op_to_reference_setting()
-    if info.change_basis(cb_op).group() != reference.group():
-        raise ValueError(
-            f"cctbx reference setting of {hall_key!r} is not the tabulated reference Hall entry {reference_hall_key!r}"
-        )
-    rt = cb_op.c()
-    rotation, translation = rt.r(), rt.t()
-    matrix = tuple(
-        tuple(Fraction(int(rotation.num()[3 * i + j]), int(rotation.den())) for j in range(3)) for i in range(3)
-    )
-    vector = tuple(Fraction(int(translation.num()[i]), int(translation.den())) for i in range(3))
+    if reference.group() != sgtbx.space_group_info(number=int(info.type().number())).group():
+        raise ValueError(f"{reference_hall_key!r} is not the reference setting of the space-group type of {hall_key!r}")
+    to_reference, shift, _to_hall, _shift_back = conventional_cb_op_matrices(hall_key)
+    matrix = tuple(tuple(Fraction(value) for value in row) for row in to_reference)
+    vector = tuple(Fraction(value) for value in shift)
     return matrix, vector
 
 
