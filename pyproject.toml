@@ -112,7 +112,7 @@ files = [
   "src",
   "tests",
 ]
-mypy_path = ["src"]
+mypy_path = ["src", "tests"]
 namespace_packages = true
 explicit_package_bases = true
 warn_unused_ignores = true

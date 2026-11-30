@@ -55,7 +55,7 @@ validate: schemas
 	$(RUN_MODULE) data_generators.validate_sqlar_twins
 
 test:
-	$(PYTHON) -m pytest
+	PYTHONPATH="$(SRC_DIR)$(if $(PYTHONPATH),:$(PYTHONPATH))" $(PYTHON) -m pytest
 
 clean:
 	find . -name "*.pyc" -print0 | xargs -0 rm -f
