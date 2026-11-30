@@ -2711,10 +2711,13 @@ _GENERATOR_DEN = 12
 
 
 def _compute_generator_indices(sorted_ops) -> list[int]:
-    """Return indices of a minimal generating subset of *sorted_ops*.
+    """Return indices of a generating subset of *sorted_ops*.
 
     *sorted_ops* is a list of cctbx rt_mx objects already sorted by xyz.
-    The identity is never included in the result.
+    The identity is never included in the result.  The subset is built
+    greedily in list order (an operation is added if the ones chosen so far
+    do not generate it), so it generates the group but is not guaranteed to be
+    of minimal size.
     Uses exact integer arithmetic (rotations are integers, translations have
     denominator 12) to avoid floating-point closure issues.
     """
@@ -2771,11 +2774,12 @@ def _compute_generator_indices(sorted_ops) -> list[int]:
 
 
 def _extract_symops_generators(sg):
-    """Minimal generating subset of the full symmetry operations.
+    """Generating subset of the full symmetry operations.
 
     Returns a list of dicts with the same keys as *symops*, containing only
     the operations that form a generating set for the full group (including
-    centering translations).  The identity is never included.
+    centering translations).  The identity is never included.  The set is
+    chosen greedily and can contain a redundant generator.
     """
     ops_data = []
     for s in sg:
@@ -3094,7 +3098,7 @@ def extract_sg_properties(sgi):
         "symops_mod_centering": symops_mod_centering,
         # Representative symmetry operations (one per coset of centering translations)
         "symops_representative": symops_representative,
-        # Minimal generating subset of the full symmetry operations
+        # Generating subset of the full symmetry operations (greedy, not necessarily minimal)
         "symops_generators": symops_generators,
         # Harker planes (Patterson map)
         "harker_planes": _extract_harker_planes(sg),
