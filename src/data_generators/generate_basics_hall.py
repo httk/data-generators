@@ -54,6 +54,8 @@ from data_generators.setting_conventions import (
 from data_generators.spglib_default_settings import SPGLIB_SETTINGS
 from data_generators.symmetry_helpers import centering_offsets as _centering_offsets
 from data_generators.symmetry_helpers import rot_type_str as _rot_type_str
+from data_generators.unicode_glyphs import to_subscript as _to_subscript
+from data_generators.unicode_glyphs import to_superscript as _to_superscript
 
 # -------
 # Helpers
@@ -1285,79 +1287,6 @@ def universal_hm_to_latex(universal_hm):
 # ---------------------------------------------------------------------------
 # LaTeX -> Unicode helpers
 # ---------------------------------------------------------------------------
-
-_SUBSCRIPT_MAP: dict[str, str] = {
-    "0": "₀",
-    "1": "₁",
-    "2": "₂",
-    "3": "₃",
-    "4": "₄",
-    "5": "₅",
-    "6": "₆",
-    "7": "₇",
-    "8": "₈",
-    "9": "₉",
-    "+": "₊",
-    "-": "₋",
-    "=": "₌",
-    "(": "₍",
-    ")": "₎",
-    "a": "ₐ",
-    "b": "ᵦ",
-    "c": "꜀",
-    "d": "ₔ",
-    "e": "ₑ",
-    "h": "ₕ",
-    "i": "ᵢ",
-    "j": "ⱼ",
-    "k": "ₖ",
-    "l": "ₗ",
-    "m": "ₘ",
-    "n": "ₙ",
-    "o": "ₒ",
-    "p": "ₚ",
-    "r": "ᵣ",
-    "s": "ₛ",
-    "t": "ₜ",
-    "u": "ᵤ",
-    "v": "ᵥ",
-    "w": "ᵩ",
-    "x": "ₓ",
-}
-
-_SUPERSCRIPT_MAP: dict[str, str] = {
-    "0": "⁰",
-    "1": "¹",
-    "2": "²",
-    "3": "³",
-    "4": "⁴",
-    "5": "⁵",
-    "6": "⁶",
-    "7": "⁷",
-    "8": "⁸",
-    "9": "⁹",
-    "+": "⁺",
-    "-": "⁻",
-    "=": "⁼",
-    "(": "⁽",
-    ")": "⁾",
-    "a": "ᵃ",
-    "b": "ᵇ",
-    "c": "ᶜ",
-    "i": "ⁱ",
-    "n": "ⁿ",
-    "x": "ˣ",
-    "y": "ʸ",
-    "z": "ᶻ",
-}
-
-
-def _to_subscript(text):
-    return "".join(_SUBSCRIPT_MAP.get(ch, ch) for ch in text)
-
-
-def _to_superscript(text):
-    return "".join(_SUPERSCRIPT_MAP.get(ch, ch) for ch in text)
 
 
 def _overbar_text(text):
