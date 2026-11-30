@@ -49,9 +49,12 @@ remove-compat-splits:
 	rm -f data/same_space_group_affine_images_std.json data/same_space_group_affine_images_std.json.gz
 	rm -f data/transformations_hall.json data/transformations_hall.json.gz
 
-schemas:
+# Regenerate every dataset schema. Schemas from an earlier run are removed
+# first and any failure aborts, so a stale schema can never be validated against.
+schemas: check-submodule
 	mkdir -p $(SCHEMA_DIR)
-	@for f in data/*.json data/*.json.gz; do \
+	rm -f $(SCHEMA_DIR)/*.schema.json
+	@set -e; for f in data/*.json data/*.json.gz; do \
 		[ -e "$$f" ] || continue; \
 		name=$$(basename "$$f"); \
 		stem=$${name%.json.gz}; \
@@ -74,10 +77,13 @@ validate: validate-json
 test:
 	PYTHONPATH="$(SRC_DIR)$(if $(PYTHONPATH),:$(PYTHONPATH))" $(PYTHON) -m pytest
 
+# Only this repository's own sources are swept; virtual environments and the
+# schema submodule are left alone.
 clean:
-	find . -name "*.pyc" -print0 | xargs -0 rm -f
-	find . -name "*~" -print0 | xargs -0 rm -f
-	find . -name "__pycache__" -print0 | xargs -0 rm -rf
+	find src tests -name "*.pyc" -print0 | xargs -0 rm -f
+	find src tests -name "*~" -print0 | xargs -0 rm -f
+	find src tests -name "__pycache__" -print0 | xargs -0 rm -rf
+	rm -f ./*~
 	rm -f data/*.json*
 	rm -f data/*.sqlar
 	rm -f $(BUILD_DATA_DIR)/*.json*
