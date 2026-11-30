@@ -646,7 +646,10 @@ def _provider_fields(entrytype: str) -> frozenset[str]:
         _repo_root() / "dependencies" / "schemas" / "httk-schemas" / "defs" / "v0.1" / "properties" / entrytype
     )
     if not provider_dir.is_dir():
-        raise FileNotFoundError("Could not locate httk property definitions at " f"{provider_dir}")
+        raise FileNotFoundError(
+            f"Could not locate httk property definitions at {provider_dir}; "
+            "initialise the schema submodule with 'git submodule update --init --recursive'"
+        )
     return frozenset(path.stem for path in provider_dir.glob("*.json"))
 
 

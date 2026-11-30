@@ -12,7 +12,9 @@ try:
     from httk.core.dataset_loader import write_dataset_sqlar
 except (ImportError, AttributeError) as exc:  # pragma: no cover - optional dependency
     raise ImportError(
-        "sqlar conversion requires httk-core with sqlar support (newer than 2.0.2; not yet released) on Python 3.12+"
+        "SQLar conversion requires an httk-core release that provides "
+        "httk.core.dataset_loader.write_dataset_sqlar; install the optional dependency with "
+        "pip install -e '.[sqlar]', or build only the JSON-LD files with 'make data-json'"
     ) from exc
 
 

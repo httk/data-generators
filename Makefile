@@ -5,6 +5,9 @@ RUN_MODULE := PYTHONPATH="$(SRC_DIR)$(if $(PYTHONPATH),:$(PYTHONPATH))" $(PYTHON
 IT_EDITORIAL_TARGET := src/data_generators/baernighausen_IT_editorial_choices.json
 BUILD_DATA_DIR := build-data
 SCHEMA_DIR := schemas
+# Checked-out httk-schemas definitions (git submodule). They determine the
+# JSON-LD @context of every output and the dataset schemas.
+HTTK_SCHEMA_DEFS := dependencies/schemas/httk-schemas/defs/v0.1
 JSON_ARTIFACTS := \
 	data/symmetry_basics.json.gz \
 	data/spacegroup_symbols.json.gz \
@@ -25,11 +28,19 @@ GENERATOR_SOURCES := $(wildcard src/data_generators/*.py src/data_generators/*.j
 BUILD_JSON_ARTIFACTS := $(addprefix $(BUILD_DATA_DIR)/,point_group_basics.json.gz baernighausen_std.json.gz baernighausen_hall.json.gz backward_lift_criteria_std.json.gz isomorphic_subgroups_std.json.gz isomorphic_subgroups_hall.json.gz continuous_euclidean_normalizer_hall.json.gz continuous_euclidean_normalizer_std.json.gz)
 $(JSON_ARTIFACTS) $(BUILD_JSON_ARTIFACTS) data/spgpinfo_sitesym_orbits_affine.json.gz: $(GENERATOR_SOURCES)
 
-.PHONY: data data-json remove-compat-splits schemas validate test clean format format-check typecheck_pyright typecheck lint
+.PHONY: data data-json remove-compat-splits check-submodule schemas validate validate-json test clean format format-check typecheck_pyright typecheck lint
 
-data-json: remove-compat-splits $(JSON_ARTIFACTS)
+# `data-json` builds the JSON-LD files only; `data` additionally builds their
+# SQLite-archive twins, which needs the `sqlar` extra (httk-core).
+data-json: check-submodule remove-compat-splits $(JSON_ARTIFACTS)
 
 data: data-json $(SQLAR_ARTIFACTS)
+
+check-submodule:
+	@test -d $(HTTK_SCHEMA_DEFS)/properties/spacegroups || { \
+		echo "error: the httk-schemas submodule is not checked out ($(HTTK_SCHEMA_DEFS) is missing)."; \
+		echo "       Run: git submodule update --init --recursive"; \
+		exit 1; }
 
 remove-compat-splits:
 	rm -f data/std_to_hall_entry.json data/std_to_hall_entry.json.gz
@@ -50,8 +61,14 @@ schemas:
 			--schema-base https://schemas.httk.org/defs/v0.1; \
 	done
 
-validate: schemas
+# Release gate for the JSON-LD files: strict dataset schemas, index integrity,
+# and provenance (current sources, dependency versions and input checksums).
+validate-json: schemas
 	$(RUN_MODULE) data_generators.validate_dataset_schemas --check-provenance
+
+# Full release gate: `validate-json` plus the SQLite-archive twins written by
+# `make data`. Fails if the twins or the `sqlar` extra are missing.
+validate: validate-json
 	$(RUN_MODULE) data_generators.validate_sqlar_twins
 
 test:

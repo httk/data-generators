@@ -8,21 +8,81 @@ This repository provides software for generating, validating, and maintaining st
 
 ## Installation
 
-Preferably work in a virtual environment making `pip` or equivalent available.
+Work in a virtual environment with Python 3.11 or newer. The repository uses a
+git submodule (`dependencies/schemas/httk-schemas`, the httk property and
+dataset definitions). The generators read it to build the JSON-LD `@context` of
+every output file, and the validation step checks the data against it, so it
+must be checked out:
 
 ```bash
-git clone https://github.com/httk/data-generators.git
+git clone --recurse-submodules https://github.com/httk/data-generators.git
 cd data-generators
 pip install -e .
 ```
 
+In a clone made without `--recurse-submodules`, run
+`git submodule update --init --recursive` first; `make` stops with that hint
+when the submodule is missing.
+
+The package is used from the source tree (editable install or
+`PYTHONPATH=src`): it locates `pyproject.toml`, the `Makefile` and the schema
+submodule relative to its own source files, so a non-editable install does not
+work.
+
+Optional extras:
+
+| Install | Needed for |
+| --- | --- |
+| `pip install -e .` | all generators, `make data-json`, `make validate-json`, the test suite's imports |
+| `pip install -e '.[sqlar]'` | the `.sqlar` twins: `make data`, `make validate`. Needs an httk-core release with SQLar support, which requires Python 3.12 or newer |
+| `pip install -e '.[dev]'` | `make test`, `make lint`, `make format`, `make typecheck` |
+
 ## Build database files
 
 ```bash
-make data
+make data-json    # the JSON-LD files under data/
+make data         # the same, plus one .sqlar twin per file (needs the sqlar extra)
 ```
-This generates a set of JSON database files.
-On Python 3.11 or without the `sqlar` extra, use `make data-json`.
+
+A full build is expensive: several generators run exhaustive searches on all
+available CPU cores and the complete build takes on the order of hours. Single
+targets can be built on their own, for example
+`make data/spacegroup_symbols.json.gz data/symmetry_basics.json.gz`.
+
+Every generated file records a fingerprint of the generator sources, the
+bundled inputs, the build configuration and the schema definitions. Any change
+to those makes all files stale, both for `make` and for `make validate`.
+
+## Validate and test
+
+```bash
+make validate-json   # schemas, index integrity and provenance of the JSON-LD files
+make validate        # the same, plus JSON/SQLar parity (needs the sqlar extra and the twins)
+make test            # unit tests
+```
+
+`make validate-json` regenerates the dataset schemas under `schemas/` and then
+checks every file in `data/`:
+
+- against a strict structural description of the dataset (closed records,
+  required fields, exact matrix shapes, closed vocabularies, collection sizes),
+  which is written by hand in `src/data_generators/dataset_shapes.py` and is
+  not inferred from the file being checked;
+- against the httk-schemas definitions that the file's JSON-LD context refers
+  to;
+- for index integrity: every entry of `indicies` points at an existing row
+  that carries the key, and no row is missing from an index;
+- for provenance: the file was generated from the current sources, dependency
+  versions and inputs.
+
+A generator that starts to emit a new field fails this check, with a message
+naming the field and its location, until the field is added to
+`dataset_shapes.py`. `make validate` additionally requires the `.sqlar` twins
+and fails when they or the `sqlar` extra are absent; it never passes by
+skipping.
+
+Tests that need generated files are skipped, with the missing path as the
+reason, when `data/` has not been built.
 
 ## Generated output files
 

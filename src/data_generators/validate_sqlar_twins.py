@@ -98,6 +98,11 @@ def _expected_pairs(data_dir: Path):
     sqlar_paths = {path.name.removesuffix(".sqlar"): path for path in data_dir.glob("*.sqlar")}
     if not json_paths:
         raise ValueError(f"No .json.gz datasets found in {data_dir}")
+    if not sqlar_paths:
+        raise ValueError(
+            f"no SQLar twins found in {data_dir}; build them with 'make data' (needs the 'sqlar' extra), "
+            "or validate only the JSON-LD files with 'make validate-json'"
+        )
     missing = sorted(set(json_paths) - set(sqlar_paths))
     orphaned = sorted(set(sqlar_paths) - set(json_paths))
     if missing or orphaned:
@@ -134,8 +139,9 @@ def main() -> int:
         from httk.core.dataset_loader import DatasetLoader
     except (ImportError, AttributeError):
         print(
-            "FAIL: SQLar twin validation requires httk-core with sqlar support "
-            "(newer than 2.0.2; not yet released) on Python 3.12+."
+            "FAIL: SQLar twin validation requires an httk-core release that provides "
+            "httk.core.dataset_loader.DatasetLoader (pip install -e '.[sqlar]'). "
+            "Use 'make validate-json' to validate only the JSON-LD files."
         )
         return 1
 
