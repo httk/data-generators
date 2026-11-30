@@ -973,8 +973,8 @@ def build_spglib_hall_lookup():
 def _short_hm_from_universal(universal_hm, ita):
     """Derive a compact HM symbol from an iterator universal_hm string.
 
-    Like setting_hm_symbol() but operates on the iterator string rather than
-    sgi, and does NOT apply E_GLIDE_RENAMES — giving the old-style a/b name.
+    Operates on the iterator string and does NOT apply E_GLIDE_RENAMES, giving
+    the old-style a/b name.
 
     Example: 'C c c b :1' + ita=68 → 'C c c b'
     """
@@ -1103,20 +1103,6 @@ def _enumerate_conventional_setting_hall_keys(sgi, current_hall_key):
 # ---------------------------------------------------------------------------
 
 
-def _hm_entry_to_ascii(hm_entry):
-    """Normalize iterator HM text to underscore-separated ASCII.
-
-    Examples:
-      "P 1 21/m 1 :1"   -> "P_1_21/m_1"
-      "C c c b"         -> "C_c_c_b"
-    """
-    raw = hm_entry.strip()
-    # Drop origin-choice suffix (":1", ":2", ...) and setting transform suffix.
-    raw = re.sub(r"\s*:\s*\d+\s*$", "", raw)
-    raw = re.sub(r"\s*\([^)]+\)\s*$", "", raw)
-    return re.sub(r"\s+", "_", raw)
-
-
 def _hm_spaced_to_ascii_tokens(hm_spaced):
     """Convert spaced HM tokens to underscore-separated ASCII for hm_to_latex.
 
@@ -1182,63 +1168,15 @@ def _canonical_hm_text(text):
     return "\n".join(normalized_lines).strip()
 
 
-def _build_hm_symbols_for_setting(hall_key, sgi, hm_entry_ascii):
-    """Build short/full/extended HM symbols for one Hall setting.
+def _cctbx_short_hm_ascii(sgi):
+    """Short HM symbol derived from cctbx's setting symbol (underscore ASCII).
 
-    Returns:
-      hm_short, hm_short_ascii,
-      hm_full, hm_full_ascii, hm_extended, hm_extended_ascii
+    Used only as a cross-check of the tabulated short symbol; rhombohedral
+    setting tags (:H/:R) are not part of the symbol and are dropped.
     """
-    del hall_key, hm_entry_ascii
-
-    # cctbx setting symbol in spaced form for the active Hall setting.
-    cctbx_setting_ascii = _normalize_hm_ascii(sgi.type().lookup_symbol())
-
-    # Use cctbx setting symbol as source of full nonstandard HM.
-    hm_full = sgi.type().lookup_symbol()
-    hm_full_ascii = _normalize_hm_ascii(hm_full)
-    hm_full = hm_full_ascii.replace("_", " ")
-
-    # cctbx-derived short symbol from the setting symbol.
-    hm_short_ascii = hm_extended_to_short_ascii(cctbx_setting_ascii, ita=sgi.type().number())
-    special_full_ascii = _special_full_from_short_ascii(hm_short_ascii, sgi.type().number())
-    if special_full_ascii is not None:
-        hm_full_ascii = special_full_ascii
-        hm_full = hm_full_ascii.replace("_", " ")
-    # Keep single spaces between generator tokens in hm_short (OPTIMADE style),
-    # while retaining compact/no-space variants for LaTeX/Unicode fields.
-    hm_short = hm_short_ascii.replace("_", " ")
-
-    # True IUCr extended HM requires explicit enumeration of coexisting symmetry
-    # operations per direction. As an accuracy-first default, use the full symbol.
-    hm_extended_ascii = cctbx_setting_ascii
-    hm_extended = hm_extended_ascii.replace("_", " ")
-    return (
-        hm_short,
-        hm_short_ascii,
-        hm_full,
-        hm_full_ascii,
-        hm_extended,
-        hm_extended_ascii,
-    )
-
-
-def _build_hm_std_for_ita(ita):
-    """Build ITA-standard full and short HM symbols (independent of Hall setting)."""
-    std_sgi = sgtbx.space_group_info(number=int(ita))
-    # Use cctbx ITA-standard setting symbol as source of full standard HM.
-    hm_std_full_ascii = _normalize_hm_ascii(std_sgi.type().lookup_symbol())
-    # For ITA-standard HM, do not carry rhombohedral setting tags (:H/:R).
-    hm_std_full_ascii = re.sub(r"_:[HR]$", "", hm_std_full_ascii)
-    hm_std_short_source_ascii = _normalize_hm_ascii(std_sgi.type().lookup_symbol())
-    hm_std_short_source_ascii = re.sub(r"_:[HR]$", "", hm_std_short_source_ascii)
-    hm_std_short_ascii = hm_extended_to_short_ascii(hm_std_short_source_ascii, ita=int(ita))
-    special_full_ascii = _special_full_from_short_ascii(hm_std_short_ascii, ita)
-    if special_full_ascii is not None:
-        hm_std_full_ascii = special_full_ascii
-    hm_std_full = hm_std_full_ascii.replace("_", " ")
-    hm_std_short = hm_std_short_ascii.replace("_", " ")
-    return hm_std_full, hm_std_full_ascii, hm_std_short, hm_std_short_ascii
+    setting_ascii = _normalize_hm_ascii(sgi.type().lookup_symbol())
+    setting_ascii = re.sub(r"_:[HR]$", "", setting_ascii)
+    return hm_extended_to_short_ascii(setting_ascii, ita=sgi.type().number())
 
 
 def hm_extended_to_short_ascii(hm, ita=None):
@@ -1257,18 +1195,6 @@ def hm_extended_to_short_ascii(hm, ita=None):
     if ita is None or not (ita <= 2 or 143 <= ita <= 167):
         rest = [p for p in rest if p != "1"]
     return "_".join([head] + rest)
-
-
-def _special_full_from_short_ascii(short_ascii, ita):
-    """Return a full HM override for special ITA-standard cases, if needed."""
-    if int(ita) not in {73, 74}:
-        return None
-    parts = short_ascii.split("_")
-    if not parts or parts[0] != "I":
-        return None
-    if any(not token or "/" in token for token in parts[1:]):
-        return None
-    return "_".join([parts[0]] + [f"21/{token}" for token in parts[1:]])
 
 
 def _apply_e_glide_rename_to_ascii(hm_ascii):
@@ -1978,6 +1904,8 @@ def _load_hm_symbols(path):
             "hm_short": str(hm_short),
             "hm_full": str(hm_full),
             "hm_extended": str(hm_extended),
+            "hm_short_std": str(row.get("hm_symbol_short_std", "")),
+            "hm_full_std": str(row.get("hm_symbol_full_std", "")),
         }
         hm_entry = row.get("hm_entry")
         if hm_entry is not None:
@@ -2329,24 +2257,6 @@ def schoenflies_to_cif_ascii(s: str) -> str:
 # ---------------------------------------------------------------------------
 # Short HM symbol for the specific setting loaded
 # ---------------------------------------------------------------------------
-
-
-def setting_hm_symbol(sgi):
-    """Short Hermann-Mauguin symbol for the given space_group_info.
-
-    Same stripping logic as the legacy short_hm_symbol(), but operates on the
-    setting-specific sgi rather than always loading the standard ITA setting.
-    """
-    raw = sgi.type().lookup_symbol()
-    if ":" in raw:
-        raw = raw[: raw.index(":")]
-    ita = sgi.type().number()
-    parts = raw.split()
-    # For non-triclinic / non-trigonal groups, strip standalone "1" entries
-    if not (ita <= 2 or 143 <= ita <= 167):
-        parts = [p for p in parts if p != "1"]
-    symbol = "".join(parts)
-    return E_GLIDE_RENAMES.get(symbol, symbol)
 
 
 # ---------------------------------------------------------------------------
@@ -3338,39 +3248,26 @@ def main():
     hm_std_cache: dict[int, tuple[str, str, str, str]] = {}
     conventional_alias_hall_keys: dict[str, list[str]] = {}
 
-    for idx, (n_c, hm_entry, hall_key, n_c_aliases, all_iter_hms) in enumerate(entries, 1):
+    for idx, (n_c, _iter_hm, hall_key, n_c_aliases, all_iter_hms) in enumerate(entries, 1):
         hall_sym = hall_key.replace("_", " ")
         sgi = sgtbx.space_group_info(symbol=f"Hall: {hall_sym}")
         ita = sgi.type().number()
         hm_symbol_row = hm_symbols_by_nc.get(str(n_c).strip().lower())
         spglib_hall_numbers, spglib_hall, _spglib_international_full = spglib_hall_lookup[hall_key]
-        hm_entry_ascii = _hm_entry_to_ascii(hm_entry)
-        (
-            hm_short,
-            hm_short_ascii,
-            hm_full,
-            hm_full_ascii,
-            hm_extended,
-            hm_extended_ascii,
-        ) = _build_hm_symbols_for_setting(
-            hall_key,
-            sgi,
-            hm_entry_ascii,
-        )
-        if hm_symbol_row is not None:
-            hm_full = hm_symbol_row["hm_full"]
-            hm_extended = hm_symbol_row["hm_extended"]
-        hm_entry_table = (
-            str(hm_symbol_row["hm_entry"])
-            if hm_symbol_row is not None and hm_symbol_row.get("hm_entry") is not None
-            else hm_entry_ascii
-        )
-        (
-            hm_full_std,
-            hm_full_std_ascii,
-            hm_short_std,
-            hm_short_std_ascii,
-        ) = hm_std_cache.setdefault(int(ita), _build_hm_std_for_ita(ita))
+        # Short, full and extended symbols are the tabulated ones; the short
+        # symbol is cross-checked against the one cctbx derives for the setting.
+        hm_short = hm_symbol_row["hm_short"]
+        hm_full = hm_symbol_row["hm_full"]
+        hm_extended = hm_symbol_row["hm_extended"]
+        hm_short_ascii = _normalize_hm_ascii(hm_short)
+        if hm_short_ascii != _cctbx_short_hm_ascii(sgi):
+            raise ValueError(
+                f"Tabulated short symbol {hm_short!r} for {n_c!r} disagrees with cctbx "
+                f"({_cctbx_short_hm_ascii(sgi).replace('_', ' ')!r})"
+            )
+        if hm_symbol_row.get("hm_entry") is None:
+            raise ValueError(f"symbols_source row for {n_c!r} has no hm_entry")
+        hm_entry_table = str(hm_symbol_row["hm_entry"])
 
         print(f"[{idx:3d}/{total}] {hall_key:<32s} ITA {ita:3d}  {hm_short}", flush=True)
 
@@ -3400,20 +3297,14 @@ def main():
             props["hm_cctbx_universal"] = new_universal_hm
 
         hm_short_latex = _hm_text_to_latex(hm_short, stack_fractions=short_stack)
-        hm_short_std_latex = _hm_text_to_latex(hm_short_std, stack_fractions=short_stack)
         hm_full_latex = _hm_text_to_latex(hm_full, stack_fractions=full_stack)
-        hm_full_std_latex = _hm_text_to_latex(hm_full_std, stack_fractions=full_stack)
         hm_extended_latex = _hm_text_to_latex(hm_extended, stack_fractions=extended_stack)
         hall_latex = hall_key_to_latex(hall_key)
         hm_short_unicode = _hm_text_to_unicode(hm_short, stack_fractions=short_stack)
-        hm_short_std_unicode = _hm_text_to_unicode(hm_short_std, stack_fractions=short_stack)
         hm_full_unicode = _hm_text_to_unicode(hm_full, stack_fractions=full_stack)
-        hm_full_std_unicode = _hm_text_to_unicode(hm_full_std, stack_fractions=full_stack)
         hm_extended_unicode = _hm_text_to_unicode(hm_extended, stack_fractions=extended_stack)
         hm_short_html = _hm_text_to_html(hm_short, stack_fractions=short_stack)
-        hm_short_std_html = _hm_text_to_html(hm_short_std, stack_fractions=short_stack)
         hm_full_html = _hm_text_to_html(hm_full, stack_fractions=full_stack)
-        hm_full_std_html = _hm_text_to_html(hm_full_std, stack_fractions=full_stack)
         hm_extended_html = _hm_text_to_html(hm_extended, stack_fractions=extended_stack)
         hall_ascii = hall_key_to_ascii(hall_key)
         hall_html = latex_to_html(hall_latex)
@@ -3436,12 +3327,13 @@ def main():
             "hm_extended_markup": _triplet_markup(hm_extended_latex, hm_extended_unicode, hm_extended_html),
             "hm_full": hm_full,
             "hm_full_markup": _triplet_markup(hm_full_latex, hm_full_unicode, hm_full_html),
-            "hm_full_std": hm_full_std,
-            "hm_full_std_markup": _triplet_markup(hm_full_std_latex, hm_full_std_unicode, hm_full_std_html),
+            # Filled in below, once the reference setting of each type is known.
+            "hm_full_std": None,
+            "hm_full_std_markup": None,
             "hm_short": hm_short,
             "hm_short_markup": _triplet_markup(hm_short_latex, hm_short_unicode, hm_short_html),
-            "hm_short_std": hm_short_std,
-            "hm_short_std_markup": _triplet_markup(hm_short_std_latex, hm_short_std_unicode, hm_short_std_html),
+            "hm_short_std": None,
+            "hm_short_std_markup": None,
             "hall_markup": _string_markup(
                 latex=hall_latex,
                 unicode=latex_to_unicode(hall_latex),
@@ -3454,19 +3346,15 @@ def main():
 
         # Build legacy-alias lists.
         #
-        # Two sources of legacy names, not mutually exclusive:
+        # Two sources of legacy names:
         #
-        # 1. e-glide rename (ITA 5th ed. 2002): applies to SG 39, 41, 64, 67,
-        #    68 (all settings).  We derive the per-entry legacy form from the
-        #    raw cctbx/spglib strings before the rename is applied.
+        # 1. e-glide rename (ITA 5th ed. 2002): SG 39, 41, 64, 67, 68 (all
+        #    settings).  The old extended symbols come from symbols_source.json
+        #    and are added in the alias pass after this loop.
         #
         # 2. Duplicate Hall symbol (SG 68 origin-choice-1 only): the iterator
         #    produces two HM names for the same Hall symbol (e.g. Ccca/Cccb).
         #    all_iter_hms holds both raw iterator strings.
-        #
-        # For SG 68 primary settings both sources apply; the iterator strings
-        # already include the e-glide old name, so we use them as the complete
-        # alias list and avoid duplicating it.
 
         if n_c_aliases:
             # SG 68 duplicate-Hall entries: iterator gives us all old names.
@@ -3476,19 +3364,8 @@ def main():
         else:
             short_aliases = []
             universal_aliases = []
-        full_aliases = []
-        if hm_symbol_row is not None and hm_symbol_row.get("hm_entry_aliases"):
+        if hm_symbol_row.get("hm_entry_aliases"):
             entry["hm_entry_aliases"] = list(hm_symbol_row["hm_entry_aliases"])
-
-        # Temporarily disable legacy cctbx-derived alias injection.
-        # Keep aliases sourced from table-driven/inferred paths only.
-        # if legacy_short_changed:
-        #     short_aliases.append(raw_short_ascii.replace("_", " "))
-        #     universal_aliases.append(old_universal_hm)
-        # if legacy_full_changed:
-        #     full_aliases.append(raw_full_ascii.replace("_", " "))
-        # elif legacy_short_changed and hm_full_ascii == hm_short_ascii:
-        #     full_aliases.append(raw_short_ascii.replace("_", " "))
         if n_c_aliases:
             entry["setting_alias_wyckoff_letters"] = _setting_alias_wyckoff_letters(
                 hall_key, n_c, n_c_aliases, entry.get("hm_entry_aliases", [])
@@ -3498,10 +3375,6 @@ def main():
             entry["hm_short_aliases"] = short_aliases
             short_alias_triplets = [_hm_symbol_triplet(s, stack_fractions=False) for s in short_aliases]
             entry["hm_short_aliases_markup"] = _triplets_markup_list(short_alias_triplets)
-        if full_aliases:
-            entry["hm_full_aliases"] = full_aliases
-            full_alias_triplets = [_hm_symbol_triplet(s, stack_fractions=full_stack) for s in full_aliases]
-            entry["hm_full_aliases_markup"] = _triplets_markup_list(full_alias_triplets)
         if universal_aliases:
             entry["hm_extended_aliases"] = universal_aliases
             entry["hm_extended_aliases_markup"] = _triplets_markup_list(
@@ -3536,34 +3409,39 @@ def main():
 
         output[hall_key] = entry
 
-    tabulated_std_by_ita = {}
+    # Standard-setting symbols: the short and full symbol of the reference
+    # setting of each space-group type (not the first row of the type in
+    # symbols_source.json, which for monoclinic groups is unique axis a).
+    std_symbols_by_ita = {}
     for entry in output.values():
         if not entry.get("is_reference_setting"):
             continue
         ita = int(entry["it_number"])
-        ita_rows = hm_symbols_by_ita.get(ita, [])
-        if not ita_rows:
-            continue
-        tabulated_std_by_ita[ita] = {
-            "hm_short": ita_rows[0]["hm_short"],
-            "hm_full": ita_rows[0]["hm_full"],
-        }
+        if ita in std_symbols_by_ita:
+            raise RuntimeError(f"Multiple reference settings for IT {ita}")
+        std_symbols_by_ita[ita] = {"hm_short": entry["hm_short"], "hm_full": entry["hm_full"]}
+    for row in (row for rows in hm_symbols_by_ita.values() for row in rows):
+        std = std_symbols_by_ita[int(row["n:c"].split(":", 1)[0])]
+        if (row["hm_short_std"], row["hm_full_std"]) != (std["hm_short"], std["hm_full"]):
+            raise ValueError(
+                f"symbols_source standard symbols for {row['n:c']!r} "
+                f"({row['hm_short_std']!r}, {row['hm_full_std']!r}) disagree with the reference setting "
+                f"({std['hm_short']!r}, {std['hm_full']!r})"
+            )
 
     for entry in output.values():
-        tabulated_std = tabulated_std_by_ita.get(int(entry["it_number"]))
-        if tabulated_std is None:
-            continue
+        std = std_symbols_by_ita[int(entry["it_number"])]
         crystal_system = str(entry.get("crystal_system", "")).strip().lower()
         _set_hm_text_triplet(
             entry,
             "hm_short_std",
-            tabulated_std["hm_short"],
+            std["hm_short"],
             stack_fractions=False,
         )
         _set_hm_text_triplet(
             entry,
             "hm_full_std",
-            tabulated_std["hm_full"],
+            std["hm_full"],
             stack_fractions=crystal_system in {"monoclinic", "orthorhombic"},
         )
 
@@ -3591,13 +3469,10 @@ def main():
                     )
                 )
 
-            extended_first_line = tabulated_row["hm_extended"].splitlines()[0].strip()
-            if extended_first_line:
-                # Only orthorhombic ITA settings (16-74) use the extended
-                # first line as an expected short-symbol alias.
-                if 16 <= int(entry["it_number"]) <= 74:
-                    short_alias_triplets.append(_hm_symbol_triplet(extended_first_line, stack_fractions=False))
-                full_alias_triplets.append(_hm_symbol_triplet(extended_first_line, stack_fractions=full_stack))
+            # The first line of an extended symbol is deliberately not added as
+            # an alias: it is either the short/full symbol itself or, where the
+            # table lists another coset representative first (F -4 3 n for
+            # No. 219, I 4 c c for No. 108), not a symbol of the group at all.
 
         primary_short = _canonical_hm_text(entry["hm_short"])
         primary_full = _canonical_hm_text(entry["hm_full"])
