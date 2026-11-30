@@ -593,7 +593,6 @@ TRANSFORMATIONS_PER_IT_NUMBER: Schema = obj(
         "baernighausen": BAERNIGHAUSEN_STD,
         "backward_lift_criteria": BACKWARD_LIFT_CRITERIA,
         "isomorphic_subgroups": ISOMORPHIC_SUBGROUPS,
-        "same_space_group_affine_images_std": SAME_SPACE_GROUP_AFFINE_IMAGES,
         "continuous_normalizer": CONTINUOUS_NORMALIZER,
         "orthogonal_affine_normalizer": ORTHOGONAL_AFFINE_NORMALIZER,
         "affine_normalizer": AFFINE_NORMALIZER,

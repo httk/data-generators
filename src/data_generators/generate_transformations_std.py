@@ -12,7 +12,6 @@ Output shape:
             "baernighausen": [ ... ],
             "backward_lift_criteria": [ ... ],
             "isomorphic_subgroups": { ... },
-            "same_space_group_affine_images_std": { ... },
             "continuous_normalizer": { ... },
             "orthogonal_affine_normalizer": { ... },
             "affine_normalizer": { ... }
@@ -23,6 +22,9 @@ Output shape:
         "index_it_number_to_transformations_per_it_number": { ... }
       }
     }
+
+The same-space-group affine images are not part of this file; see
+``generate_same_space_group_affine_images_std.py``.
 """
 
 from __future__ import annotations
@@ -40,9 +42,6 @@ from data_generators.json_io import (
     resolve_output_path,
     std_to_hall_from_symmetry_basics,
     write_jsonld_collections,
-)
-from data_generators.same_space_group_affine_images_std import (
-    build_same_space_group_affine_images_std,
 )
 
 
@@ -154,11 +153,6 @@ def main():
     per_hall = _transformations_by_hall(transformations_hm_entry)
     hall_orthogonal_affine = {hall: payload["orthogonal_affine_normalizer"] for hall, payload in per_hall.items()}
     hall_affine = {hall: payload["affine_normalizer"] for hall, payload in per_hall.items()}
-    same_space_group_affine_images_std = build_same_space_group_affine_images_std(
-        transformations_hm_entry,
-        isomorphic_subgroups_std,
-        std_to_hall,
-    )
 
     all_it = set()
     all_it.update(str(k) for k in baernighausen_std)
@@ -192,9 +186,6 @@ def main():
                     "target_it_number",
                 ),
                 "isomorphic_subgroups": normalize_affine_tree(isomorphic_subgroups_std.get(ita, {})),
-                "same_space_group_affine_images_std": normalize_affine_tree(
-                    same_space_group_affine_images_std.get(ita, {})
-                ),
                 "continuous_normalizer": continuous_std.get(ita, {}),
                 "orthogonal_affine_normalizer": orthogonal_affine,
                 "affine_normalizer": affine,
@@ -222,8 +213,7 @@ def main():
         ensure_ascii=False,
         description=(
             "IT-number keyed standard-setting transformation records. This is a composed dataset derived from the "
-            "canonical standard-setting concern datasets, normalizer projections, and same-space-group "
-            "affine-image relationships."
+            "canonical standard-setting concern datasets and normalizer projections."
         ),
     )
     print(f"Wrote {out_path} ({len(ordered_itas)} IT entries)", flush=True)

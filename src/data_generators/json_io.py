@@ -440,8 +440,8 @@ _DATASET_METADATA = {
             "IT-number keyed standard-setting transformation records under "
             "transformations_per_it_number. Each IT-number record contains "
             "baernighausen, backward_lift_criteria, isomorphic_subgroups, "
-            "same_space_group_affine_images_std, continuous_normalizer, "
-            "orthogonal_affine_normalizer, and affine_normalizer sections."
+            "continuous_normalizer, orthogonal_affine_normalizer, and "
+            "affine_normalizer sections."
         ),
         ("cctbx",),
     ),
@@ -564,7 +564,6 @@ _SCOPED_COLLECTION_FIELDS = {
         "baernighausen",
         "backward_lift_criteria",
         "isomorphic_subgroups",
-        "same_space_group_affine_images_std",
         "continuous_normalizer",
         "orthogonal_affine_normalizer",
         "affine_normalizer",

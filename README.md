@@ -837,16 +837,13 @@ Per-space-group-type aggregation in standard settings.
 
 Record fields: `it_number`, then `baernighausen`, `backward_lift_criteria`,
 `isomorphic_subgroups` and `continuous_normalizer` (the content of the four
-standard-setting files above), `orthogonal_affine_normalizer` and
+standard-setting files above), and `orthogonal_affine_normalizer` and
 `affine_normalizer` (as in `transformations_hm_entry`, for the standard
-setting), and `same_space_group_affine_images_std`: an object with
-`it_number`, `hall` and `affine_images`, a list of records with an
-`affine_transformation` each.
-An affine image is a transformation X with X⁻¹GX ⊆ G for the standard setting
-G: the products of the Euclidean-normalizer operations of
-`transformations_hm_entry` with the isomorphic-subgroup transformations. The
-entries are unique modulo the full translation lattice of G, centring
-translations included.
+setting).
+
+The same-space-group affine images, which earlier builds carried in every
+record of this file as `same_space_group_affine_images_std`, are no longer
+part of it. They are published in the two files described next.
 
 ### `data/same_space_group_affine_images_std.json.gz` and `data/same_space_group_affine_images_triclinic_std.json.gz`
 
@@ -909,9 +906,11 @@ The composed files contain no independent content, with one exception of
 form: the `euclidean_normalizer` operation list in `transformations_hm_entry`
 is expanded from cctbx in the composed generator. Its content equals the space
 group plus the `is_orthogonal` cosets of the canonical
-`affine_normalizer_cosets` file, which the validators check.
-`same_space_group_affine_images_std` in `transformations_std` is derived from
-that list and the isomorphic-subgroup table.
+`affine_normalizer_cosets` file, which the validators check. The two
+affine-image files are derived from the same normalizer, recomputed from cctbx
+for the reference settings, and from the isomorphic-subgroup table; they are
+built from the canonical inputs directly and do not read the other composed
+files.
 
 The dependency order of the build is in the `Makefile`. The standard-setting
 and per-setting continuous-normalizer tables are both derived from the same

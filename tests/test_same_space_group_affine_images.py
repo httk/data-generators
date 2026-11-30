@@ -203,3 +203,12 @@ def test_generated_files_hold_disjoint_complete_it_ranges():
             assert section["it_number"] == row["it_number"]
             keys = [_key(image) for image in section["affine_images"]]
             assert len(set(keys)) == len(keys) > 0
+
+
+def test_the_composed_std_file_no_longer_carries_the_images():
+    shape, _ = dataset_shapes.COLLECTION_SHAPES["transformations_per_it_number"]
+    assert generator.FIELD not in shape["properties"]
+    assert generator.FIELD not in json_io._SCOPED_COLLECTION_FIELDS["transformations_per_it_number"]
+    composed = load_generated("data/transformations_std.json.gz")
+    for row in composed["data"]["transformations_per_it_number"]:
+        assert generator.FIELD not in row
