@@ -404,6 +404,9 @@ Record fields:
   - `subgroup_type`: `t` (translationengleiche) or `k` (klassengleiche).
   - `k_subtype`: `loss_of_centering_translation` or `enlarged_unit_cell` for
     `k` subgroups, otherwise `null`.
+  - `n_subgroup_conjugacy_classes`: the number of conjugacy classes, under G,
+    of maximal subgroups of that type, index and kind. It is the number of
+    `baernighausen_std` transforms published for the relation.
 
 The table lists every (subgroup type, index, kind) that occurs among the
 maximal subgroups of a space-group type: all translationengleiche maximal
@@ -564,7 +567,8 @@ and `transforms`, a list of records:
 
 There is one transform per conjugacy class of maximal subgroups of each
 (G, H, index); transforms of the same target are ordered by (`index`,
-`conjugacy_class`). Two subgroups are in the same class exactly when one is the
+`conjugacy_class`), and their number equals `n_subgroup_conjugacy_classes` of
+the relation. Two subgroups are in the same class exactly when one is the
 image of the other under an operation of G (lattice translations included).
 Every maximal subgroup of G is therefore obtained by conjugating exactly one
 listed subgroup with an operation of G. For example, Pnma has two classes of

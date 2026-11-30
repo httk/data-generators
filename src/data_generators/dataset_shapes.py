@@ -516,6 +516,8 @@ MAXIMAL_SUBGROUP_RELATIONS: Schema = obj(
                     "subgroup_type": SUBGROUP_TYPE,
                     "k_subtype": K_SUBTYPE,
                     "subgroup_it_number": IT_NUMBER,
+                    # Conjugacy classes (under the supergroup) of maximal subgroups of this type and index.
+                    "n_subgroup_conjugacy_classes": POSITIVE,
                 }
             ),
             min_items=1,

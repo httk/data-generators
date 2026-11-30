@@ -27,7 +27,8 @@ Output format:
           "it_number": <subgroup IT number>,
           "index": <subgroup index>,
           "subgroup_type": "t" | "k",
-          "k_subtype": null | "loss_of_centering_translation" | "enlarged_unit_cell"
+          "k_subtype": null | "loss_of_centering_translation" | "enlarged_unit_cell",
+          "n_subgroup_conjugacy_classes": <number of conjugacy classes of such subgroups>
         }
       ],
       ...
@@ -121,25 +122,45 @@ def maximal_subgroup_relation_details(parent_number):
     classes under the parent group, and one representative per class is
     classified (the type is a class invariant).  The conjugation step also
     checks that the enumeration is closed under conjugation by the parent.
+
+    Each relation carries ``n_subgroup_conjugacy_classes``, the number of
+    conjugacy classes (under the parent group) of maximal subgroups of that
+    type and index.  It equals the number of Bärnighausen records published
+    for the relation.
     """
     parent = ParentGroup.from_it_number(int(parent_number))
     subgroups = parent.maximal_subgroups(_MAXIMAL_INDEX_SET)
     labels = conjugation_orbits(subgroups, parent.conjugation_generators())
-    type_of_class: dict[int, int] = {}
-    found = set()
+    relation_of_class: dict[int, tuple[int, int, str, str | None]] = {}
     for label, subgroup in zip(labels, subgroups):
-        number = type_of_class.get(label)
-        if number is None:
-            # classify_subgroup raises if the subgroup cannot be classified.
-            number = type_of_class[label] = int(classify_subgroup(subgroup))
+        if label in relation_of_class:
+            continue
+        # classify_subgroup raises if the subgroup cannot be classified.
+        number = int(classify_subgroup(subgroup))
         kind = subgroup_kind(parent.as_subgroup, subgroup)
         if kind not in ("t", "k"):
             raise RuntimeError(f"SG {parent_number}: maximal subgroup is neither translationengleich nor klassengleich")
         index = int(subgroup_index(parent.as_subgroup, subgroup))
-        found.add((number, index, kind, _k_subtype(parent_number, number, index) if kind == "k" else None))
+        relation_of_class[label] = (
+            number,
+            index,
+            kind,
+            _k_subtype(parent_number, number, index) if kind == "k" else None,
+        )
+    n_classes: dict[tuple[int, int, str, str | None], int] = {}
+    for relation in relation_of_class.values():
+        n_classes[relation] = n_classes.get(relation, 0) + 1
     return [
-        {"it_number": number, "index": index, "subgroup_type": kind, "k_subtype": k_subtype}
-        for number, index, kind, k_subtype in sorted(found, key=lambda item: (item[0], item[1], item[2], item[3] or ""))
+        {
+            "it_number": number,
+            "index": index,
+            "subgroup_type": kind,
+            "k_subtype": k_subtype,
+            "n_subgroup_conjugacy_classes": n_classes[(number, index, kind, k_subtype)],
+        }
+        for number, index, kind, k_subtype in sorted(
+            n_classes, key=lambda item: (item[0], item[1], item[2], item[3] or "")
+        )
     ]
 
 

@@ -152,6 +152,17 @@ def test_classes_are_conjugacy_classes_under_the_supergroup(from_sg, to_sg, inde
         assert record['n_conjugate_subgroups'] == labels.count(label_of[subgroup])
 
 
+def test_relation_table_counts_the_conjugacy_classes():
+    by_key = {(r['it_number'], r['index']): r for r in maximal_subgroup_relation_details(62)}
+    assert by_key[(14, 2)]['n_subgroup_conjugacy_classes'] == 2
+    by_key = {(r['it_number'], r['index']): r for r in maximal_subgroup_relation_details(47)}
+    assert by_key[(25, 2)]['n_subgroup_conjugacy_classes'] == 3
+    for from_sg, relations in ((62, None), (47, None)):
+        for relation in maximal_subgroup_relation_details(from_sg):
+            records = bh.baernighausen_step(from_sg, relation['it_number'], indices=[relation['index']])
+            assert len(records) == relation['n_subgroup_conjugacy_classes'], (from_sg, relation)
+
+
 def test_editorial_choices_are_explicit_and_order_independent():
     assert bh._IT_EDITORIAL_CHOICE_RANKS == {}
     assert len(bh._IT_EDITORIAL_HINTS) > 500

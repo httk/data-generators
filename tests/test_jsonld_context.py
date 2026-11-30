@@ -48,6 +48,9 @@ FIELDS_WITHOUT_HTTK_DEFINITION: dict[str, set[str]] = {
         "baernighausen.transforms.conjugacy_class",
         "baernighausen.transforms.n_conjugate_subgroups",
     },
+    "maximal_subgroup_relations": {
+        "relations.n_subgroup_conjugacy_classes",
+    },
     "spacegroup_setting_transforms": {
         "aliases",
         "transform_convention",
