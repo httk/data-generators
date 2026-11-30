@@ -433,7 +433,12 @@ Record fields:
   part is a signed permutation matrix in reference-setting axes.
 - `affine_normalizer_cosets`: coset representatives whose linear part is a
   unimodular integer matrix within the search bounds.
-- `n_orthogonal_cosets`, `n_cosets`: lengths of those two lists.
+- `n_orthogonal_cosets`, `n_cosets`: lengths of those two lists, i.e. the
+  number of listed representatives.
+- `n_distinct_orthogonal_cosets`, `n_distinct_cosets`: the number of cosets in
+  those two lists (distinct `coset_id` values). They are smaller than the
+  lengths wherever a coset is listed with more than one representative, see
+  below.
 - `candidate_sets`: how each list was searched, per list: `candidate_set`,
   `search_hall_entry` (the reference setting in which the search was done),
   `n_linear_candidates`, `n_raw_candidates`,
@@ -441,31 +446,52 @@ Record fields:
   description of the filter) and, for the bounded search, `bounds` (`det_abs`,
   `max_abs_linear_entry`, `basis`).
 
-Each coset record has `affine_transformation` (with `xyz`, `det`,
+Each coset record has `coset_id`, `affine_transformation` (with `xyz`, `det`,
 `is_orthogonal`) and `compatible_systems`, the reference-setting metric
-families (transported to the Hall basis of the record) that the operation
-preserves; each test preserves every tensor of the family, including
-unconstrained cross terms. `is_orthogonal` on a coset means that it preserves
-the general metric of the group's own crystal system: the cosets flagged
-`is_orthogonal`, together with the group, are the generic-metric Euclidean
-normalizer.
+families (transported to the Hall basis of the record) that the stored
+operation itself preserves; each test preserves every tensor of the family,
+including unconstrained cross terms. `is_orthogonal` means that the operation
+preserves the general metric of the group's own crystal system; it is the same
+for every representative of a coset, and the cosets flagged `is_orthogonal`,
+together with the group, are the generic-metric Euclidean normalizer.
 
 What the lists contain:
 
-- One representative per non-trivial coset of the affine normalizer modulo
-  the space group *and* the continuous normalizer translations. A pure
-  rotation is therefore not listed for a polar group whose own screw or glide
-  operation has the same linear part (P2₁ lists the same cosets as P2).
+- The non-trivial cosets of the affine normalizer modulo the space group *and*
+  the continuous normalizer translations. A pure rotation is therefore not
+  listed for a polar group whose own screw or glide operation has the same
+  linear part (P2₁ lists the same cosets as P2).
+- `coset_id` identifies the coset: two records of a Hall entry have the same
+  `coset_id` exactly when they differ by an operation of the group and a
+  continuous shift. It is the zero-based position of the coset in
+  `affine_normalizer_cosets`; `orthogonal_affine_normalizer_cosets` uses the
+  same identifiers, and so do all settings of a space-group type. Both lists
+  are ordered by `coset_id`.
+- Usually a coset has one record. The elements of a coset have different
+  linear parts (the listed one times the point operations), and these can
+  preserve different metric families: for P3 the pure translation
+  `x+1/3,y+2/3,z` preserves all seven families, the threefold rotation with
+  the same translation only the trigonal and hexagonal ones. A coset is
+  therefore listed with as many representatives as are needed for every
+  family preserved by *some* element of the coset to appear in the
+  `compatible_systems` of a listed element that preserves it. The first
+  record of a coset is the element preserving the most families; a further
+  record is added only for a family that no earlier record of the coset
+  advertises (for example P4 lists 11 records for 7 cosets, because no single
+  element of four of its cosets preserves both the orthorhombic and the
+  hexagonal family). To use one operation per coset take the first record of
+  each `coset_id`; when filtering on a target family take, per `coset_id`,
+  the first record that lists it.
 - The search is done once per space-group type, in the reference setting, over
   unimodular integer linear parts with entries in {-1, 0, 1}. Other settings
   list the conjugates through the published setting transform
-  (`spacegroup_setting_transforms`), so all settings of a type have the same
-  cosets, counts and annotations, and "reference-setting axes" always means
-  the axes reached through that published transform. A Hall entry with two
-  setting labels (the three origin-choice-1 entries of space group 68) is
-  transported with the transform of its primary label; the transform of the
-  other label gives the same cosets and annotations, with another
-  representative of three of the seven cosets.
+  (`spacegroup_setting_transforms`), record by record, so all settings of a
+  type have the same cosets, counts and annotations, and "reference-setting
+  axes" always means the axes reached through that published transform. A
+  Hall entry with two setting labels (the three origin-choice-1 entries of
+  space group 68) is transported with the transform of its primary label; the
+  transform of the other label gives the same cosets and annotations, with
+  another representative of three of the seven cosets.
 - Only cosets containing an operation that preserves at least one of the seven
   reference metric families (triclinic to cubic, in reference-setting axes)
   are listed. The listed set is exactly the cosets with a linear part in the
@@ -473,8 +499,9 @@ What the lists contain:
   higher symmetry this is the complete affine normalizer.
 - For triclinic and monoclinic groups the affine normalizer is infinite and
   the other cosets are omitted. `n_coset_representatives_before_metric_filter`
-  is the number found by the bounded search before the filter; `n_cosets` and
-  `n_orthogonal_cosets` count what is listed. Special-metric symmetries of a
+  is the number of cosets found by the bounded search before the filter;
+  `n_distinct_cosets` and `n_distinct_orthogonal_cosets` count the cosets that
+  are listed. Special-metric symmetries of a
   monoclinic or triclinic lattice that are not a reference family in reference
   axes (for example a = c) are absent, or labelled only with a higher family
   they happen to preserve.
@@ -663,7 +690,8 @@ Record fields:
   `spacegroup_setting_transforms` for this setting (without `hm_entry`).
 - `orthogonal_affine_normalizer`, `affine_normalizer`: the two coset lists of
   `affine_normalizer_cosets`, each with `normalizer_kind`, `representation`,
-  `candidate_set`, `search_hall_entry`, `n_symops` (the number listed),
+  `candidate_set`, `search_hall_entry`, `n_symops` (the number of records
+  listed), `n_distinct_cosets` (the number of cosets among them),
   `n_linear_parts`, `n_raw_candidates`, `n_coset_representatives` and
   `n_coset_representatives_before_metric_filter` (both the number found before
   the metric filter), `metric_filter`, `bounds` and `symops` (coset records

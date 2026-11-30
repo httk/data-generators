@@ -5,12 +5,35 @@ Definition of the table
 -----------------------
 Let ``T_cont`` be the continuous translations of the normalizer (the common
 fixed space of the point group; published separately as the continuous
-normalizer).  For each Hall entry the table lists one representative for
-every non-trivial coset of ``G * T_cont`` in the part of the affine
-normalizer ``N_A(G)`` described below.  Two listed operations are therefore
-never related by an operation of ``G`` combined with a continuous shift, and
-no listed operation is itself such a product (a pure twofold rotation of
-``P 1 21 1`` is the screw times a shift along ``b`` and is *not* listed).
+normalizer).  For each Hall entry the table covers every non-trivial coset of
+``G * T_cont`` in the part of the affine normalizer ``N_A(G)`` described
+below.  No listed operation lies in ``G * T_cont`` itself (a pure twofold
+rotation of ``P 1 21 1`` is the screw times a shift along ``b`` and is *not*
+listed).  Every listed record carries ``coset_id``: two records have the same
+``coset_id`` exactly when they are related by an operation of ``G`` combined
+with a continuous shift, i.e. when they represent the same coset.
+
+Metric witnesses
+----------------
+``compatible_systems`` is a statement about the stored matrix: it names every
+reference metric family that this very linear part preserves.  The elements
+of one coset have the linear parts ``R W`` (``W`` running over the point
+group), and these can preserve different families; for ``P 3`` the pure
+translation ``x+1/3, y+2/3, z`` preserves all seven families while the
+threefold rotation with the same translation, which is in the same coset,
+preserves only the trigonal and hexagonal ones.  A coset is therefore listed
+with as many representatives ("witnesses") as are needed for every family
+preserved by *some* element of the coset to be advertised by a listed
+element that preserves it:
+
+- the first witness of a coset is the element preserving the most families
+  (ties: the element met first by the search, then group-operation order);
+- a further witness is added only while it advertises a family that no
+  earlier witness of the coset does, so most cosets have exactly one record.
+
+A consumer that needs one operation per coset takes the first record of each
+``coset_id``; a consumer that filters on a target family takes, per
+``coset_id``, the first record advertising that family.
 
 Which normalizer elements are covered
 -------------------------------------
@@ -23,7 +46,7 @@ the representative and ``compatible_systems`` names the families it
 preserves.  Every matrix preserving one of these families is a signed
 permutation matrix or an element of the hexagonal holohedry in hexagonal
 axes, and all of those have entries in ``{-1, 0, 1}``.  The listed set is
-therefore exactly
+of cosets is therefore exactly
 
     the cosets of ``N_A(G)`` modulo ``G * T_cont`` that contain an operation
     whose linear part is an isometry of the cubic or of the hexagonal
@@ -44,12 +67,19 @@ preserve (``cubic`` for the ``a <-> c`` exchange).
 Two sets are published per Hall entry:
 
 - ``orthogonal_affine_normalizer_cosets``: signed-permutation linear parts in
-  reference-setting axes;
+  reference-setting axes (cosets containing such an element; witnesses are
+  chosen among the signed-permutation elements only);
 - ``affine_normalizer_cosets``: the full set described above.
 
+``coset_id`` is the zero-based position of the coset in the full list; the
+orthogonal list uses the same identifiers, and so do all settings of a
+space-group type (a setting lists, record by record, the conjugates of the
+reference setting's records).  Both lists are ordered by ``coset_id``.
+
 ``is_orthogonal`` is true when the operation preserves the general metric of
-the group's own crystal system; those cosets together with ``G`` form the
-generic-metric Euclidean normalizer modulo ``T_cont``.
+the group's own crystal system; it is a property of the coset (equal for all
+its witnesses), and those cosets together with ``G`` form the generic-metric
+Euclidean normalizer modulo ``T_cont``.
 
 Setting covariance
 ------------------
@@ -79,6 +109,8 @@ Output shape
         "affine_normalizer_cosets": [...],
         "n_orthogonal_cosets": <int>,
         "n_cosets": <int>,
+        "n_distinct_orthogonal_cosets": <int>,
+        "n_distinct_cosets": <int>,
         "candidate_sets": {...}
       },
       ...
@@ -91,7 +123,11 @@ Output shape
   }
 }
 
-``n_cosets`` and ``n_orthogonal_cosets`` count the listed representatives.
+``n_cosets`` and ``n_orthogonal_cosets`` are the lengths of the two lists,
+i.e. they count listed representatives (witnesses).  ``n_distinct_cosets`` and
+``n_distinct_orthogonal_cosets`` count the cosets (distinct ``coset_id``
+values) in the two lists; they are smaller wherever a coset needs more than
+one witness.
 
 All matrix/vector entries are exact strings (integers or fractions such as
 "1/2") to preserve round-tripping.
@@ -870,6 +906,63 @@ def _coset_record(R, t, systems: list[str], crystal_system: str | None, is_ortho
     )
 
 
+def _coset_members(
+    R: np.ndarray,
+    t: np.ndarray,
+    ops: list[tuple[np.ndarray, np.ndarray]],
+) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Elements ``n g`` of the coset of ``n = (R, t)``, one per linear part, ``n`` itself first.
+
+    The linear parts of a coset of ``G * T_cont`` are ``R W`` for the point
+    operations ``W``; elements sharing a linear part differ by a translation of
+    ``G`` or a continuous shift, which is irrelevant for metric compatibility.
+    Group operations are taken in their cctbx order.
+    """
+    members = [(R, t)]
+    seen = {tuple(int(value) for value in R.ravel())}
+    for R_g, t_g in ops:
+        R_alt, t_alt = _affine_compose(R, t, R_g, t_g)
+        linear = tuple(int(value) for value in R_alt.ravel())
+        if linear not in seen:
+            seen.add(linear)
+            members.append((R_alt, t_alt))
+    return members
+
+
+def _metric_witnesses(
+    members: list[tuple[np.ndarray, np.ndarray]],
+    allowed_linear_parts: set[tuple[int, ...]],
+    to_reference=None,
+) -> list[tuple[np.ndarray, np.ndarray, list[str]]]:
+    """Choose the representatives ("witnesses") that are listed for one coset.
+
+    Every member is labelled with the metric families its own linear part
+    preserves.  Witnesses are then chosen greedily so that each family
+    preserved by some member is advertised by a listed member that preserves
+    it: first the member with the most families, then, while a family is still
+    uncovered, the member covering the most uncovered families.  Ties go to
+    the earlier member, so the element found by the search is kept whenever it
+    is as good as any other.  Only members whose linear part belongs to the
+    searched candidate set are eligible.  An empty result means that no
+    eligible member preserves a reference metric family (the coset is
+    filtered out).
+    """
+    labelled = []
+    for R, t in members:
+        if tuple(int(value) for value in R.ravel()) not in allowed_linear_parts:
+            continue
+        systems = _compatible_crystal_systems(R, to_reference)
+        if systems:
+            labelled.append((R, t, systems))
+    uncovered = {system for _R, _t, systems in labelled for system in systems}
+    witnesses = []
+    while uncovered:
+        best = max(labelled, key=lambda member: len(uncovered.intersection(member[2])))
+        witnesses.append(best)
+        uncovered.difference_update(best[2])
+    return witnesses
+
+
 def _coset_payload_for_candidates(
     ops: list[tuple[np.ndarray, np.ndarray]],
     pg_set: set[tuple[int, ...]],
@@ -877,34 +970,64 @@ def _coset_payload_for_candidates(
     candidate_linear_parts: list[np.ndarray],
     to_reference=None,
     crystal_system=None,
-) -> tuple[list[dict], int, int]:
+) -> tuple[list[tuple[tuple, list[dict]]], int, int]:
+    """Search one candidate set and return its metric-filtered cosets.
+
+    The result is ``(cosets, n_raw, n_before_filter)``.  ``cosets`` is a list
+    of ``(coset_key, witness_records)``, sorted by the ``xyz`` of the first
+    witness; ``coset_key`` identifies the coset of ``G * T_cont`` independently
+    of the candidate set that found it.
+    """
     all_elements = _find_all_normalizer_elements(ops, pg_set, by_rot, candidate_linear_parts)
     representatives = _select_coset_representatives(all_elements, ops, by_rot)
+    key = _coset_key_function(ops, by_rot)
+    allowed = {tuple(int(value) for value in R.ravel()) for R in candidate_linear_parts}
 
-    coset_reps = []
+    cosets = []
     for R, t in representatives:
-        systems = _compatible_crystal_systems(R, to_reference)
-        if not systems:
-            # The filter is a property of the coset, not of the element the
-            # search happened to meet first: keep the coset if any of its
-            # elements preserves a reference metric family.
-            for R_g, t_g in ops:
-                R_alt, t_alt = _affine_compose(R, t, R_g, t_g)
-                systems = _compatible_crystal_systems(R_alt, to_reference)
-                if systems:
-                    R, t = R_alt, t_alt
-                    break
-        if not systems:
+        witnesses = _metric_witnesses(_coset_members(R, t, ops), allowed, to_reference)
+        if not witnesses:
+            # The filter is a property of the coset: it is dropped only when
+            # none of its elements preserves a reference metric family.
             continue
-        coset_reps.append(_coset_record(R, t, systems, crystal_system))
+        coset_key = min(key(*_affine_compose(R, t, R_g, t_g)) for R_g, t_g in ops)
+        records = [_coset_record(R_w, t_w, systems, crystal_system) for R_w, t_w, systems in witnesses]
+        if len({record["affine_transformation"]["is_orthogonal"] for record in records}) != 1:
+            raise ValueError("is_orthogonal must not depend on the representative of a coset")
+        cosets.append((coset_key, records))
 
-    coset_reps.sort(key=lambda c: c["affine_transformation"]["xyz"])
-    return coset_reps, len(all_elements), len(representatives)
+    cosets.sort(key=lambda item: item[1][0]["affine_transformation"]["xyz"])
+    return cosets, len(all_elements), len(representatives)
+
+
+def _number_cosets(
+    orthogonal: list[tuple[tuple, list[dict]]],
+    full: list[tuple[tuple, list[dict]]],
+) -> tuple[list[dict], list[dict]]:
+    """Attach ``coset_id`` (position of the coset in the full list) to the records of both lists."""
+    coset_ids = {coset_key: index for index, (coset_key, _records) in enumerate(full)}
+    if len(coset_ids) != len(full):
+        raise ValueError("The bounded search listed a coset twice")
+    out = []
+    for cosets in (orthogonal, full):
+        records: list[dict] = []
+        for coset_key, witnesses in sorted(cosets, key=lambda item: coset_ids.get(item[0], -1)):
+            if coset_key not in coset_ids:
+                raise ValueError("A coset of the signed-permutation search is missing from the bounded search")
+            records.extend({"coset_id": coset_ids[coset_key], **record} for record in witnesses)
+        out.append(records)
+    return out[0], out[1]
+
+
+def _n_distinct_cosets(records: list[dict]) -> int:
+    return len({record["coset_id"] for record in records})
 
 
 _METRIC_FILTER_NOTE = (
     "Listed representatives preserve at least one of the seven reference metric families "
-    "in reference-setting axes (see compatible_systems); cosets without such an operation are omitted."
+    "in reference-setting axes (see compatible_systems); cosets without such an operation are omitted. "
+    "A coset is listed once for each representative needed to advertise every family that one of its "
+    "elements preserves (records sharing a coset_id)."
 )
 
 
@@ -923,12 +1046,13 @@ def _compute_cosets_for_hall(hall_key: str, entry: dict) -> dict:
         _crystal_system_from_cctbx(hall_key),
     )
 
-    orthogonal_reps, n_orthogonal_raw, n_orthogonal_pre_filter = _coset_payload_for_candidates(
+    orthogonal_cosets, n_orthogonal_raw, n_orthogonal_pre_filter = _coset_payload_for_candidates(
         ops, pg_set, by_rot, _SIGNED_PERMS, to_reference, crystal_system
     )
-    coset_reps, n_raw, n_pre_filter = _coset_payload_for_candidates(
+    full_cosets, n_raw, n_pre_filter = _coset_payload_for_candidates(
         ops, pg_set, by_rot, _BOUNDED_AFFINE_LINEAR_PARTS, to_reference, crystal_system
     )
+    orthogonal_reps, coset_reps = _number_cosets(orthogonal_cosets, full_cosets)
 
     return {
         "hall_entry": hall_key,
@@ -938,6 +1062,8 @@ def _compute_cosets_for_hall(hall_key: str, entry: dict) -> dict:
         "affine_normalizer_cosets": coset_reps,
         "n_orthogonal_cosets": len(orthogonal_reps),
         "n_cosets": len(coset_reps),
+        "n_distinct_orthogonal_cosets": _n_distinct_cosets(orthogonal_reps),
+        "n_distinct_cosets": _n_distinct_cosets(coset_reps),
         "candidate_sets": {
             "orthogonal_affine_normalizer_cosets": {
                 "candidate_set": "signed_permutation_matrices",
@@ -1000,7 +1126,8 @@ def _transport_coset(record: dict, matrix, vector, inverse) -> dict:
     shifted = tuple(sum((R[i][k] * vector[k] for k in range(3)), Fraction(0)) + t[i] - vector[i] for i in range(3))
     translation = tuple(sum((inverse[i][k] * shifted[k] for k in range(3)), Fraction(0)) for i in range(3))
     systems = list(record["compatible_systems"])
-    return _coset_record(linear, translation, systems, None, is_orthogonal=bool(affine["is_orthogonal"]))
+    transported = _coset_record(linear, translation, systems, None, is_orthogonal=bool(affine["is_orthogonal"]))
+    return {"coset_id": record["coset_id"], **transported}
 
 
 def _transport_cosets_to_hall(reference_row: dict, hall_key: str, entry: dict) -> dict:
@@ -1016,9 +1143,9 @@ def _transport_cosets_to_hall(reference_row: dict, hall_key: str, entry: dict) -
     inverse = _fraction_matrix_inverse(matrix)
     transported = {}
     for key in ("orthogonal_affine_normalizer_cosets", "affine_normalizer_cosets"):
-        cosets = [_transport_coset(record, matrix, vector, inverse) for record in reference_row[key]]
-        cosets.sort(key=lambda c: c["affine_transformation"]["xyz"])
-        transported[key] = cosets
+        # Record order (by coset_id, witnesses in reference order) is kept, so
+        # record i of a setting is the conjugate of record i of the reference setting.
+        transported[key] = [_transport_coset(record, matrix, vector, inverse) for record in reference_row[key]]
     return {
         "hall_entry": hall_key,
         "it_number": int(entry.get("it_number", reference_row["it_number"])),
@@ -1027,6 +1154,8 @@ def _transport_cosets_to_hall(reference_row: dict, hall_key: str, entry: dict) -
         "affine_normalizer_cosets": transported["affine_normalizer_cosets"],
         "n_orthogonal_cosets": len(transported["orthogonal_affine_normalizer_cosets"]),
         "n_cosets": len(transported["affine_normalizer_cosets"]),
+        "n_distinct_orthogonal_cosets": reference_row["n_distinct_orthogonal_cosets"],
+        "n_distinct_cosets": reference_row["n_distinct_cosets"],
         "candidate_sets": reference_row["candidate_sets"],
     }
 
@@ -1139,8 +1268,8 @@ def main():
             elapsed = time.time() - started
             rate = done / elapsed if elapsed > 0 else 0.0
             eta = (total - done) / rate if rate > 0 else 0.0
-            n_o = payload["n_orthogonal_cosets"]
-            n = payload["n_cosets"]
+            n_o = payload["n_distinct_orthogonal_cosets"]
+            n = payload["n_distinct_cosets"]
             print(
                 f"  [{done:3d}/{total}] {hall_key:<28s} "
                 f"OA={n_o:2d} A={n:2d} cosets  "

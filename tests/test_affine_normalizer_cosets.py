@@ -11,10 +11,12 @@ from data_generators.generate_affine_normalizer_cosets import (
     _compute_cosets_for_hall,
     _conjugation_check,
     _coset_key_function,
+    _coset_members,
     _find_all_normalizer_elements,
     _frac_matmul,
     _frac_mod1,
     _fraction_matrix_inverse,
+    _metric_witnesses,
     _ops_by_rotation,
     _point_group_set,
     _pure_translation_kernel,
@@ -110,6 +112,8 @@ def test_screw_axis_along_polar_direction_adds_no_cosets() -> None:
     p21 = _compute_cosets_for_hall("P_2yb", {})
     assert p2["n_cosets"] == p21["n_cosets"] == 31
     assert p2["n_orthogonal_cosets"] == p21["n_orthogonal_cosets"] == 31
+    assert p2["n_distinct_cosets"] == p21["n_distinct_cosets"] == 31
+    assert p2["n_distinct_orthogonal_cosets"] == p21["n_distinct_orthogonal_cosets"] == 31
     assert len(p21["affine_normalizer_cosets"]) == p21["n_cosets"]
     assert "-x,y,-z" not in {record["xyz"] for record in _listed(p21)}
     assert {tuple(record["compatible_systems"]) for record in p21["affine_normalizer_cosets"]} == {
@@ -119,52 +123,148 @@ def test_screw_axis_along_polar_direction_adds_no_cosets() -> None:
 
 def test_p41_lists_three_cosets() -> None:
     row = _compute_cosets_for_hall("P_4w", {})
-    assert row["n_cosets"] == row["n_orthogonal_cosets"] == 3
+    assert row["n_distinct_cosets"] == row["n_distinct_orthogonal_cosets"] == 3
+    assert {record["coset_id"] for record in row["affine_normalizer_cosets"]} == {0, 1, 2}
     # None of the pure point operations of 4 may appear: each is a screw operation times a shift along c.
     assert not {"-x,-y,z", "-y,x,z", "y,-x,z"} & {record["xyz"] for record in _listed(row)}
 
 
-def test_listed_cosets_are_inequivalent_modulo_group_and_continuous_shifts() -> None:
-    for hall in ("P_2yb", "P_4w", "P_31", "I_4bw"):
-        ops = _sg_ops_from_cctbx(hall)
-        by_rotation = _ops_by_rotation(ops)
-        key = _coset_key_function(ops, by_rotation)
+def _coset_keys(key, rotation, translation, ops):
+    return frozenset(
+        key(rotation @ group_rotation, [a + b for a, b in zip(rotation @ group_translation, translation)])
+        for group_rotation, group_translation in ops
+    )
+
+
+def _assert_coset_ids_identify_cosets(row, hall, list_key="affine_normalizer_cosets") -> dict:
+    """Records normalize G, lie outside G*T_cont, and share a coset_id exactly when they are equivalent."""
+    ops = _sg_ops_from_cctbx(hall)
+    by_rotation = _ops_by_rotation(ops)
+    key = _coset_key_function(ops, by_rotation)
+    trivial = {key(rotation, translation) for rotation, translation in ops}
+    by_id: dict = {}
+    for record, (rotation, translation) in zip(row[list_key], _as_ops(row, list_key)):
+        assert _conjugation_check(rotation, translation, ops, by_rotation)
+        coset = _coset_keys(key, rotation, translation, ops)
+        assert not coset & trivial
+        assert by_id.setdefault(record["coset_id"], coset) == coset
+    cosets = list(by_id.values())
+    assert len(set(cosets)) == len(cosets)
+    return by_id
+
+
+def test_coset_ids_identify_cosets_modulo_group_and_continuous_shifts() -> None:
+    for hall in ("P_2yb", "P_4w", "P_31", "I_4bw", "P_4", "P_3"):
         row = _compute_cosets_for_hall(hall, {})
-        seen = {key(rotation, translation) for rotation, translation in ops}
-        for rotation, translation in _as_ops(row):
-            assert _conjugation_check(rotation, translation, ops, by_rotation)
-            coset = {
-                key(rotation @ group_rotation, [a + b for a, b in zip(rotation @ group_translation, translation)])
-                for group_rotation, group_translation in ops
-            }
-            assert not coset & seen
-            seen |= coset
+        full = _assert_coset_ids_identify_cosets(row, hall)
+        orthogonal = _assert_coset_ids_identify_cosets(row, hall, "orthogonal_affine_normalizer_cosets")
+        assert len(full) == row["n_distinct_cosets"]
+        assert len(orthogonal) == row["n_distinct_orthogonal_cosets"]
+        assert row["n_cosets"] == len(row["affine_normalizer_cosets"])
+        assert row["n_orthogonal_cosets"] == len(row["orthogonal_affine_normalizer_cosets"])
+        # The two lists use the same identifier for the same coset, and both are ordered by it.
+        assert all(full[coset_id] == coset for coset_id, coset in orthogonal.items())
+        for list_key in ("affine_normalizer_cosets", "orthogonal_affine_normalizer_cosets"):
+            ids = [record["coset_id"] for record in row[list_key]]
+            assert ids == sorted(ids)
+        assert sorted(full) == list(range(row["n_distinct_cosets"]))
+
+
+_GRAM = {
+    "cubic": [np.eye(3, dtype=int)],
+    "tetragonal": [np.diag([1, 1, 0]), np.diag([0, 0, 1])],
+    "hexagonal": [np.array([[2, -1, 0], [-1, 2, 0], [0, 0, 0]]), np.diag([0, 0, 1])],
+}
+
+
+def _preserves(record, family) -> bool:
+    matrix = np.array([[int(value) for value in line] for line in record["affine_transformation"]["matrix"]])
+    return all(np.array_equal(matrix.T @ gram @ matrix, gram) for gram in _GRAM[family])
+
+
+def test_p3_lists_a_cubic_witness_for_every_coset_in_both_lists() -> None:
+    """The translation x+1/3,y+2/3,z shares its coset with a threefold; the signed permutation must be listed."""
+    row = _compute_cosets_for_hall("P_3", {})
+    assert row["n_distinct_cosets"] == row["n_distinct_orthogonal_cosets"] == 23
+    for list_key in ("affine_normalizer_cosets", "orthogonal_affine_normalizer_cosets"):
+        cubic = {record["coset_id"] for record in row[list_key] if "cubic" in record["compatible_systems"]}
+        assert cubic == set(range(23))
+        for record in row[list_key]:
+            assert _preserves(record, "cubic") == ("cubic" in record["compatible_systems"])
+            assert _preserves(record, "hexagonal") == ("hexagonal" in record["compatible_systems"])
+    assert "x+1/3,y+2/3,z" in {record["xyz"] for record in _listed(row)}
+
+
+def test_every_advertised_family_is_preserved_by_the_stored_matrix() -> None:
+    """P 4: tetragonal and hexagonal need different representatives of four cosets; no label may be borrowed."""
+    row = _compute_cosets_for_hall("P_4", {})
+    assert row["n_distinct_cosets"] == 7
+    assert row["n_cosets"] > row["n_distinct_cosets"]
+    ops = _sg_ops_from_cctbx("P_4")
+    point_group = [rotation for rotation, _translation in ops]
+    by_id: dict = {}
+    for record in row["affine_normalizer_cosets"]:
+        for family in _GRAM:
+            assert _preserves(record, family) == (family in record["compatible_systems"])
+        by_id.setdefault(record["coset_id"], []).append(record)
+    for witnesses in by_id.values():
+        matrix = np.array([[int(value) for value in line] for line in witnesses[0]["affine_transformation"]["matrix"]])
+        for family, grams in _GRAM.items():
+            reachable = any(
+                all(np.array_equal((matrix @ w).T @ gram @ (matrix @ w), gram) for gram in grams) for w in point_group
+            )
+            assert reachable == any(family in witness["compatible_systems"] for witness in witnesses)
+        # is_orthogonal is a property of the coset.
+        assert len({witness["affine_transformation"]["is_orthogonal"] for witness in witnesses}) == 1
+        # A further witness is listed only for a family that no earlier witness advertises.
+        seen: set = set()
+        for witness in witnesses:
+            assert set(witness["compatible_systems"]) - seen
+            seen |= set(witness["compatible_systems"])
+
+
+def test_witness_selection_prefers_the_searched_element_and_covers_every_family() -> None:
+    identity = np.eye(3, dtype=int)
+    fourfold = np.array([[0, -1, 0], [1, 0, 0], [0, 0, 1]])
+    zero = np.array([Fraction(0)] * 3)
+    ops = [(np.linalg.matrix_power(fourfold, power), zero) for power in range(4)]
+    allowed = {tuple(int(v) for v in rotation.ravel()) for rotation in _SIGNED_PERMS}
+
+    # Coset of the mirror x,y,-z of P 4: it also contains the inversion, which preserves all seven families.
+    mirror = np.diag([1, 1, -1])
+    members = _coset_members(mirror, zero, ops)
+    assert len(members) == 4 and np.array_equal(members[0][0], mirror)
+    (witness,) = _metric_witnesses(members, allowed)
+    assert np.array_equal(witness[0], -identity) and len(witness[2]) == 7
+
+    # Coset of the diagonal mirror -y,-x,z: it and y,x,z preserve the same four families (the searched
+    # element wins the tie); the orthorhombic family needs the axial mirror, a second witness.
+    diagonal = np.array([[0, -1, 0], [-1, 0, 0], [0, 0, 1]])
+    first, second = _metric_witnesses(_coset_members(diagonal, zero, ops), allowed)
+    assert np.array_equal(first[0], diagonal)
+    assert set(first[2]) == {"tetragonal", "trigonal", "hexagonal", "cubic"}
+    assert set(second[2]) == {"monoclinic", "orthorhombic", "tetragonal", "cubic"}
+    assert np.array_equal(second[0], np.diag([1, -1, 1]))
+
+    # A member outside the searched candidate set is not eligible.
+    assert _metric_witnesses(members, {tuple(int(v) for v in identity.ravel())}) == []
 
 
 def test_non_reference_setting_lists_conjugates_of_reference_cosets() -> None:
     """P 1 21/n 1 must have the 15 cosets of P 1 21/c 1, including linear parts with entries of 2."""
     reference = _compute_cosets_for_hall("-P_2ybc", {})
     transported = _transport_cosets_to_hall(reference, "-P_2yn", {})
-    assert reference["n_cosets"] == transported["n_cosets"] == 15
+    assert reference["n_distinct_cosets"] == transported["n_distinct_cosets"] == 15
+    assert reference["n_cosets"] == transported["n_cosets"]
     assert transported["hall_entry"] == "-P_2yn"
-    ops = _sg_ops_from_cctbx("-P_2yn")
-    by_rotation = _ops_by_rotation(ops)
-    key = _coset_key_function(ops, by_rotation)
-    seen = {key(rotation, translation) for rotation, translation in ops}
-    for rotation, translation in _as_ops(transported):
-        assert _conjugation_check(rotation, translation, ops, by_rotation)
-        coset = {
-            key(rotation @ group_rotation, [a + b for a, b in zip(rotation @ group_translation, translation)])
-            for group_rotation, group_translation in ops
-        }
-        assert not coset & seen
-        seen |= coset
+    assert len(_assert_coset_ids_identify_cosets(transported, "-P_2yn")) == 15
     assert any(abs(int(value)) == 2 for record in _listed(transported) for line in record["matrix"] for value in line)
-    assert sorted(tuple(record["compatible_systems"]) for record in transported["affine_normalizer_cosets"]) == sorted(
-        tuple(record["compatible_systems"]) for record in reference["affine_normalizer_cosets"]
-    )
+    # Record i of the setting is the conjugate of record i of the reference setting.
+    assert [
+        (record["coset_id"], record["compatible_systems"]) for record in transported["affine_normalizer_cosets"]
+    ] == [(record["coset_id"], record["compatible_systems"]) for record in reference["affine_normalizer_cosets"]]
     # A fresh search bounded to entries {-1, 0, 1} in the P 1 21/n 1 basis finds fewer cosets.
-    assert _compute_cosets_for_hall("-P_2yn", {})["n_cosets"] < 15
+    assert _compute_cosets_for_hall("-P_2yn", {})["n_distinct_cosets"] < 15
 
 
 def test_transport_uses_the_published_setting_transform() -> None:

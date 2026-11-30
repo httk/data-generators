@@ -210,6 +210,7 @@ CONTINUOUS_NORMALIZER: Schema = obj(
 
 COSET: Schema = obj(
     {
+        "coset_id": COUNT,
         "compatible_systems": arr(CRYSTAL_SYSTEM, min_items=1, max_items=7),
         "affine_transformation": AFFINE_OP,
     }
@@ -231,6 +232,7 @@ def _composed_coset_normalizer(kind: str) -> Schema:
             "representation": NONEMPTY,
             "candidate_set": NONEMPTY,
             "n_symops": COUNT,
+            "n_distinct_cosets": COUNT,
             "n_linear_parts": COUNT,
             "n_raw_candidates": COUNT,
             "n_coset_representatives": COUNT,
@@ -550,6 +552,8 @@ AFFINE_NORMALIZER_COSET_DATA: Schema = obj(
         "affine_normalizer_cosets": arr(COSET),
         "n_orthogonal_cosets": COUNT,
         "n_cosets": COUNT,
+        "n_distinct_orthogonal_cosets": COUNT,
+        "n_distinct_cosets": COUNT,
         "candidate_sets": obj(
             {
                 "orthogonal_affine_normalizer_cosets": obj(_CANDIDATE_SET_FIELDS),

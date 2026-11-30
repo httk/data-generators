@@ -186,7 +186,9 @@ def _det3_frac_str_matrix(M: list[list[str]]) -> int:
 def _composed_affine_payload(cosets, key, kind):
     """Expose the canonical cosets without independently recomputing them.
 
-    ``n_symops`` counts the listed representatives.  ``n_coset_representatives``
+    ``n_symops`` counts the listed representatives (a coset is listed once
+    per metric witness, see ``generate_affine_normalizer_cosets``) and
+    ``n_distinct_cosets`` the cosets among them.  ``n_coset_representatives``
     keeps its schema meaning, the number of cosets found by the bounded search
     *before* the metric-compatibility filter; the same number is repeated under
     the explicit name ``n_coset_representatives_before_metric_filter``.
@@ -201,6 +203,7 @@ def _composed_affine_payload(cosets, key, kind):
         ),
         "candidate_set": candidates["candidate_set"],
         "n_symops": len(symops),
+        "n_distinct_cosets": len({op["coset_id"] for op in symops}),
         "n_linear_parts": len({tuple(tuple(row) for row in affine_matrix(op)) for op in symops}),
         "n_raw_candidates": candidates["n_raw_candidates"],
         "n_coset_representatives": before_filter,

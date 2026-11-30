@@ -31,11 +31,15 @@ AFFINE = f"{HTTK}properties/symmetry/affine_transformation"
 # httk-schemas (the fields below were added on the fable_52_fixes branch).
 FIELDS_WITHOUT_HTTK_DEFINITION: dict[str, set[str]] = {
     "affine_normalizer_coset_data": {
+        "affine_normalizer_cosets.coset_id",
         "candidate_sets.affine_normalizer_cosets.bounds.basis",
         "candidate_sets.affine_normalizer_cosets.metric_filter",
         "candidate_sets.affine_normalizer_cosets.search_hall_entry",
         "candidate_sets.orthogonal_affine_normalizer_cosets.metric_filter",
         "candidate_sets.orthogonal_affine_normalizer_cosets.search_hall_entry",
+        "n_distinct_cosets",
+        "n_distinct_orthogonal_cosets",
+        "orthogonal_affine_normalizer_cosets.coset_id",
     },
     "backward_lift_criteria_std": {
         "backward_lift_criteria.transforms.conjugacy_class",
@@ -56,7 +60,9 @@ FIELDS_WITHOUT_HTTK_DEFINITION: dict[str, set[str]] = {
         "affine_normalizer.bounds.basis",
         "affine_normalizer.metric_filter",
         "affine_normalizer.n_coset_representatives_before_metric_filter",
+        "affine_normalizer.n_distinct_cosets",
         "affine_normalizer.search_hall_entry",
+        "affine_normalizer.symops.coset_id",
         "baernighausen.transforms.conjugacy_class",
         "baernighausen.transforms.n_conjugate_subgroups",
         "baernighausen.transforms.n_equivalent_subgroups",
@@ -67,13 +73,17 @@ FIELDS_WITHOUT_HTTK_DEFINITION: dict[str, set[str]] = {
         "orthogonal_affine_normalizer.bounds.basis",
         "orthogonal_affine_normalizer.metric_filter",
         "orthogonal_affine_normalizer.n_coset_representatives_before_metric_filter",
+        "orthogonal_affine_normalizer.n_distinct_cosets",
         "orthogonal_affine_normalizer.search_hall_entry",
+        "orthogonal_affine_normalizer.symops.coset_id",
     },
     "transformations_per_it_number": {
         "affine_normalizer.bounds.basis",
         "affine_normalizer.metric_filter",
         "affine_normalizer.n_coset_representatives_before_metric_filter",
+        "affine_normalizer.n_distinct_cosets",
         "affine_normalizer.search_hall_entry",
+        "affine_normalizer.symops.coset_id",
         "backward_lift_criteria.transforms.conjugacy_class",
         "baernighausen.transforms.conjugacy_class",
         "baernighausen.transforms.n_conjugate_subgroups",
@@ -81,7 +91,9 @@ FIELDS_WITHOUT_HTTK_DEFINITION: dict[str, set[str]] = {
         "orthogonal_affine_normalizer.bounds.basis",
         "orthogonal_affine_normalizer.metric_filter",
         "orthogonal_affine_normalizer.n_coset_representatives_before_metric_filter",
+        "orthogonal_affine_normalizer.n_distinct_cosets",
         "orthogonal_affine_normalizer.search_hall_entry",
+        "orthogonal_affine_normalizer.symops.coset_id",
     },
 }
 

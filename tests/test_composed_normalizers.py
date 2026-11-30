@@ -29,13 +29,18 @@ def test_composed_sections_copy_the_canonical_cosets(hall):
         assert [{k: v for k, v in op.items() if k != "operation_kind"} for op in payload["symops"]] == row[key]
         # n_symops counts the list; the pre-filter number is reported under an explicit name.
         assert payload["n_symops"] == len(row[key])
+        n_distinct = row["n_distinct_cosets" if key == "affine_normalizer_cosets" else "n_distinct_orthogonal_cosets"]
+        assert payload["n_distinct_cosets"] == n_distinct == len({op["coset_id"] for op in payload["symops"]})
         before = row["candidate_sets"][key]["n_coset_representatives_before_metric_filter"]
         assert payload["n_coset_representatives_before_metric_filter"] == before
         assert payload["n_coset_representatives"] == before
-        assert before >= payload["n_symops"]
-    # The Euclidean section is G plus exactly the is_orthogonal cosets of the canonical table.
-    n_orthogonal = sum(1 for op in row["affine_normalizer_cosets"] if op["affine_transformation"]["is_orthogonal"])
-    assert euclidean["index_in_normalizer"] == n_orthogonal + 1
+        assert before >= payload["n_distinct_cosets"]
+    # The Euclidean section is G plus exactly the is_orthogonal cosets of the canonical table
+    # (cosets, not records: a coset can be listed with several metric witnesses).
+    orthogonal_cosets = {
+        op["coset_id"] for op in row["affine_normalizer_cosets"] if op["affine_transformation"]["is_orthogonal"]
+    }
+    assert euclidean["index_in_normalizer"] == len(orthogonal_cosets) + 1
 
 
 def test_euclidean_section_of_p_minus_1_has_all_half_shifts():
