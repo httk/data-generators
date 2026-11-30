@@ -262,7 +262,11 @@ Indices, all into `spacegroups`:
 - `symops`: all symmetry operations modulo lattice translations, centring
   included. Each operation record has `rot_type`, `sense`, `axis`,
   `screw_glide`, `origin_shift` and `affine_transformation` (with `xyz`, `det`
-  and `is_orthogonal`).
+  and `is_orthogonal`). The representative of each operation is the one whose
+  translation components lie in [0, 1); `xyz`, `vector`, `screw_glide` and
+  `origin_shift` all describe that representative. The list is sorted by
+  `xyz`. The same holds for the other operation lists of a record and for the
+  operations of `euclidean_normalizer` in `transformations_hm_entry`.
 - `centering_translations`: centring translations, `(0,0,0)` first.
 - `symops_mod_centering`: `symops` factorized modulo
   `centering_translations`, one operation per pair of linear part and

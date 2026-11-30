@@ -2602,34 +2602,52 @@ def _symop_affine_vector(s):
     return _format_cctbx_fraction_vector(s.t())
 
 
+def _reduced_sorted_cctbx_ops(sg):
+    """Return the group's operations with translations reduced into [0, 1), sorted by xyz.
+
+    cctbx lists the operations of a space group modulo integer lattice
+    translations, but in settings obtained by a change of basis the listed
+    representative can carry a translation outside [0, 1) (``-x+1,y+1/2,z+1/2``).
+    The published operations use the representative reduced modulo 1.
+    """
+    return sorted((s.mod_positive() for s in sg), key=lambda s: s.as_xyz())
+
+
+def _symop_record(s):
+    """Return the published ``op`` record for one cctbx operation, used as given.
+
+    Every field (``xyz``, ``vector``, ``screw_glide``, ``origin_shift``) is
+    computed from the same operation ``s``.
+    """
+    ri = sgtbx.rot_mx_info(s.r())
+    ti = sgtbx.translation_part_info(s)
+    return wrap_op(
+        {
+            "xyz": s.as_xyz(),
+            "matrix": _symop_affine_matrix(s),
+            "vector": _symop_affine_vector(s),
+            "det": int(s.r().determinant()),
+            "is_orthogonal": True,
+            "rot_type": _rot_type_str(ri.type()),
+            "sense": ri.sense(),
+            "axis": list(ri.ev()),
+            "screw_glide": _format_cctbx_fraction_vector(ti.intrinsic_part()),
+            "origin_shift": _format_cctbx_fraction_vector(ti.origin_shift()),
+        }
+    )
+
+
 def _extract_symops(sg):
     """Full symmetry operations (n_symops operations via full group iteration).
+
+    Translation parts are reduced modulo 1 into [0, 1), and ``xyz``,
+    ``vector``, ``screw_glide`` and ``origin_shift`` all describe that reduced
+    representative.  The list is sorted by ``xyz``.
 
     Returns list of dicts with keys: xyz, rot_type, sense, axis,
     screw_glide, origin_shift.
     """
-    ops = []
-    for s in sg:
-        ri = sgtbx.rot_mx_info(s.r())
-        ti = sgtbx.translation_part_info(s)
-        ops.append(
-            wrap_op(
-                {
-                    "xyz": s.as_xyz(),
-                    "matrix": _symop_affine_matrix(s),
-                    "vector": _symop_affine_vector(s),
-                    "det": int(s.r().determinant()),
-                    "is_orthogonal": True,
-                    "rot_type": _rot_type_str(ri.type()),
-                    "sense": ri.sense(),
-                    "axis": list(ri.ev()),
-                    "screw_glide": _format_cctbx_fraction_vector(ti.intrinsic_part()),
-                    "origin_shift": _format_cctbx_fraction_vector(ti.origin_shift()),
-                }
-            )
-        )
-    ops.sort(key=lambda op: op["affine_transformation"]["xyz"])
-    return ops
+    return [_symop_record(s) for s in _reduced_sorted_cctbx_ops(sg)]
 
 
 def _extract_symops_representative(sg):
@@ -2711,32 +2729,8 @@ def _extract_symops_generators(sg):
     centering translations).  The identity is never included.  The set is
     chosen greedily and can contain a redundant generator.
     """
-    ops_data = []
-    for s in sg:
-        ri = sgtbx.rot_mx_info(s.r())
-        ti = sgtbx.translation_part_info(s)
-        ops_data.append(
-            (
-                s,
-                wrap_op(
-                    {
-                        "xyz": s.as_xyz(),
-                        "matrix": _symop_affine_matrix(s),
-                        "vector": _symop_affine_vector(s),
-                        "det": int(s.r().determinant()),
-                        "is_orthogonal": True,
-                        "rot_type": _rot_type_str(ri.type()),
-                        "sense": ri.sense(),
-                        "axis": list(ri.ev()),
-                        "screw_glide": _format_cctbx_fraction_vector(ti.intrinsic_part()),
-                        "origin_shift": _format_cctbx_fraction_vector(ti.origin_shift()),
-                    }
-                ),
-            )
-        )
-    ops_data.sort(key=lambda item: item[1]["affine_transformation"]["xyz"])
-    gen_indices = set(_compute_generator_indices([s for s, _ in ops_data]))
-    return [d for i, (_, d) in enumerate(ops_data) if i in gen_indices]
+    ops = _reduced_sorted_cctbx_ops(sg)
+    return [_symop_record(ops[i]) for i in _compute_generator_indices(ops)]
 
 
 def _symop_set_key(symops):

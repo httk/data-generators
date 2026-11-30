@@ -236,6 +236,9 @@ def _euclidean_normalizer_ops(sgi) -> tuple[list, int]:
     differ from others only by a continuous shift.  Those are removed here:
     the result is the union of the cosets ``n G`` for one ``n`` per coset of
     ``G * T_cont``, with the identity representing the trivial coset.
+
+    Every returned operation has its translation reduced modulo 1 into [0, 1),
+    like the published space-group operations.
     """
     group = sgi.type().group()
     normalizer = euclidean_normalizer_group(sgi)
@@ -253,11 +256,11 @@ def _euclidean_normalizer_ops(sgi) -> tuple[list, int]:
         cosets.setdefault(coset_key(s), []).append(s)
     index = len(cosets)
     if index * len(group_ops) == int(normalizer.order_z()):
-        return list(normalizer), index
-    ops = []
+        return [s.mod_positive() for s in normalizer], index
+    ops: list = []
     for members in cosets.values():
         if any(member.is_unit_mx() for member in members):
-            ops.extend(group_ops)
+            ops.extend(g.mod_positive() for g in group_ops)
             continue
         representative = min(members, key=lambda member: member.as_xyz())
         r_den, t_den = int(representative.r().den()), int(representative.t().den())
