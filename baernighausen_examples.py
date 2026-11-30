@@ -13,6 +13,25 @@ The subgroup classes are formed with the affine-normalizer cosets in
 
 from data_generators.baernighausen import baernighausen_step
 
+SUBGROUP_TYPES = {"t": "translationengleiche (t)", "k": "klassengleiche (k)"}
+K_SUBTYPES = {
+    "loss_of_centering_translation": "centring translations lost, conventional cell kept",
+    "enlarged_unit_cell": "enlarged conventional cell",
+}
+
+
+def describe_subgroup_type(record):
+    """Text for the t/k classification; the identity and general subgroups have none."""
+    subgroup_type = record.get("subgroup_type")
+    if subgroup_type is None:
+        if record["index"] == 1:
+            return "none: the identity embedding H = G"
+        return "none: general subgroup (translations and point symmetry are both reduced)"
+    text = SUBGROUP_TYPES[subgroup_type]
+    if record.get("k_subtype"):
+        text += f", {K_SUBTYPES[record['k_subtype']]}"
+    return text
+
 
 def show(from_sg, to_sg, label=""):
     print(f"\n{'='*60}")
@@ -28,8 +47,7 @@ def show(from_sg, to_sg, label=""):
     for i, r in enumerate(results):
         print(f"\n  Transform #{i+1}")
         print(f"    index            : {r['index']}")
-        print(f"    subgroup type    : {r.get('subgroup_type')}")
-        print(f"    k subtype        : {r.get('k_subtype')}")
+        print(f"    subgroup type    : {describe_subgroup_type(r)}")
         if 'conjugacy_class' in r:
             print(f"    subgroup class   : {r['conjugacy_class']}  ({r['n_conjugate_subgroups']} conjugate subgroups)")
         print(f"    transformation P : {r['pmat']}")
