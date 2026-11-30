@@ -174,12 +174,79 @@ def _parameter_periods(matrix):
     return [Fraction(lcm(1, *(row[j].denominator for row in matrix if row[j]))) for j in range(n_params)]
 
 
-def _candidate_wraps(matrix, offset, periods):
+# Coordinate window assumed for an ASU that is unbounded along an axis (only
+# synthetic inputs; every cctbx direct-space ASU is a bounded polytope).
+_UNBOUNDED_ASU_WINDOW = (Fraction(-2), Fraction(2))
+
+
+def _top_level_half_spaces(direct_space_asu: dict) -> list[tuple[tuple[Fraction, ...], Fraction]]:
+    """Closed half-spaces ``a.x <= b`` whose intersection contains the ASU.
+
+    Boundary conditions of the cuts only remove parts of faces, so the closed
+    intersection of the top-level cuts is a superset of the ASU.
+    """
+    rows = []
+    for cut in direct_space_asu["cuts"]:
+        if cut["kind"] != "cut":
+            raise ValueError(f"Unsupported top-level ASU expression kind {cut['kind']!r}")
+        normal = tuple(Fraction(str(v)) for v in cut["normal"])
+        rows.append((tuple(-v for v in normal), Fraction(str(cut["const"]))))
+    return rows
+
+
+def _asu_axis_bounds(direct_space_asu: dict) -> list[tuple[Fraction | None, Fraction | None]]:
+    """Exact coordinate range of the ASU polytope along each axis (Fourier–Motzkin projection).
+
+    ``None`` marks an unbounded side.  Raises if the top-level cuts are infeasible.
+    """
+    half_spaces = _top_level_half_spaces(direct_space_asu)
+    bounds: list[tuple[Fraction | None, Fraction | None]] = []
+    for axis in range(3):
+        rows = list(half_spaces)
+        for eliminate in (k for k in range(3) if k != axis):
+            keep = [(c, b) for c, b in rows if c[eliminate] == 0]
+            positive = [(c, b) for c, b in rows if c[eliminate] > 0]
+            negative = [(c, b) for c, b in rows if c[eliminate] < 0]
+            for pc, pb in positive:
+                for nc, nb in negative:
+                    coeffs = tuple(pc[i] / pc[eliminate] - nc[i] / nc[eliminate] for i in range(3))
+                    keep.append((coeffs, pb / pc[eliminate] - nb / nc[eliminate]))
+            rows = keep
+        lower: Fraction | None = None
+        upper: Fraction | None = None
+        for coeffs, bound in rows:
+            value = coeffs[axis]
+            if value == 0:
+                if bound < 0:
+                    raise ValueError("ASU cuts have an empty intersection")
+            elif value > 0:
+                upper = bound / value if upper is None else min(upper, bound / value)
+            else:
+                lower = bound / value if lower is None else max(lower, bound / value)
+        if lower is not None and upper is not None and lower > upper:
+            raise ValueError("ASU cuts have an empty intersection")
+        bounds.append((lower, upper))
+    return bounds
+
+
+def _candidate_wraps(matrix, offset, periods, asu_bounds=None):
+    """Integer lattice shifts ``k`` for which ``branch - k`` can reach the ASU.
+
+    Along each axis the branch covers ``[lo, hi]`` over one full parameter
+    period and the ASU covers ``[asu_lo, asu_hi]``; the shifted branch can
+    intersect the ASU only for ``ceil(lo - asu_hi) <= k <= floor(hi - asu_lo)``.
+    The range is derived from the ASU itself because ASUs are not confined to
+    the unit cell (cctbx ASUs reach coordinate 2 and go below -1/2).
+    """
+    if asu_bounds is None:
+        asu_bounds = [(None, None)] * 3
     ranges = []
-    for row, const in zip(matrix, offset):
+    for row, const, (asu_lo, asu_hi) in zip(matrix, offset, asu_bounds):
         lo = const + sum(min(c, 0) * period for c, period in zip(row, periods))
         hi = const + sum(max(c, 0) * period for c, period in zip(row, periods))
-        ranges.append(range(math.floor(lo) - 1, math.ceil(hi) + 2))
+        asu_lo = _UNBOUNDED_ASU_WINDOW[0] if asu_lo is None else asu_lo
+        asu_hi = _UNBOUNDED_ASU_WINDOW[1] if asu_hi is None else asu_hi
+        ranges.append(range(math.ceil(lo - asu_hi), math.floor(hi - asu_lo) + 1))
     return product(*ranges)
 
 
@@ -283,7 +350,7 @@ def first_orbit_can_hit_asu(first_orbit: str, direct_space_asu: dict, tol: float
     direct_space_asu = asu_as_cctbx_recursive_data(direct_space_asu)
     matrix, offset = _first_orbit_linear_forms(first_orbit)
     periods = _parameter_periods(matrix)
-    for shift in _candidate_wraps(matrix, offset, periods):
+    for shift in _candidate_wraps(matrix, offset, periods, _asu_axis_bounds(direct_space_asu)):
         shifted = [d - k for d, k in zip(offset, shift)]
         states: list[list] = [[]]
         for cut in direct_space_asu["cuts"]:
