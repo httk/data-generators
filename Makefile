@@ -146,9 +146,9 @@ data/transformations_hm_entry.json.gz: data/symmetry_basics.json.gz data/affine_
 		--isomorphic-subgroups ../$(BUILD_DATA_DIR)/isomorphic_subgroups_hall.json.gz \
 		--baernighausen ../$(BUILD_DATA_DIR)/baernighausen_hall.json.gz
 
-$(BUILD_DATA_DIR)/continuous_euclidean_normalizer_std.json.gz: data/transformations_hm_entry.json.gz data/symmetry_basics.json.gz | $(BUILD_DATA_DIR)
+$(BUILD_DATA_DIR)/continuous_euclidean_normalizer_std.json.gz: $(BUILD_DATA_DIR)/continuous_euclidean_normalizer_hall.json.gz data/symmetry_basics.json.gz | $(BUILD_DATA_DIR)
 	cd data && $(RUN_MODULE) data_generators.generate_continuous_euclidean_normalizer_std \
-		--transformations-hm-entry transformations_hm_entry.json.gz \
+		--continuous-euclidean-normalizer-hall ../$(BUILD_DATA_DIR)/continuous_euclidean_normalizer_hall.json.gz \
 		--symmetry-basics symmetry_basics.json.gz \
 		--output ../$(BUILD_DATA_DIR)/continuous_euclidean_normalizer_std.json.gz
 

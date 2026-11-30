@@ -277,6 +277,15 @@ under these transforms. The three space group 68 settings with two labels have
 `transform_convention`, `affine_transformation`) with the transformation that
 belongs to that label.
 
+### `data/continuous_euclidean_normalizer_std.json.gz`
+
+Continuous translation directions of the normalizer, in standard settings.
+
+- Collection `continuous_euclidean_normalizer_std`: 230 records. Index
+  `index_it_number_to_continuous_euclidean_normalizer_std`.
+
+Record fields: `it_number` and `continuous_normalizer` with `dimension`
+(0 to 3), `coordinate_system` (`fractional`) and `basis_vectors`.
 
 ### `data/transformations_hm_entry.json.gz`
 
