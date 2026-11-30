@@ -82,3 +82,35 @@ def test_euclidean_section_counts_are_consistent():
         assert len({op["affine_transformation"]["xyz"] for op in payload["symops"]}) == payload["n_symops"]
 
 
+def _images(symbol, items=()):
+    info = sgtbx.space_group_info(symbol)
+    euclidean = _euclidean_normalizer_payload(info)
+    centring = [[str(Fraction(n, tr.den()) % 1) for n in tr.num()] for tr in info.group().ltr()]
+    built = _build_affine_images_for_ita(1, "hall", {"hall": euclidean}, {"1": {"items": list(items)}}, centring)
+    return euclidean, built["affine_images"]
+
+
+def test_affine_images_include_normalizer_translations():
+    _, images = _images("P m -3 m")
+    vectors = {
+        tuple(image["affine_transformation"]["vector"])
+        for image in images
+        if image["affine_transformation"]["matrix"] == [["1", "0", "0"], ["0", "1", "0"], ["0", "0", "1"]]
+    }
+    assert vectors == {("0", "0", "0"), ("1/2", "1/2", "1/2")}
+
+
+def test_affine_images_are_reduced_modulo_centring_translations():
+    """F m -3 m: images differing by a face-centring translation are one image."""
+    euclidean, images = _images("F m -3 m")
+    assert euclidean["n_symops"] == 384
+    # 384 normalizer operations, 4 centring translations of G: 96 distinct images.
+    assert len(images) == 96
+    keys = {
+        (
+            tuple(tuple(row) for row in image["affine_transformation"]["matrix"]),
+            tuple(image["affine_transformation"]["vector"]),
+        )
+        for image in images
+    }
+    assert len(keys) == 96
