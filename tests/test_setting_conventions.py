@@ -214,3 +214,17 @@ def test_it_coordinate_system_codes():
     assert _it_coordinate_system_code('221', 'cubic') == ''
     assert _it_coordinate_system_code('2', 'triclinic') == ''
     assert len(IT_COORDINATE_SYSTEM_CODES) == 40
+
+
+def test_universal_symbols_use_e_glide_spelling_and_parse():
+    assert _rename_universal_hm('A b a 2 (b,-a,c)') == 'A e a 2 (b,-a,c)'
+    assert _rename_universal_hm('C c c a :2 (c,b,-a)') == 'C c c e :2 (c,b,-a)'
+    assert _rename_universal_hm('C m c a') == 'C m c e'
+    assert _rename_universal_hm('P n m a (c,a,b)') == 'P n m a (c,a,b)'
+    assert _rename_universal_hm('R -3 m :H') == 'R -3 m :H'
+    for symbol in sgtbx.space_group_symbol_iterator():
+        info = sgtbx.space_group_info(symbol='Hall: ' + symbol.hall())
+        renamed = _rename_universal_hm(info.type().universal_hermann_mauguin_symbol())
+        assert sgtbx.space_group_info(symbol=renamed).group() == info.group(), renamed
+        if symbol.number() in (39, 41, 64, 67, 68):
+            assert 'e' in renamed.split('(')[0].split(':')[0].split()

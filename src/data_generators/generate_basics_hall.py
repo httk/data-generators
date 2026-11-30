@@ -27,7 +27,6 @@ import hashlib
 import re
 from collections import defaultdict
 from fractions import Fraction
-from itertools import permutations, product
 from pathlib import Path
 
 from cctbx import sgtbx
@@ -54,16 +53,6 @@ from data_generators.setting_conventions import (
 from data_generators.spglib_default_settings import SPGLIB_SETTINGS
 from data_generators.symmetry_helpers import centering_offsets as _centering_offsets
 from data_generators.symmetry_helpers import rot_type_str as _rot_type_str
-
-_SIGNED_PERMUTATION_CB_OPS = tuple(
-    (
-        ",".join(f"{sign}{axis}" for sign, axis in zip(signs, perm)),
-        sgtbx.change_of_basis_op(",".join(f"{sign}{axis}" for sign, axis in zip(signs, perm))),
-    )
-    for perm in permutations(("a", "b", "c"))
-    for signs in product(("", "-"), repeat=3)
-)
-
 
 # -------
 # Helpers
@@ -987,33 +976,25 @@ def _short_hm_from_universal(universal_hm, ita):
     return " ".join(parts)
 
 
-def _rename_universal_hm(old_short, new_short, old_universal):
-    """Apply the e-glide rename (known from old_short → new_short) to a
-    universal HM string.
+def _rename_universal_hm(universal_hm):
+    """Apply the e-glide rename to a cctbx universal Hermann-Mauguin symbol.
 
-    Works token-by-token: the i-th space-separated token of the universal HM
-    corresponds to the i-th character of the short HM.  The single character
-    that differs between old_short and new_short is replaced in the matching
-    token (e.g. "2_1/a" → "2_1/e", or "b" → "e").
-
-    A trailing origin-choice suffix (" :1", " :2", …) is preserved unchanged.
+    A universal symbol is ``<reference-setting symbol>[ :<origin>][ (<change of
+    basis>)]``.  Only the reference-setting symbol is renamed (``C m c a`` ->
+    ``C m c e``); the origin choice and the change-of-basis expression, which
+    refer to the reference setting, are left untouched.  cctbx parses the
+    result to the same group.
     """
-    # Preserve any trailing " :N" suffix
-    suffix = ""
-    uhm = old_universal.strip()
-    colon_idx = uhm.rfind(" :")
-    if colon_idx != -1:
-        suffix = uhm[colon_idx:]
-        uhm = uhm[:colon_idx]
-
-    tokens = uhm.split()
-    for pos, (old_c, new_c) in enumerate(zip(old_short, new_short)):
-        if old_c != new_c:
-            if pos < len(tokens):
-                tokens[pos] = tokens[pos].replace(old_c, new_c, 1)
-            break  # exactly one character changes per e-glide rename
-
-    return " ".join(tokens) + suffix
+    match = re.match(r"^(?P<symbol>[^:(]*?)(?P<rest>\s*(?::|\().*)?$", universal_hm.strip())
+    if match is None:
+        raise ValueError(f"Cannot parse universal Hermann-Mauguin symbol {universal_hm!r}")
+    tokens = match.group("symbol").split()
+    renamed = E_GLIDE_RENAMES.get("".join(tokens))
+    if renamed is None:
+        return universal_hm
+    if len(renamed) != len(tokens) or any(len(tok) != 1 for tok in tokens):
+        raise ValueError(f"Unexpected e-glide symbol layout in {universal_hm!r}")
+    return " ".join(renamed) + (match.group("rest") or "")
 
 
 def _hall_symbol_to_key(hall_symbol):
@@ -1075,26 +1056,6 @@ def _alias_triplets_from_entry(entry, text_key, markup_key):
         unicode_text = markup.get("unicode")
         html_text = markup.get("html")
         out.append((text, latex, unicode_text, html_text))
-    return out
-
-
-def _enumerate_conventional_setting_hall_keys(sgi, current_hall_key):
-    ita = int(sgi.type().number())
-    seen = set()
-    out = []
-    for _spec, cb_op in _SIGNED_PERMUTATION_CB_OPS:
-        try:
-            transformed = sgi.change_basis(cb_op)
-            matched = transformed.group().match_tabulated_settings()
-        except Exception:
-            continue
-        if int(matched.number()) != ita:
-            continue
-        hall_key = _hall_symbol_to_key(matched.hall())
-        if not hall_key or hall_key == current_hall_key or hall_key in seen:
-            continue
-        seen.add(hall_key)
-        out.append(hall_key)
     return out
 
 
@@ -3245,8 +3206,6 @@ def main():
     spglib_hall_lookup = build_spglib_hall_lookup()
     total = len(entries)
     output = {}
-    hm_std_cache: dict[int, tuple[str, str, str, str]] = {}
-    conventional_alias_hall_keys: dict[str, list[str]] = {}
 
     for idx, (n_c, _iter_hm, hall_key, n_c_aliases, all_iter_hms) in enumerate(entries, 1):
         hall_sym = hall_key.replace("_", " ")
@@ -3279,22 +3238,13 @@ def main():
         # Full HM uses stacked fractions only for SG 3-74 (monoclinic + orthorhombic).
         full_stack = 3 <= int(ita) <= 74
         extended_stack = crystal_system == "monoclinic"
-        conventional_alias_hall_keys[hall_key] = _enumerate_conventional_setting_hall_keys(sgi, hall_key)
 
-        raw_setting_ascii = _normalize_hm_ascii(sgi.type().lookup_symbol(), apply_e_glide_rename=False)
-        raw_short_ascii = hm_extended_to_short_ascii(raw_setting_ascii, ita=ita)
-        legacy_short_changed = raw_short_ascii != hm_short_ascii
-
-        # Apply the same rename to the universal HM when needed, recording
-        # the old form for the aliases list.
-        old_universal_hm = props["hm_cctbx_universal"]
-        if legacy_short_changed:
-            new_universal_hm = _rename_universal_hm(
-                raw_short_ascii.replace("_", ""),
-                hm_short_ascii.replace("_", ""),
-                old_universal_hm,
-            )
-            props["hm_cctbx_universal"] = new_universal_hm
+        # Use the current (e-glide) spelling of the reference-setting symbol in
+        # the cctbx universal symbol, and check that cctbx still parses it to
+        # exactly this setting.
+        props["hm_cctbx_universal"] = _rename_universal_hm(props["hm_cctbx_universal"])
+        if sgtbx.space_group_info(symbol=props["hm_cctbx_universal"]).group() != sgi.group():
+            raise ValueError(f"hm_cctbx_universal {props['hm_cctbx_universal']!r} does not parse to {hall_key!r}")
 
         hm_short_latex = _hm_text_to_latex(hm_short, stack_fractions=short_stack)
         hm_full_latex = _hm_text_to_latex(hm_full, stack_fractions=full_stack)
