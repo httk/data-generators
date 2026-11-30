@@ -3078,11 +3078,34 @@ def _centring_type(hall_key: str) -> str:
     return c if c in {"P", "A", "B", "C", "F", "I", "R", "H"} else ""
 
 
-def _it_coordinate_system_code(n_c: str) -> str:
-    text = str(n_c or "").strip()
-    if ":" not in text:
-        return ""
-    return text.split(":", 1)[1].strip().lower()
+# Values of the symCIF item _space_group.IT_coordinate_system_code.
+IT_COORDINATE_SYSTEM_CODES = frozenset(
+    [f"{sign}{axis}{cell}" for sign in ("", "-") for axis in "abc" for cell in "123"]
+    + [f"{origin}{perm}" for origin in ("", "1", "2") for perm in ("abc", *sorted(_ORTHO_PERMS))]
+    + ["1", "2", "h", "r"]
+)
+
+
+def _it_coordinate_system_code(n_c: str, crystal_system: str) -> str:
+    """symCIF ``_space_group.IT_coordinate_system_code`` for an ITB A1.4.2.7 ``n:c`` label.
+
+    The ``c`` part of ``n:c`` is almost the symCIF code, except that Table
+    A1.4.2.7 leaves out what is implied: the cell choice for monoclinic groups
+    with a single cell choice (``b`` -> ``b1``) and the standard axis setting of
+    orthorhombic groups (empty -> ``abc``, ``1`` -> ``1abc``).  Settings for
+    which the item does not apply (no choice of axes or origin) give "".
+    """
+    code = str(n_c or "").split(":", 1)[1].strip().lower() if ":" in str(n_c or "") else ""
+    system = str(crystal_system).strip().lower()
+    if system == "monoclinic":
+        if code in ("a", "b", "c"):
+            code += "1"
+    elif system == "orthorhombic":
+        if code in ("", "1", "2"):
+            code += "abc"
+    if code and code not in IT_COORDINATE_SYSTEM_CODES:
+        raise ValueError(f"Unexpected IT coordinate system code {code!r} for {n_c!r}")
+    return code
 
 
 def extract_sg_properties(sgi):
@@ -3328,7 +3351,7 @@ def main():
 
         entry = {
             "setting_it_nc": n_c,
-            "it_coordinate_system_code": _it_coordinate_system_code(n_c),
+            "it_coordinate_system_code": _it_coordinate_system_code(n_c, props["crystal_system"]),
             "setting_plaintext": _n_c_to_setting_plaintext(n_c, props["crystal_system"]),
             "it_number": ita,
             "it_number_enantiomorphic": ENANTIOMORPHIC_PARTNER.get(ita),
