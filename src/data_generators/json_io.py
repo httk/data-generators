@@ -37,7 +37,20 @@ def resolve_input_path(path: Path | str) -> Path:
     raise FileNotFoundError(f"Could not locate JSON input {path!s} or compressed/uncompressed variant.")
 
 
+# Inputs read since the last dataset was written: repo-relative name -> sha256.
+# ``write_jsonld_entries``/``write_jsonld_collections`` record these as
+# ``prov:wasDerivedFrom`` and then clear the mapping, so that a process writing
+# several datasets does not attribute the inputs of one to the next.
 _INPUT_PROVENANCE: dict[str, str] = {}
+
+# Prefix for inputs that lie outside the repository. Such inputs cannot be
+# re-checked by ``validate_generation_provenance`` and are rejected there.
+EXTERNAL_INPUT_PREFIX = "external:"
+
+
+def reset_input_provenance() -> None:
+    """Forget the inputs recorded so far (start of a new output's derivation)."""
+    _INPUT_PROVENANCE.clear()
 
 
 def load_json(path: Path | str) -> Any:
@@ -47,7 +60,7 @@ def load_json(path: Path | str) -> Any:
     try:
         source_name = resolved.resolve().relative_to(_repo_root()).as_posix()
     except ValueError:
-        source_name = resolved.name
+        source_name = EXTERNAL_INPUT_PREFIX + resolved.name
     _INPUT_PROVENANCE[source_name] = checksum
     opener = gzip.open if resolved.suffix == ".gz" else open
     with opener(resolved, "rt", encoding="utf-8") as f:
@@ -869,6 +882,11 @@ def validate_generation_provenance(document: dict):
     if agent.get("schema:softwareRequirements") != _software_requirements():
         raise ValueError("scientific dependency versions differ from the generating environment")
     for source in document.get("prov:wasDerivedFrom", []):
+        if str(source["schema:name"]).startswith(EXTERNAL_INPUT_PREFIX):
+            raise ValueError(
+                "generation input lies outside the repository and cannot be verified: "
+                + source["schema:name"][len(EXTERNAL_INPUT_PREFIX) :]
+            )
         path = _repo_root() / source["schema:name"]
         if not path.is_file():
             raise ValueError(f"generation input is unavailable: {source['schema:name']}")
@@ -980,6 +998,7 @@ def write_jsonld_entries(
     )
     payload["data"] = {payload_field: entries}
     write_json(path, payload, pretty=pretty, ensure_ascii=ensure_ascii)
+    reset_input_provenance()
 
 
 def write_jsonld_collections(
@@ -1016,6 +1035,7 @@ def write_jsonld_collections(
     if index_collections:
         payload["indicies"] = index_collections
     write_json(path, payload, pretty=pretty, ensure_ascii=ensure_ascii)
+    reset_input_provenance()
 
 
 def resolve_output_path(

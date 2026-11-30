@@ -1,11 +1,18 @@
 """Failed writes preserve datasets; reproducibility includes code and inputs."""
 
 import gzip
+import hashlib
 import json
+import sys
 
 import pytest
 
-from data_generators import json_io
+from conftest import BUILD_DATA_DIR, generated_file
+from data_generators import generate_std_concern_datasets, json_io
+
+
+def _read(path):
+    return json.loads(gzip.decompress(path.read_bytes()))
 
 
 def test_atomic_output_and_deterministic_gzip(tmp_path):
@@ -20,24 +27,30 @@ def test_atomic_output_and_deterministic_gzip(tmp_path):
     assert list(tmp_path.iterdir()) == [path]
 
 
+def _write_pointgroup(output):
+    json_io.write_jsonld_entries(
+        output, {'1': {'hm_symbol': '1', 'order': 1}}, pretty=False, dataset_type='pointgroups'
+    )
+
+
 def test_provenance_and_reproducible_metadata(tmp_path, monkeypatch):
     monkeypatch.setenv('SOURCE_DATE_EPOCH', '1000000000')
-    monkeypatch.setattr(json_io, '_INPUT_PROVENANCE', {})
+    json_io.reset_input_provenance()
     source = tmp_path / 'input.json'
     source.write_text('{"value": 1}')
-    json_io.load_json(source)
     output = tmp_path / 'result.json.gz'
-    json_io.write_jsonld_entries(
-        output, {'1': {'hm_symbol': '1', 'order': 1}}, pretty=False, dataset_type='pointgroups'
-    )
+
+    json_io.load_json(source)
+    _write_pointgroup(output)
     first = output.read_bytes()
-    json_io.write_jsonld_entries(
-        output, {'1': {'hm_symbol': '1', 'order': 1}}, pretty=False, dataset_type='pointgroups'
-    )
+    json_io.load_json(source)
+    _write_pointgroup(output)
     assert output.read_bytes() == first
-    document = json.loads(gzip.decompress(first))
+
+    document = _read(output)
     assert document['dcterms:created'] == '2001-09-09T01:46:40Z'
-    assert document['prov:wasDerivedFrom'][0]['schema:name'] == 'input.json'
+    # The input lies outside the repository, which is recorded as such.
+    assert document['prov:wasDerivedFrom'][0]['schema:name'] == 'external:input.json'
     agent = document['prov:wasAttributedTo']
     assert agent['@type'] == 'prov:SoftwareAgent'
     assert agent['@id'] == 'https://github.com/httk/data-generators'
@@ -52,10 +65,29 @@ def test_provenance_and_reproducible_metadata(tmp_path, monkeypatch):
 
     source.write_text('{"value": 3}')
     json_io.load_json(source)
-    json_io.write_jsonld_entries(
-        output, {'1': {'hm_symbol': '1', 'order': 1}}, pretty=False, dataset_type='pointgroups'
-    )
+    _write_pointgroup(output)
     assert output.read_bytes() != first
+
+
+def test_inputs_of_one_output_are_not_attributed_to_the_next(tmp_path):
+    json_io.reset_input_provenance()
+    first_input = tmp_path / 'a.json'
+    second_input = tmp_path / 'b.json'
+    first_input.write_text('{}')
+    second_input.write_text('{}')
+
+    json_io.load_json(first_input)
+    _write_pointgroup(tmp_path / 'first.json.gz')
+    json_io.load_json(second_input)
+    _write_pointgroup(tmp_path / 'second.json.gz')
+    _write_pointgroup(tmp_path / 'third.json.gz')
+
+    def names(path):
+        return [item['schema:name'] for item in _read(path).get('prov:wasDerivedFrom', [])]
+
+    assert names(tmp_path / 'first.json.gz') == ['external:a.json']
+    assert names(tmp_path / 'second.json.gz') == ['external:b.json']
+    assert names(tmp_path / 'third.json.gz') == []
 
 
 def test_release_provenance_rejects_stale_inputs(tmp_path, monkeypatch):
@@ -63,7 +95,6 @@ def test_release_provenance_rejects_stale_inputs(tmp_path, monkeypatch):
     monkeypatch.setattr(json_io, '_source_fingerprint', lambda: 'current')
     source = tmp_path / 'input.json'
     source.write_text('{}')
-    import hashlib
 
     document = {
         'prov:wasAttributedTo': {
@@ -83,6 +114,11 @@ def test_release_provenance_rejects_stale_inputs(tmp_path, monkeypatch):
     source.write_text('{"changed":true}')
     with pytest.raises(ValueError, match='input has changed'):
         json_io.validate_generation_provenance(document)
+    external = dict(
+        document, **{'prov:wasDerivedFrom': [{'schema:name': 'external:elsewhere.json', '@id': 'urn:sha256:0'}]}
+    )
+    with pytest.raises(ValueError, match='outside the repository'):
+        json_io.validate_generation_provenance(external)
     document['prov:wasAttributedTo']['schema:identifier'] = 'sha256:old'
     with pytest.raises(ValueError, match='fingerprint'):
         json_io.validate_generation_provenance(document)
