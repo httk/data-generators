@@ -272,3 +272,27 @@ def build_same_space_group_affine_images_std(
             centering_data[hall],
         )
     return output
+
+
+def build_affine_images_for_reference_setting(
+    ita: int,
+    hall: str,
+    euclidean_normalizer: dict,
+    centering_translations,
+    isomorphic_subgroups: dict,
+) -> dict:
+    """Affine-image record of one IT number from its own inputs.
+
+    ``euclidean_normalizer`` is the Euclidean-normalizer section of the
+    reference Hall setting (its ``symops`` list is used),
+    ``centering_translations`` the centring translations of the space group
+    and ``isomorphic_subgroups`` the standard-setting isomorphic-subgroup
+    section of the same IT number (its ``items`` list is used).
+    """
+    return _build_affine_images_for_ita(
+        ita,
+        hall,
+        {hall: euclidean_normalizer},
+        {str(int(ita)): isomorphic_subgroups},
+        centering_translations,
+    )

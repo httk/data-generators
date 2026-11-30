@@ -579,19 +579,21 @@ TRANSFORMATIONS_PER_HM_ENTRY: Schema = obj(
     }
 )
 
+SAME_SPACE_GROUP_AFFINE_IMAGES: Schema = obj(
+    {
+        "it_number": IT_NUMBER,
+        "hall": NONEMPTY,
+        "affine_images": arr(obj({"affine_transformation": AFFINE_PLAIN}), min_items=1),
+    }
+)
+
 TRANSFORMATIONS_PER_IT_NUMBER: Schema = obj(
     {
         "it_number": IT_NUMBER,
         "baernighausen": BAERNIGHAUSEN_STD,
         "backward_lift_criteria": BACKWARD_LIFT_CRITERIA,
         "isomorphic_subgroups": ISOMORPHIC_SUBGROUPS,
-        "same_space_group_affine_images_std": obj(
-            {
-                "it_number": IT_NUMBER,
-                "hall": NONEMPTY,
-                "affine_images": arr(obj({"affine_transformation": AFFINE_PLAIN}), min_items=1),
-            }
-        ),
+        "same_space_group_affine_images_std": SAME_SPACE_GROUP_AFFINE_IMAGES,
         "continuous_normalizer": CONTINUOUS_NORMALIZER,
         "orthogonal_affine_normalizer": ORTHOGONAL_AFFINE_NORMALIZER,
         "affine_normalizer": AFFINE_NORMALIZER,
@@ -617,6 +619,15 @@ COLLECTION_SHAPES: dict[str, tuple[Schema, int]] = {
     "backward_lift_criteria_std": (_per_it("backward_lift_criteria", BACKWARD_LIFT_CRITERIA), 230),
     "isomorphic_subgroups_std": (_per_it("isomorphic_subgroups", ISOMORPHIC_SUBGROUPS), 230),
     "continuous_euclidean_normalizer_std": (_per_it("continuous_normalizer", CONTINUOUS_NORMALIZER), 230),
+    # The affine images of the two triclinic types (IT 1-2) are in a file of their own.
+    "same_space_group_affine_images_per_it_number": (
+        _per_it("same_space_group_affine_images_std", SAME_SPACE_GROUP_AFFINE_IMAGES),
+        228,
+    ),
+    "same_space_group_affine_images_triclinic_per_it_number": (
+        _per_it("same_space_group_affine_images_std", SAME_SPACE_GROUP_AFFINE_IMAGES),
+        2,
+    ),
 }
 
 # ---------------------------------------------------------------------------
@@ -656,6 +667,8 @@ class IndexSpec:
 
 
 _IT_KEY = r"^([1-9]|[1-9][0-9]|1[0-9][0-9]|2[0-2][0-9]|230)$"
+_IT_KEY_TRICLINIC = r"^[12]$"
+_IT_KEY_NOT_TRICLINIC = r"^([3-9]|[1-9][0-9]|1[0-9][0-9]|2[0-2][0-9]|230)$"
 
 INDEX_SPECS: dict[str, IndexSpec] = {
     "index_hall_entry_to_spacegroups": IndexSpec("spacegroups", "hall_entry", bijective=True),
@@ -707,6 +720,18 @@ INDEX_SPECS: dict[str, IndexSpec] = {
     ),
     "index_it_number_to_continuous_euclidean_normalizer_std": IndexSpec(
         "continuous_euclidean_normalizer_std", "it_number", key_pattern=_IT_KEY, bijective=True
+    ),
+    "index_it_number_to_same_space_group_affine_images_per_it_number": IndexSpec(
+        "same_space_group_affine_images_per_it_number",
+        "it_number",
+        key_pattern=_IT_KEY_NOT_TRICLINIC,
+        bijective=True,
+    ),
+    "index_it_number_to_same_space_group_affine_images_triclinic_per_it_number": IndexSpec(
+        "same_space_group_affine_images_triclinic_per_it_number",
+        "it_number",
+        key_pattern=_IT_KEY_TRICLINIC,
+        bijective=True,
     ),
 }
 
@@ -770,6 +795,14 @@ DATASET_SHAPES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "continuous_euclidean_normalizer_std": (
         ("continuous_euclidean_normalizer_std",),
         ("index_it_number_to_continuous_euclidean_normalizer_std",),
+    ),
+    "same_space_group_affine_images_std": (
+        ("same_space_group_affine_images_per_it_number",),
+        ("index_it_number_to_same_space_group_affine_images_per_it_number",),
+    ),
+    "same_space_group_affine_images_triclinic_std": (
+        ("same_space_group_affine_images_triclinic_per_it_number",),
+        ("index_it_number_to_same_space_group_affine_images_triclinic_per_it_number",),
     ),
 }
 

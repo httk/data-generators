@@ -26,7 +26,9 @@ JSON_ARTIFACTS := \
 	data/baernighausen_std.json.gz \
 	data/backward_lift_criteria_std.json.gz \
 	data/isomorphic_subgroups_std.json.gz \
-	data/continuous_euclidean_normalizer_std.json.gz
+	data/continuous_euclidean_normalizer_std.json.gz \
+	data/same_space_group_affine_images_std.json.gz \
+	data/same_space_group_affine_images_triclinic_std.json.gz
 SQLAR_ARTIFACTS := $(JSON_ARTIFACTS:.json.gz=.sqlar)
 
 # Every generator output depends on source and bundled inputs, including shared
@@ -55,7 +57,6 @@ remove-compat-splits:
 	rm -f data/std_to_hall_entry.json data/std_to_hall_entry.json.gz
 	rm -f data/spglib_default_settings.json data/spglib_default_settings.json.gz
 	rm -f data/hall_to_it_std_transform.json data/hall_to_it_std_transform.json.gz
-	rm -f data/same_space_group_affine_images_std.json data/same_space_group_affine_images_std.json.gz
 	rm -f data/transformations_hall.json data/transformations_hall.json.gz
 
 # Regenerate every dataset schema. Schemas from an earlier run are removed
@@ -186,6 +187,15 @@ data/isomorphic_subgroups_std.json.gz: $(BUILD_DATA_DIR)/isomorphic_subgroups_st
 
 data/continuous_euclidean_normalizer_std.json.gz: $(BUILD_DATA_DIR)/continuous_euclidean_normalizer_std.json.gz src/data_generators/generate_std_concern_datasets.py
 	$(RUN_MODULE) data_generators.generate_std_concern_datasets --dataset continuous_euclidean_normalizer_std --output-dir data --build-data-dir $(BUILD_DATA_DIR)
+
+# Same-space-group affine images, IT 3-230 and (in a file of its own, because
+# it is several times larger) IT 1-2. Each rule builds only its own IT numbers.
+data/same_space_group_affine_images_std.json.gz data/same_space_group_affine_images_triclinic_std.json.gz: $(BUILD_DATA_DIR)/isomorphic_subgroups_std.json.gz data/symmetry_basics.json.gz src/data_generators/generate_same_space_group_affine_images_std.py
+	$(RUN_MODULE) data_generators.generate_same_space_group_affine_images_std \
+		--dataset $(patsubst data/%.json.gz,%,$@) \
+		--isomorphic-subgroups-std $(BUILD_DATA_DIR)/isomorphic_subgroups_std.json.gz \
+		--symmetry-basics data/symmetry_basics.json.gz \
+		--output-dir data
 
 data/%.sqlar: data/%.json.gz src/data_generators/jsonld_to_sqlar.py
 	$(RUN_MODULE) data_generators.jsonld_to_sqlar $<

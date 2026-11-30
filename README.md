@@ -848,12 +848,51 @@ G: the products of the Euclidean-normalizer operations of
 entries are unique modulo the full translation lattice of G, centring
 translations included.
 
+### `data/same_space_group_affine_images_std.json.gz` and `data/same_space_group_affine_images_triclinic_std.json.gz`
+
+Same-space-group affine images in standard settings. An affine image of the
+standard setting G is a transformation X with X⁻¹GX ⊆ G. The table is split
+over two files by space-group number:
+
+- `data/same_space_group_affine_images_std.json.gz`: collection
+  `same_space_group_affine_images_per_it_number`, 228 records for IT numbers
+  3 to 230. Index
+  `index_it_number_to_same_space_group_affine_images_per_it_number`.
+- `data/same_space_group_affine_images_triclinic_std.json.gz`: collection
+  `same_space_group_affine_images_triclinic_per_it_number`, 2 records for IT
+  numbers 1 and 2. Index
+  `index_it_number_to_same_space_group_affine_images_triclinic_per_it_number`.
+
+Every IT number is in exactly one of the two files, and the records have the
+same shape in both: `it_number` and `same_space_group_affine_images_std`, an
+object with `it_number`, `hall` (the Hall entry key of the reference setting)
+and `affine_images`, a list of records with an `affine_transformation`
+(`matrix` and `vector`, acting as x′ = matrix·x + vector in the standard
+basis) each.
+
+The images of one space group are built from a pool: the identity, the
+operations of the generic-metric Euclidean normalizer of the reference setting
+(the list published as `euclidean_normalizer` in `transformations_hm_entry`)
+and the inverses of the transformations of `isomorphic_subgroups_std`. Listed
+are every pool element and every product of two pool elements. The entries are
+unique modulo the full translation lattice of G, centring translations
+included. The list is not closed under longer products, and inverse subgroup
+embeddings have non-integer determinants, so not every image is a symmetry or
+normalizer operation of the same cell.
+
+Size is a known limitation. The number of images grows with the square of the
+pool size, and the pool is largest where the isomorphic-subgroup table is
+largest: P1 and P-1 have more than 220,000 images each, about two thirds of
+the whole table, while no other space group has more than about 11,000. That
+is why the triclinic images are in a file of their own; a consumer that does
+not handle IT numbers 1 and 2 never needs to read it.
+
 ### Canonical and composed datasets
 
 | Role | Published files |
 | --- | --- |
 | Canonical | `symmetry_basics.json.gz`, `spacegroup_symbols.json.gz`, `maximal_subgroup_relations.json.gz`, `affine_normalizer_cosets.json.gz`, `spacegroup_setting_transforms.json.gz`, `baernighausen_std.json.gz`, `backward_lift_criteria_std.json.gz`, `isomorphic_subgroups_std.json.gz`, `continuous_euclidean_normalizer_std.json.gz` |
-| Composed | `transformations_std.json.gz`, `transformations_hm_entry.json.gz` |
+| Composed | `transformations_std.json.gz`, `transformations_hm_entry.json.gz`, `same_space_group_affine_images_std.json.gz`, `same_space_group_affine_images_triclinic_std.json.gz` |
 
 The composed files exist for direct per-setting and per-type lookup without
 matrix arithmetic on the consumer's side. Most of their content repeats or
@@ -890,12 +929,10 @@ without them.
 ### Files that are no longer generated
 
 The former standalone lookup files `std_to_hall_entry.json.gz`,
-`spglib_default_settings.json.gz`, `hall_to_it_std_transform.json.gz`,
-`same_space_group_affine_images_std.json.gz` and
+`spglib_default_settings.json.gz`, `hall_to_it_std_transform.json.gz` and
 `transformations_hall.json.gz` are not produced any more; `make data-json`
 removes leftovers of them. Their content is in `symmetry_basics.json.gz`,
-`spacegroup_setting_transforms.json.gz`, `transformations_hm_entry.json.gz`
-and `transformations_std.json.gz`.
+`spacegroup_setting_transforms.json.gz` and `transformations_hm_entry.json.gz`.
 
 `data/spgpinfo_sitesym_orbits_affine.json.gz` is a legacy table for one
 downstream consumer. It is not part of `make data`, is built on demand with

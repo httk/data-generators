@@ -397,6 +397,22 @@ _DATASET_METADATA = {
         "Std-setting same-setting isomorphic subgroup transforms grouped by IT number.",
         ("cctbx",),
     ),
+    "same_space_group_affine_images_std": (
+        "Same-Space-Group Affine Images (Std)",
+        (
+            "Affine transformations X with X^-1 G X <= G for the IT standard settings of space groups 3-230: "
+            "Euclidean-normalizer operations, inverse isomorphic-subgroup embeddings and their pairwise products."
+        ),
+        ("cctbx",),
+    ),
+    "same_space_group_affine_images_triclinic_std": (
+        "Same-Space-Group Affine Images (Std, Triclinic)",
+        (
+            "Affine transformations X with X^-1 G X <= G for the IT standard settings of space groups 1 and 2: "
+            "Euclidean-normalizer operations, inverse isomorphic-subgroup embeddings and their pairwise products."
+        ),
+        ("cctbx",),
+    ),
     "isomorphic_subgroups_hall": (
         "Isomorphic Subgroups (Hall)",
         "Hall-keyed same-setting isomorphic subgroup transforms.",
@@ -572,6 +588,8 @@ HTTK_COLLECTION_ENTRYTYPES = {
     "backward_lift_criteria_std": "transformations",
     "isomorphic_subgroups_std": "transformations",
     "continuous_euclidean_normalizer_std": "transformations",
+    "same_space_group_affine_images_per_it_number": "transformations",
+    "same_space_group_affine_images_triclinic_per_it_number": "transformations",
 }
 HTTK_DATASET_COLLECTIONS = {
     name: f"{HTTK_DATASET_BASE}{entrytype}" for name, entrytype in HTTK_COLLECTION_ENTRYTYPES.items()
@@ -921,6 +939,8 @@ _INDEX_COLLECTION_FIELDS = {
     "index_it_number_to_backward_lift_criteria_std",
     "index_it_number_to_isomorphic_subgroups_std",
     "index_it_number_to_continuous_euclidean_normalizer_std",
+    "index_it_number_to_same_space_group_affine_images_per_it_number",
+    "index_it_number_to_same_space_group_affine_images_triclinic_per_it_number",
 }
 
 
