@@ -90,34 +90,58 @@ def load_json(path: Path | str) -> Any:
             index = indicies.get("hall_symbol_to_affine_normalizer_coset_data")
             if isinstance(index, dict):
                 return {str(hall_key): coset_data[int(position)] for hall_key, position in index.items()}
-            return {
-                str(entry["hall_entry"]): entry
-                for entry in coset_data
-                if isinstance(entry, dict) and "hall_entry" in entry
-            }
+            out: dict[str, Any] = {}
+            for entry in coset_data:
+                if not isinstance(entry, dict) or "hall_entry" not in entry:
+                    raise ValueError(f"record without key field 'hall_entry': {_brief(entry)}")
+                _insert_unique(out, str(entry["hall_entry"]), entry, "hall_entry")
+            return out
         return _denormalize_dynamic_lists(data)
     if isinstance(payload, dict) and isinstance(payload.get("entries"), dict):
         return _denormalize_dynamic_lists(payload["entries"])
     return payload
 
 
+# The list -> lookup-map conversions below are deliberately loud. A record that
+# lacks its key field, or two records with the same key, would otherwise vanish
+# without trace when the public list form is turned into a keyed map.
+# The same logic is mirrored in the validation repository
+# (validators/json_io.py and symmetry_finder/data_access.py).
+
+
+def _brief(value) -> str:
+    text = repr(value)
+    return text if len(text) <= 120 else text[:117] + "..."
+
+
+def _insert_unique(out: dict, key: str, value, what: str) -> None:
+    """Fill a lookup map, refusing to overwrite an earlier record."""
+    if key in out:
+        raise ValueError(f"duplicate {what} {key!r} in list-form data; a keyed lookup would drop a record")
+    out[key] = value
+
+
 def _target_groups_to_map(value, key_names=("target_hall_entry", "target_it_number")):
+    """Map target key -> list of transforms.
+
+    The ``transforms`` value stays a list: several transforms for one target,
+    including several with the same index, are legitimate.
+    """
     if isinstance(value, dict):
         return _denormalize_dynamic_lists(value)
     if not isinstance(value, list):
         return value
-    out = {}
+    out: dict[str, Any] = {}
     for group in value:
-        if not isinstance(group, dict):
-            continue
         key = None
-        for key_name in key_names:
-            if key_name in group:
-                key = str(group[key_name])
-                break
+        if isinstance(group, dict):
+            for key_name in key_names:
+                if key_name in group:
+                    key = str(group[key_name])
+                    break
         if key is None:
-            continue
-        out[key] = _denormalize_dynamic_lists(group.get("transforms", []))
+            raise ValueError(f"target group without any of the key fields {key_names}: {_brief(group)}")
+        _insert_unique(out, key, _denormalize_dynamic_lists(group.get("transforms", [])), "target group")
     return out
 
 
@@ -126,16 +150,18 @@ def _parent_groups_to_map(value, value_field):
         return _denormalize_dynamic_lists(value)
     if not isinstance(value, list):
         return value
-    out = {}
+    out: dict[str, Any] = {}
     for group in value:
-        if isinstance(group, dict) and "parent" in group:
-            raw = group.get(value_field, group.get("criteria", []))
-            if value_field == "constraints":
-                out[str(group["parent"])] = _denormalize_criteria_constraints(raw)
-            elif value_field == "splits":
-                out[str(group["parent"])] = _denormalize_wyckoff_splits(raw)
-            else:
-                out[str(group["parent"])] = _denormalize_dynamic_lists(raw)
+        if not isinstance(group, dict) or "parent" not in group:
+            raise ValueError(f"{value_field} group without a 'parent' field: {_brief(group)}")
+        raw = group.get(value_field, group.get("criteria", []))
+        if value_field == "constraints":
+            converted = _denormalize_criteria_constraints(raw)
+        elif value_field == "splits":
+            converted = _denormalize_wyckoff_splits(raw)
+        else:
+            converted = _denormalize_dynamic_lists(raw)
+        _insert_unique(out, str(group["parent"]), converted, f"{value_field} parent")
     return out
 
 
@@ -185,12 +211,13 @@ def _wyckoff_list_to_map(value):
         return value
     if not isinstance(value, list):
         return value
-    out = {}
+    out: dict[str, Any] = {}
     for item in value:
-        if isinstance(item, dict) and "letter" in item:
-            entry = dict(item)
-            letter = str(entry.pop("letter"))
-            out[letter] = _denormalize_dynamic_lists(entry)
+        if not isinstance(item, dict) or "letter" not in item:
+            raise ValueError(f"Wyckoff position without a 'letter' field: {_brief(item)}")
+        entry = dict(item)
+        letter = str(entry.pop("letter"))
+        _insert_unique(out, letter, _denormalize_dynamic_lists(entry), "Wyckoff letter")
     return out
 
 
@@ -199,10 +226,10 @@ def _maximal_subgroup_records_to_map(value):
         return _denormalize_dynamic_lists(value)
     if not isinstance(value, list):
         return value
-    out = {}
+    out: dict[str, Any] = {}
     for group in value:
         if not isinstance(group, dict) or "supergroup_it_number" not in group:
-            continue
+            raise ValueError(f"maximal-subgroup record without 'supergroup_it_number': {_brief(group)}")
         relations = []
         for relation in group.get("relations", []):
             if isinstance(relation, dict):
@@ -212,7 +239,7 @@ def _maximal_subgroup_records_to_map(value):
                 relations.append(_denormalize_dynamic_lists(item))
             else:
                 relations.append(relation)
-        out[str(group["supergroup_it_number"])] = relations
+        _insert_unique(out, str(group["supergroup_it_number"]), relations, "supergroup IT number")
     return out
 
 
@@ -221,12 +248,13 @@ def _records_to_keyed_map(value, key_field):
         return _denormalize_dynamic_lists(value)
     if not isinstance(value, list):
         return value
-    out = {}
+    out: dict[str, Any] = {}
     for row in value:
-        if isinstance(row, dict) and key_field in row:
-            record = dict(row)
-            key = str(record.pop(key_field))
-            out[key] = _denormalize_dynamic_lists(record)
+        if not isinstance(row, dict) or key_field not in row:
+            raise ValueError(f"record without key field {key_field!r}: {_brief(row)}")
+        record = dict(row)
+        key = str(record.pop(key_field))
+        _insert_unique(out, key, _denormalize_dynamic_lists(record), key_field)
     return out
 
 
@@ -282,11 +310,7 @@ def symmetry_basics_entries(payload: Any) -> dict[str, Any]:
                     str(hall_key): _denormalize_dynamic_lists(spacegroups[int(position)])
                     for hall_key, position in index.items()
                 }
-            return {
-                str(entry["hall_entry"]): _denormalize_dynamic_lists(entry)
-                for entry in spacegroups
-                if isinstance(entry, dict) and "hall_entry" in entry
-            }
+            return _records_by_hall_entry(spacegroups)
         if isinstance(data.get("spacegroups"), dict):
             return _denormalize_dynamic_lists(data["spacegroups"])
         if isinstance(data.get("entries"), dict):
@@ -301,14 +325,19 @@ def symmetry_basics_entries(payload: Any) -> dict[str, Any]:
                 str(hall_key): _denormalize_dynamic_lists(spacegroups[int(position)])
                 for hall_key, position in index.items()
             }
-        return {
-            str(entry["hall_entry"]): _denormalize_dynamic_lists(entry)
-            for entry in spacegroups
-            if isinstance(entry, dict) and "hall_entry" in entry
-        }
+        return _records_by_hall_entry(spacegroups)
     if isinstance(payload, dict) and isinstance(payload.get("entries"), dict):
         return payload["entries"]
     return payload
+
+
+def _records_by_hall_entry(spacegroups: list) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for entry in spacegroups:
+        if not isinstance(entry, dict) or "hall_entry" not in entry:
+            raise ValueError(f"record without key field 'hall_entry': {_brief(entry)}")
+        _insert_unique(out, str(entry["hall_entry"]), _denormalize_dynamic_lists(entry), "hall_entry")
+    return out
 
 
 def load_symmetry_basics(path: Path | str) -> dict[str, Any]:

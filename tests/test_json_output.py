@@ -177,3 +177,44 @@ def test_new_generation_metadata_has_a_closed_valid_schema(tmp_path):
         document, 'urn:test:schema', 'https://schemas.httk.org/defs/v0.1', False, False
     )
     Draft202012Validator(schema).validate(document)
+
+
+def test_list_to_map_conversion_refuses_to_lose_records():
+    convert = json_io._denormalize_dynamic_lists
+    assert convert({'transformations_per_hm_entry': [{'hm_entry': 'A', 'v': 1}]}) == {
+        'transformations_per_hm_entry': {'A': {'v': 1}}
+    }
+    with pytest.raises(ValueError, match="duplicate hm_entry 'A'"):
+        convert({'transformations_per_hm_entry': [{'hm_entry': 'A', 'v': 1}, {'hm_entry': 'A', 'v': 2}]})
+    with pytest.raises(ValueError, match="without key field 'hm_entry'"):
+        convert({'transformations_per_hm_entry': [{'v': 3}]})
+    with pytest.raises(ValueError, match="duplicate Wyckoff letter 'a'"):
+        convert({'wyckoff': [{'letter': 'a'}, {'letter': 'a'}]})
+    with pytest.raises(ValueError, match="without a 'letter'"):
+        convert({'wyckoff': [{'multiplicity': 1}]})
+    with pytest.raises(ValueError, match='duplicate target group'):
+        convert(
+            {'baernighausen': [{'target_it_number': 2, 'transforms': []}, {'target_it_number': 2, 'transforms': []}]}
+        )
+    with pytest.raises(ValueError, match='without any of the key fields'):
+        convert({'baernighausen': [{'transforms': []}]})
+    with pytest.raises(ValueError, match="duplicate splits parent 'a'"):
+        convert({'wyckoff_splitting': [{'parent': 'a', 'splits': []}, {'parent': 'a', 'splits': []}]})
+    with pytest.raises(ValueError, match='duplicate supergroup IT number'):
+        convert(
+            {
+                'maximal_subgroup_relations': [
+                    {'supergroup_it_number': 1, 'relations': []},
+                    {'supergroup_it_number': 1, 'relations': []},
+                ]
+            }
+        )
+
+
+def test_several_transforms_with_the_same_index_stay_a_list():
+    """One target may have several transforms of equal index (conjugacy classes)."""
+    transforms = [{'index': 2, 'conjugacy_class': 1}, {'index': 2, 'conjugacy_class': 2}]
+    converted = json_io._denormalize_dynamic_lists(
+        {'baernighausen': [{'target_it_number': 14, 'transforms': transforms}]}
+    )
+    assert converted == {'baernighausen': {'14': transforms}}
