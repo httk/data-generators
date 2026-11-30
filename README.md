@@ -193,7 +193,15 @@ Indices, all into `spacegroups`:
 
 - `hall_entry`: normalized Hall-table entry key (lower case, underscores),
   the primary key of the record.
-- `hall`, `hall_markup`: ASCII Hall symbol and formatted variants.
+- `hall`, `hall_markup`: ASCII Hall symbol and formatted variants. In
+  `hall_markup.unicode` the translation subscripts of the Hall symbol are
+  written with Unicode subscript characters. Unicode has no subscript form of
+  the Latin letters b, c, d and w, which occur as Hall translation symbols, so
+  these four are rendered with the look-alike characters of the fallback glyph
+  table (b as `ᵦ`, c as `꜀`, d as `ₔ`, w as `ᵩ`; 306 of the 527 settings
+  contain at least one of them). This is a deliberate best-effort rendering
+  for display; `hall` and the `latex` and `html` members of `hall_markup`
+  carry the exact letters and are the forms to parse.
 - `hall_aliases`, `hall_aliases_markup` (optional): alternate Hall symbols for
   the same setting.
 - `it_number`: International Tables space-group number.
@@ -317,9 +325,16 @@ Indices, all into `spacegroups`:
   it is mapped between settings with the published transforms. The
   International Tables do not tabulate letters for monoclinic cell choices 2
   and 3 or for the reversed monoclinic settings; there the letters follow
-  cctbx's change of basis, and they differ from spglib's database by an
-  exchange of letters within a Wyckoff set in 16 settings of groups 12, 13
-  and 15.
+  cctbx's change of basis. This is a retained convention, not a tabulated
+  one: in 16 such settings the letters differ from the ones in spglib's
+  database by an exchange of letters within a Wyckoff set, because spglib
+  uses a different transformation between the cell choices, and neither
+  choice can be checked against the International Tables. The settings are
+  (`setting_it_nc`, letters exchanged relative to spglib):
+  `12:a3`, `12:b3`, `12:c3` (e and f); `13:a2`, `13:b2`, `13:c2` (e and f);
+  `15:a3`, `15:b3`, `15:c3`, `15:-a1`, `15:-a3`, `15:-b1`, `15:-b3`, `15:-c1`,
+  `15:-c3` (c and d); and `15:-b2` (a and d, b and c). In every other setting
+  the letters agree with spglib's database.
 - `setting_alias_wyckoff_letters` (optional): only on the three space group
   68 origin-choice-1 settings that carry two International Tables labels for
   one Hall symbol. One record per alias label (`setting_it_nc`, `hm_entry`,
