@@ -773,8 +773,9 @@ def _build_jsonld_header(
         library_sentence = f" The data in this file was generated using {libs_text}."
     else:
         library_sentence = ""
-    epoch = os.environ.get("SOURCE_DATE_EPOCH")
-    now = datetime.fromtimestamp(int(epoch), UTC) if epoch is not None else datetime.now(UTC)
+    # An empty SOURCE_DATE_EPOCH (``SOURCE_DATE_EPOCH= make ...``) means "unset".
+    epoch = (os.environ.get("SOURCE_DATE_EPOCH") or "").strip()
+    now = datetime.fromtimestamp(int(epoch), UTC) if epoch else datetime.now(UTC)
     created = now.isoformat().replace("+00:00", "Z")
     issued = now.date().isoformat()
     project_metadata = _load_project_metadata()

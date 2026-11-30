@@ -90,6 +90,14 @@ def test_inputs_of_one_output_are_not_attributed_to_the_next(tmp_path):
     assert names(tmp_path / 'third.json.gz') == []
 
 
+def test_empty_source_date_epoch_means_unset(tmp_path, monkeypatch):
+    monkeypatch.setenv('SOURCE_DATE_EPOCH', '')
+    document = json_io._build_jsonld_header(
+        tmp_path / 'example.json.gz', context=None, title=None, description=None, dataset_id=None
+    )
+    assert document['dcterms:created'].endswith('Z')
+
+
 def test_dataset_identifiers(tmp_path):
     def identifier(path, dataset_id=None):
         return json_io._build_jsonld_header(path, context=None, title=None, description=None, dataset_id=dataset_id)[
