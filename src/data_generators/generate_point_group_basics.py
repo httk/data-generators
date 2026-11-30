@@ -13,6 +13,24 @@ in a subprocess and its output is passed to the main process via JSON.
 
 Keys in point_group_basics.json are the Hermann-Mauguin point group symbols
 as returned by cctbx (e.g. '1', '-1', '2/m', '4mm', 'm-3m').
+
+Orientation of the stored matrices
+----------------------------------
+A point-group record is an abstract point-group type, but its ``symops``,
+class members, ``op_axis`` values and the primed/v/d class labels need one
+concrete orientation.  The matrices are the rotation parts of a symmorphic
+space group in its reference setting, chosen so that the orientation is the
+one named by the Hermann-Mauguin point-group symbol and so that the records
+nest (``3m`` < ``-3m`` < ``6/mmm``, ``32`` < ``-3m``, ``32`` < ``622``,
+``32`` < ``-62m`` < ``6/mmm``, ``3m`` < ``6mm``, ``-42m`` < ``4/mmm``):
+
+  ``32`` = 321 (P321), ``3m`` = 3m1 (P3m1), ``-3m`` = -3m1 (P-3m1),
+  ``-62m`` (P-62m), ``-42m`` (P-42m); monoclinic groups have unique axis b.
+
+Space groups of the other orientation of the same point-group type (P312,
+P31m, P-31m, P-6m2, P-4m2, R-centred and rhombohedral-axes settings, ...)
+have a rotation set that is conjugate to, not equal to, the stored one.
+
 """
 
 from __future__ import annotations
@@ -56,15 +74,15 @@ _PG_TABLE = [
     ("4/mmm", 123, "D4h", "tetragonal"),
     ("3", 143, "C3", "trigonal"),
     ("-3", 147, "S6", "trigonal"),
-    ("32", 149, "D3", "trigonal"),
+    ("32", 150, "D3", "trigonal"),
     ("3m", 156, "C3v", "trigonal"),
-    ("-3m", 162, "D3d", "trigonal"),
+    ("-3m", 164, "D3d", "trigonal"),
     ("6", 168, "C6", "hexagonal"),
     ("-6", 174, "C3h", "hexagonal"),
     ("6/m", 175, "C6h", "hexagonal"),
     ("622", 177, "D6", "hexagonal"),
     ("6mm", 183, "C6v", "hexagonal"),
-    ("-62m", 187, "D3h", "hexagonal"),
+    ("-62m", 189, "D3h", "hexagonal"),
     ("6/mmm", 191, "D6h", "hexagonal"),
     ("23", 195, "T", "cubic"),
     ("m-3", 200, "Th", "cubic"),
