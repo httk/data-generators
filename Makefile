@@ -8,6 +8,11 @@ SCHEMA_DIR := schemas
 # Checked-out httk-schemas definitions (git submodule). They determine the
 # JSON-LD @context of every output and the dataset schemas.
 HTTK_SCHEMA_DEFS := dependencies/schemas/httk-schemas/defs/v0.1
+HTTK_SCHEMA_SOURCES := $(wildcard $(HTTK_SCHEMA_DEFS)/datasets/*.json \
+	$(HTTK_SCHEMA_DEFS)/properties/spacegroups/*.json \
+	$(HTTK_SCHEMA_DEFS)/properties/pointgroups/*.json \
+	$(HTTK_SCHEMA_DEFS)/properties/transformations/*.json \
+	$(HTTK_SCHEMA_DEFS)/properties/symmetry/*.json)
 JSON_ARTIFACTS := \
 	data/symmetry_basics.json.gz \
 	data/spacegroup_symbols.json.gz \
@@ -23,8 +28,10 @@ JSON_ARTIFACTS := \
 SQLAR_ARTIFACTS := $(JSON_ARTIFACTS:.json.gz=.sqlar)
 
 # Every generator output depends on source and bundled inputs, including shared
-# arithmetic/serialization helpers. Conservative invalidation prevents stale tables.
-GENERATOR_SOURCES := $(wildcard src/data_generators/*.py src/data_generators/*.json) pyproject.toml Makefile
+# arithmetic/serialization helpers and the schema definitions. Conservative
+# invalidation prevents stale tables. The same file set enters the source
+# fingerprint recorded in every output (json_io._source_fingerprint).
+GENERATOR_SOURCES := $(wildcard src/data_generators/*.py src/data_generators/*.json) pyproject.toml Makefile $(HTTK_SCHEMA_SOURCES)
 BUILD_JSON_ARTIFACTS := $(addprefix $(BUILD_DATA_DIR)/,point_group_basics.json.gz baernighausen_std.json.gz baernighausen_hall.json.gz backward_lift_criteria_std.json.gz isomorphic_subgroups_std.json.gz isomorphic_subgroups_hall.json.gz continuous_euclidean_normalizer_hall.json.gz continuous_euclidean_normalizer_std.json.gz)
 $(JSON_ARTIFACTS) $(BUILD_JSON_ARTIFACTS) data/spgpinfo_sitesym_orbits_affine.json.gz: $(GENERATOR_SOURCES)
 

@@ -353,9 +353,10 @@ while ensuring attribution to the originating project.
 
 ### Regeneration and publication checks
 
-Generator sources, bundled inputs and build configuration are prerequisites of
-all generated targets. Intermediate generators default to `build-data/`;
-the public concern wrappers write to `data/`.
+Generator sources, bundled inputs, the schema definitions and the build
+configuration are prerequisites of all generated targets and enter the source
+fingerprint written into every file. Intermediate generators write to
+`build-data/`; the public files are written to `data/`.
 
 JSON writes replace their destination only after serialization succeeds.
 Gzip output omits variable timestamps and filenames. Set `SOURCE_DATE_EPOCH`

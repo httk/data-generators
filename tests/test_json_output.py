@@ -183,6 +183,33 @@ def test_release_provenance_rejects_stale_inputs(tmp_path, monkeypatch):
         json_io.validate_generation_provenance(document)
 
 
+def test_source_fingerprint_covers_sources_and_schema_definitions(tmp_path, monkeypatch):
+    """The fingerprint that is actually written changes with generator code and httk-schemas."""
+    (tmp_path / 'src' / 'data_generators').mkdir(parents=True)
+    defs = tmp_path / 'dependencies' / 'schemas' / 'httk-schemas' / 'defs' / 'v0.1'
+    (defs / 'properties' / 'spacegroups').mkdir(parents=True)
+    module = tmp_path / 'src' / 'data_generators' / 'module.py'
+    definition = defs / 'properties' / 'spacegroups' / 'symops.json'
+    ignored = defs / 'properties' / 'spacegroups' / 'symops.md'
+    for path, text in (
+        (tmp_path / 'Makefile', ''),
+        (tmp_path / 'pyproject.toml', ''),
+        (module, 'a'),
+        (definition, '{}'),
+    ):
+        path.write_text(text)
+    monkeypatch.setattr(json_io, '_repo_root', lambda: tmp_path)
+
+    base = json_io._source_fingerprint()
+    ignored.write_text('documentation only')
+    assert json_io._source_fingerprint() == base
+    module.write_text('b')
+    changed_source = json_io._source_fingerprint()
+    assert changed_source != base
+    definition.write_text('{"type": "array"}')
+    assert json_io._source_fingerprint() not in {base, changed_source}
+
+
 def test_new_generation_metadata_has_a_closed_valid_schema(tmp_path):
     from jsonschema import Draft202012Validator
 

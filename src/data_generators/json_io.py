@@ -896,11 +896,26 @@ def _build_jsonld_header(
     return payload
 
 
+# httk-schemas definition groups that determine the emitted ``@context`` and the
+# schema checks. They are part of the generator's inputs although they live in a
+# submodule, so they belong in the source fingerprint.
+_FINGERPRINTED_SCHEMA_DIRS = (
+    "datasets",
+    "properties/spacegroups",
+    "properties/pointgroups",
+    "properties/transformations",
+    "properties/symmetry",
+)
+
+
 def _source_fingerprint() -> str:
-    """Hash generator sources, bundled inputs and project/build configuration."""
+    """Hash generator sources, bundled inputs, schema definitions and build configuration."""
     root = _repo_root()
     paths = [root / "Makefile", root / "pyproject.toml"]
     paths.extend(path for path in (root / "src").rglob("*") if path.suffix in {".py", ".json"})
+    defs_dir = _httk_defs_dir()
+    for group in _FINGERPRINTED_SCHEMA_DIRS:
+        paths.extend((defs_dir / group).glob("*.json"))
     digest = hashlib.sha256()
     for path in sorted(paths):
         if path.is_file():
@@ -974,8 +989,9 @@ def _git_describe() -> str | None:
     except (OSError, subprocess.SubprocessError):
         return None
     # Generated output changes do not change the generating source revision.
+    # ``dependencies`` covers a schema submodule checked out at another commit.
     tracked = subprocess.run(
-        ["git", "diff", "--quiet", "HEAD", "--", "src", "pyproject.toml", "Makefile"],
+        ["git", "diff", "--quiet", "HEAD", "--", "src", "pyproject.toml", "Makefile", "dependencies"],
         cwd=repo_root,
         capture_output=True,
     )
