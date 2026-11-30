@@ -6,7 +6,6 @@ from fractions import Fraction
 from cctbx import sgtbx
 
 from data_generators.generate_isomorphic_subgroups_std import (
-    _canonical_normalizer_key,
     _embedded_subgroup_key,
     _valid_transforms_for_group,
 )
@@ -27,11 +26,6 @@ def test_lattice_basis_and_origin_are_part_of_subgroup_identity():
     key = _embedded_subgroup_key(group, P, zero)
     assert _embedded_subgroup_key(group, rebased, zero) == key
     assert _embedded_subgroup_key(group, P, [Fraction(1, 2), 0, 0]) != key
-    identity = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
-    normalizer = [(identity, zero), (identity, [Fraction(1, 2), 0, 0])]
-    assert _canonical_normalizer_key(group, P, zero, normalizer) == _canonical_normalizer_key(
-        group, P, [Fraction(1, 2), 0, 0], normalizer
-    )
 
 
 def test_rational_lattice_basis_is_canonical():

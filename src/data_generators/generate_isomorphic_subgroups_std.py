@@ -1,15 +1,37 @@
 #!/usr/bin/env python3
 """Generate isomorphic subgroup transforms for IT std settings.
 
-For each IT space-group number, this script searches transformation matrices
-``P`` with ``det(P) = 1..max_index`` (default 9) such that there exists at
-least one origin shift ``p`` for which the transformed group is an isomorphic
-subgroup of the same standard setting.
+For each IT space-group number and each index ``1..max_index`` (default 9)
+this lists one transformation ``(P, p)`` per class of subgroups of the same
+space-group type, where two subgroups are in the same class when they are
+conjugate under the Euclidean normalizer of the group.  ``(P, p)`` follows the
+project convention ``x_G = P x_H + p``: the listed subgroup is
+``(P, p) G (P, p)^-1``.
 
-Embedded groups are deduplicated using their full translation lattices and
-operation cosets under the finite Euclidean normalizer. Only the first valid
-origin in the tested grid is retained for each linear candidate; this is a
-bounded embedding table, not an enumeration of all origin conjugacy classes.
+The table is complete by construction, not by search:
+
+1. every sublattice of the given index that is invariant under the point group
+   is enumerated, and on each every klassengleiche subgroup (an isomorphic
+   subgroup has the full point group, so it is klassengleich);
+2. the subgroups are partitioned into orbits under conjugation by the
+   Euclidean normalizer for a generic metric: the operations of the group
+   itself *including its lattice translations*, the additional generators
+   tabulated by cctbx, and the normalizer translations (permissible origin
+   shifts);
+3. orbits whose members are of the same space-group type as the group are
+   kept (the enantiomorphic partner is a different type and is not listed);
+4. each kept orbit gets one representative transformation.
+
+The representative is taken from the bounded candidate pool of the
+Bärnighausen engine when the pool reaches the orbit (the best-ranked pool
+candidate, which keeps the matrices conventional and stable); otherwise it is
+derived from an explicit subgroup of the orbit and ranked with the same score.
+Every representative is checked exactly against the enumerated subgroups.
+
+The Euclidean normalizer is the one for a generic metric of the lattice type.
+For triclinic, monoclinic and orthorhombic groups, classes that only a
+specialised metric (or the affine normalizer) would relate are listed
+separately.
 
 Output shape
 ------------
@@ -30,7 +52,9 @@ Output shape
   ...
 }
 
-All values are serialized as exact strings so Fractions round-trip losslessly.
+Items are ordered by index and, within an index, by the ranking score of the
+representative.  All values are serialized as exact strings so Fractions
+round-trip losslessly.
 """
 
 from __future__ import annotations
@@ -47,7 +71,9 @@ from cctbx import sgtbx
 import numpy as np
 
 from data_generators import baernighausen as _bh
+from data_generators import subgroup_embedding as _se
 from data_generators.affine_transformation import wrap_basis_transform
+from data_generators.euclidean_normalizer import discrete_normalizer_translations
 from data_generators.integer_lattice import rational_lattice_basis, reduce_mod_lattice
 from data_generators.json_io import resolve_output_path, write_jsonld_entries
 
@@ -58,12 +84,20 @@ _DATA_DIR = _ROOT / "data"
 
 _G_MAX_INDEX = 9
 
+# For an orbit the candidate pool does not reach, representatives are derived
+# from at most this many of its subgroups (in canonical order), using every
+# transformation the embedding routine offers for each, and the best-ranked
+# one is kept.
+_DERIVED_MEMBER_LIMIT = 12
+
+_IDENTITY3 = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
+
 
 def _parse_args():
     parser = argparse.ArgumentParser(
         description=(
-            "Generate isomorphic subgroup transforms for IT std settings "
-            "up to a maximum index, deduplicated under normalizer equivalence."
+            "Generate isomorphic subgroup transforms for IT std settings up to a maximum index: "
+            "one representative per class under the Euclidean normalizer."
         )
     )
     parser.add_argument(
@@ -126,12 +160,69 @@ def _embedded_subgroup_key(sg, P, p):
     return basis, tuple(sorted(operations))
 
 
-def _canonical_normalizer_key(sg, P, p, normalizer_ops):
-    """Canonical subgroup identity under actual affine normalizer operations."""
-    return min(
-        _embedded_subgroup_key(sg, _bh._mul3(rotation, P), [a + b for a, b in zip(_bh._mv3(rotation, p), translation)])
-        for rotation, translation in normalizer_ops
-    )
+def euclidean_normalizer_generators(sgi, parent=None):
+    """Affine maps generating the generic-metric Euclidean normalizer of ``sgi``.
+
+    The set contains the coset representatives and the lattice basis
+    translations of the group itself, the additional normalizer generators
+    tabulated by cctbx, and the discrete normalizer translations.  Continuous
+    normalizer translations commute with every operation of the group (they
+    lie in the common fixed space of the point group) and therefore conjugate
+    every subgroup to itself; they are not needed.
+    """
+    if parent is None:
+        parent = _se.ParentGroup(sgi)
+    generators = list(parent.conjugation_generators())
+    for op in sgi.type().addl_generators_of_euclidean_normalizer(True, True):
+        rotation = op.r()
+        translation = op.t()
+        generators.append(
+            (
+                tuple(tuple(Fraction(rotation.num()[3 * i + j], rotation.den()) for j in range(3)) for i in range(3)),
+                tuple(Fraction(translation.num()[i], translation.den()) for i in range(3)),
+            )
+        )
+    generators.extend((_IDENTITY3, vector) for vector in discrete_normalizer_translations(sgi.group()))
+    return generators
+
+
+def isomorphic_subgroup_classes(sgi, index, *, parent=None, generators=None):
+    """All subgroups of ``sgi`` of the given index and of its own type, grouped into normalizer classes.
+
+    Returns ``(classes, class_of)``: ``classes`` is a list of lists of
+    :class:`~data_generators.subgroup_embedding.ExplicitSubgroup` (members in
+    canonical order, classes ordered by their first member) covering *every*
+    klassengleiche subgroup of that index, and ``class_of`` maps each subgroup
+    to its position in ``classes``.  Use :func:`class_is_same_type` to select
+    the classes of the group's own type.
+    """
+    if parent is None:
+        parent = _se.ParentGroup(sgi)
+    if generators is None:
+        generators = euclidean_normalizer_generators(sgi, parent)
+    subgroups = []
+    for sublattice in parent.invariant_sublattices(index):
+        subgroups.extend(parent.klassengleiche_subgroups(sublattice))
+    subgroups.sort(key=lambda subgroup: subgroup.sort_key())
+    labels = _se.conjugation_orbits(subgroups, generators, closed=True)
+    classes: list[list] = [[] for _ in range(max(labels, default=-1) + 1)]
+    for subgroup, label in zip(subgroups, labels):
+        classes[label].append(subgroup)
+    class_of = {subgroup: label for subgroup, label in zip(subgroups, labels)}
+    return classes, class_of
+
+
+def class_is_same_type(members, ita):
+    """Whether the subgroups of one normalizer class have space-group type ``ita``.
+
+    Conjugate groups have the same type, so one member decides.
+    """
+    return _se.classify_subgroup(members[0]) == int(ita)
+
+
+def _integral_matrix(matrix):
+    """Return a list-of-lists matrix with ``int`` entries where exact, ``Fraction`` otherwise."""
+    return [[int(v) if Fraction(v).denominator == 1 else Fraction(v) for v in row] for row in matrix]
 
 
 def _as_exact_str(v):
@@ -172,8 +263,13 @@ def _serialize_transform_entry(sgi, sg, index, P, p):
     )
 
 
-def _valid_transforms_for_group(sgi, max_index):
-    """Enumerate bounded embeddings, choosing one tested origin per linear candidate."""
+def _pool_transforms(sgi, index):
+    """Valid ``(P, p)`` from the bounded candidate pool of the Bärnighausen engine.
+
+    One tested origin is kept per linear candidate.  The pool is not complete;
+    it only supplies conventional-looking representatives for the classes it
+    happens to reach.
+    """
     sg = sgi.type().group()
     ita = sgi.type().number()
 
@@ -189,55 +285,86 @@ def _valid_transforms_for_group(sgi, max_index):
     p_nontrivial = _bh._origin_shifts_nontrivial()
     p_nontrivial_pairs = [(p, tuple(int(v * _bh._TRANS_DEN) for v in p)) for p in p_nontrivial]
 
-    normalizer_ops = _bh._exact_group_ops(sgi.type().expand_addl_generators_of_euclidean_normalizer(True, True))
-
-    items = []
-
-    for index in range(1, max_index + 1):
-        dedup_best = {}
-        for P in _bh._candidate_P_matrices(index):
-            P_np = np.array(P, dtype=np.int64)
-            if not _bh._lattice_compat_scaled(P_np, 1, cen_nums, cen_nums):
-                continue
-
-            P_adj = np.array(_bh._adj3(P), dtype=np.int64)
-            ok, dedup_key, prepared_ops = _bh._prepare_candidate_ops_precomputed(
-                h_ops_np, P_np, P_adj, index, _bh._TRANS_DEN
-            )
-            if not ok:
-                continue
-
-            dedup_key = _embedded_subgroup_key(sg, P, p0)
-            score = _bh._candidate_P_score(ita, ita, P)
-            prev = dedup_best.get(dedup_key)
-            if prev is None or score < prev[0]:
-                dedup_best[dedup_key] = (score, P, prepared_ops)
-
-        valid = []
-        for _score, P, prepared_ops in sorted(dedup_best.values(), key=lambda x: x[0]):
-            if _bh._check_prepared_ops_fast(g_ops_by_rot, prepared_ops, p0_n):
-                valid.append((P, p0))
-                continue
-
-            survivors = _bh._filter_shift_pairs_fast(g_ops_by_rot, prepared_ops, p_nontrivial_pairs)
-            if survivors:
-                valid.append((P, survivors[0][0]))
-
-        if not valid:
+    dedup_best = {}
+    for P in _bh._candidate_P_matrices(index):
+        P_np = np.array(P, dtype=np.int64)
+        if not _bh._lattice_compat_scaled(P_np, 1, cen_nums, cen_nums):
             continue
 
-        by_norm_class = {}
-        for P, p in valid:
-            norm_key = _canonical_normalizer_key(sg, P, p, normalizer_ops)
+        P_adj = np.array(_bh._adj3(P), dtype=np.int64)
+        ok, dedup_key, prepared_ops = _bh._prepare_candidate_ops_precomputed(
+            h_ops_np, P_np, P_adj, index, _bh._TRANS_DEN
+        )
+        if not ok:
+            continue
+
+        dedup_key = _embedded_subgroup_key(sg, P, p0)
+        score = _bh._candidate_P_score(ita, ita, P)
+        prev = dedup_best.get(dedup_key)
+        if prev is None or score < prev[0]:
+            dedup_best[dedup_key] = (score, P, prepared_ops)
+
+    valid = []
+    for _score, P, prepared_ops in sorted(dedup_best.values(), key=lambda x: x[0]):
+        if _bh._check_prepared_ops_fast(g_ops_by_rot, prepared_ops, p0_n):
+            valid.append((P, p0))
+            continue
+
+        survivors = _bh._filter_shift_pairs_fast(g_ops_by_rot, prepared_ops, p_nontrivial_pairs)
+        if survivors:
+            valid.append((P, survivors[0][0]))
+    return valid
+
+
+def _derived_transforms(members, ita):
+    """Transformations for a class the candidate pool does not reach, from explicit subgroups."""
+    out = []
+    for member in members[:_DERIVED_MEMBER_LIMIT]:
+        for matrix, origin in _se.embedding_transforms(member, ita):
+            out.append((_integral_matrix(matrix), [Fraction(v) for v in origin]))
+    return out
+
+
+def class_representatives(sgi, index, *, parent=None, generators=None):
+    """One ``(P, p)`` per normalizer class of same-type subgroups of the given index.
+
+    Returns a list of ``(score, P, p, n_subgroups, from_pool)`` sorted by score.
+    """
+    ita = sgi.type().number()
+    classes, class_of = isomorphic_subgroup_classes(sgi, index, parent=parent, generators=generators)
+
+    best: dict[int, tuple] = {}
+    for P, p in _pool_transforms(sgi, index):
+        subgroup = _se.subgroup_from_transform(ita, P, p)
+        label = class_of.get(subgroup)
+        if label is None:
+            raise RuntimeError(f"IT {ita} index {index}: pool transform {P}, {p} is not an enumerated subgroup")
+        score = _bh._candidate_choice_score(ita, ita, index, P, p)
+        if label not in best or score < best[label][0]:
+            best[label] = (score, P, list(p), len(classes[label]), True)
+
+    for label, members in enumerate(classes):
+        if label in best or not class_is_same_type(members, ita):
+            continue
+        for P, p in _derived_transforms(members, ita):
+            if class_of.get(_se.subgroup_from_transform(ita, P, p)) != label:
+                raise RuntimeError(f"IT {ita} index {index}: derived transform left its subgroup class")
             score = _bh._candidate_choice_score(ita, ita, index, P, p)
-            prev = by_norm_class.get(norm_key)
-            if prev is None or score < prev[0]:
-                by_norm_class[norm_key] = (score, P, p)
+            if label not in best or score < best[label][0]:
+                best[label] = (score, P, p, len(members), False)
 
-        classes = sorted(by_norm_class.values(), key=lambda item: item[0])
-        for _score, P, p in classes:
+    return sorted(best.values(), key=lambda item: item[0])
+
+
+def _valid_transforms_for_group(sgi, max_index):
+    """Complete class-representative table for one group in its standard setting."""
+    sg = sgi.type().group()
+    parent = _se.ParentGroup(sgi)
+    generators = euclidean_normalizer_generators(sgi, parent)
+    items = []
+    for index in range(1, max_index + 1):
+        for _score, P, p, _size, _from_pool in class_representatives(sgi, index, parent=parent, generators=generators):
             items.append(_serialize_transform_entry(sgi, sg, index, P, p))
-
     return {"items": items}
 
 

@@ -347,6 +347,33 @@ The transformation of class 1 is taken from
 derived from or verified against an explicitly constructed subgroup. Details
 are in `src/data_generators/baernighausen.md`.
 
+### `data/isomorphic_subgroups_std.json.gz`
+
+Isomorphic subgroups (same space-group type) of bounded index, in standard
+settings.
+
+- Collection `isomorphic_subgroups_std`: 230 records. Index
+  `index_it_number_to_isomorphic_subgroups_std`.
+
+Record fields: `it_number` and `isomorphic_subgroups`, an object whose `items`
+list holds one record per subgroup with `index`, `affine_transformation` and
+`wyckoff_splitting` (as above).
+
+One transformation (P, p), with `x_G = P·x_H + p`, is listed per class of
+subgroups of the same space-group type and index 1 to 9; the listed subgroup
+is (P,p)G(P,p)⁻¹. Two subgroups are in the same class when they are conjugate
+under the Euclidean normalizer of G for a generic metric (the operations of G
+including its lattice translations, the additional normalizer generators and
+the normalizer translations). The table is complete for index ≤ 9, including
+non-maximal subgroups; it is built by enumerating every invariant sublattice
+and every klassengleiche subgroup on it. Enantiomorphic subgroups (for example
+P4₁ ⊃ P4₃ with c′ = 3c) are a different type and appear under `baernighausen`.
+For triclinic, monoclinic and orthorhombic groups, classes related only by a
+specialised metric or by the affine normalizer are listed separately. The
+Hall-setting tables in `transformations_hm_entry` are exact transports of this
+table, so every setting of a type has the same entries per index in the same
+order.
+
 ### `data/continuous_euclidean_normalizer_std.json.gz`
 
 Continuous translation directions of the normalizer, in standard settings.
