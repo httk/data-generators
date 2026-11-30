@@ -519,25 +519,28 @@ Standard-setting same-setting isomorphic subgroup transforms keyed by IT number.
 
 Standard-setting continuous normalizer subspaces keyed by IT number.
 
-Every published JSON-LD file also has a `.sqlar` twin in the standard SQLite Archive format. The archive has one member per record section, is extractable with `sqlite3 -A`, and is designed for lazy readers such as httk's `DatasetLoader`. Building the twins requires the `sqlar` extra on Python 3.12+.
+## Bundled input tables
 
-### Other public outputs
+Three JSON files under `src/data_generators/` are inputs that the generators
+read but do not compute. They are not derived from cctbx. They were produced
+by scripts in a separate, private validation repository from listings in
+*International Tables for Crystallography* (IUCr), and cannot be regenerated
+from this repository alone.
 
-- `data/affine_normalizer_cosets.json.gz`: normalizer-coset table used by
-  runtime search code. The ordered rows live under
-  `data.affine_normalizer_coset_data`, and
-  `indicies.hall_symbol_to_affine_normalizer_coset_data` maps Hall entries to
-  row indices. Each row contains both `orthogonal_affine_normalizer_cosets` and
-  `affine_normalizer_cosets`.
+| File | Content | Derived from |
+| --- | --- | --- |
+| `symbols_source.json` | One row per tabulated setting (527 rows): the `n:c` setting code, the Hermann-Mauguin entry label of the setting (with alias labels), its short, full and extended Hermann-Mauguin symbols, the corresponding symbols of the standard setting, the pre-e-glide extended symbol where there is one, and a flag on rows whose symbols were inferred rather than read from the table. | Volume A, table 1.5.4.4 (space-group symbols for various settings), joined with the entry labels of Volume B, table A1.4.2.7 |
+| `hall_aliases.json` | 54 pairs of Hall symbols that denote the same setting: the spelling in Volume B table A1.4.2.7 against an older Hall-symbol listing. | Volume B, table A1.4.2.7, compared with an older Hall-symbol table |
+| `baernighausen_IT_editorial_choices.json` | For 539 (supergroup, subgroup, index) relations, the transformation (P, p) to publish, given explicitly: the one that agrees with the transformation printed in the International Tables subgroup listings. Every hint is verified by the generator as a valid embedding before it is used; relations without an entry get the generator's own default choice. | Comparison of generator output with the maximal-subgroup and Wyckoff-splitting listings of the International Tables |
 
-The previous standalone lookup files `std_to_hall_entry.json.gz`,
-`spglib_default_settings.json.gz`, `hall_to_it_std_transform.json.gz`, and
-`same_space_group_affine_images_std.json.gz` are no longer public outputs.
-Their data now lives in `symmetry_basics.json.gz`, `transformations_hm_entry.json.gz`,
-and `transformations_std.json.gz`.
+These files are part of the source fingerprint: changing them makes all
+generated data stale.
 
-The legacy file `spgpinfo_sitesym_orbits_affine.json.gz`, when present, is not
-part of this schema cleanup and is intentionally left unchanged.
+Some fields of `symbols_source.json` are not transcriptions but are computed
+by the generating script from rules that are checked against the symmetry
+operations: the full symbols of the orthorhombic groups 47-74 in non-standard
+settings, the standard-setting columns, and the pre-e-glide symbols. The
+bundled file and the generating script must be changed together.
 
 ## Output attribution and citation
 
