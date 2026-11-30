@@ -166,7 +166,7 @@ def _adj3(M):
 
 
 def _mul3(A, B):
-    """Return the exact adjugate of a 3x3 matrix (integer or Fraction entries)."""
+    """Return the exact matrix product ``A @ B`` of two 3x3 matrices (integer or Fraction entries)."""
     a00, a01, a02 = A[0][0], A[0][1], A[0][2]
     a10, a11, a12 = A[1][0], A[1][1], A[1][2]
     a20, a21, a22 = A[2][0], A[2][1], A[2][2]
