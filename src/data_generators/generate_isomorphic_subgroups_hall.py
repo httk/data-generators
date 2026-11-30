@@ -1,16 +1,22 @@
 #!/usr/bin/env python3
-"""Generate isomorphic subgroup transforms for each Hall setting.
+"""Transport the standard-setting isomorphic-subgroup table to every Hall setting.
 
-For every Hall symbol in ``symmetry_basics.json``, this script searches
-transformation matrices ``P`` with ``det(P) = 1..max_index`` (default 9) such
-that the transformed group is a isomorphic subgroup of the same Hall setting,
-i.e. there exists at least one origin shift ``p`` for which the subgroup check
-succeeds.
+No subgroup search is done here.  For every Hall symbol in
+``symmetry_basics.json`` the records of ``isomorphic_subgroups_std`` for its
+space-group type are conjugated with the change of basis between the Hall
+setting and the standard setting (the same operator and formulas that
+``baernighausen_hall`` uses, with G and H in the same setting):
 
-Embedded groups are deduplicated using their full translation lattices and
-operation cosets under the finite Euclidean normalizer. Only the first valid
-origin in the tested grid is retained for each linear candidate; this is a
-bounded embedding table, not an enumeration of all origin conjugacy classes.
+    P_hall = T^-1 P_std T
+    p_hall = T^-1 (p_std - t + P_std t)        (mod 1)
+
+where ``x_std = T x_hall + t``.  The Wyckoff splitting is recomputed in the Hall
+setting so that letters and representative branches are those published for
+that setting.  Every transported record is verified exactly: the conjugated
+group must be a subgroup of the Hall-setting group with the recorded index.
+
+Because the table is transported, every setting of a space-group type has the
+same number of records per index, in the same order, as the standard setting.
 
 The output is written as exact strings (integers/Fractions) to preserve
 lossless round-tripping, with the shape:
@@ -39,14 +45,25 @@ import argparse
 import multiprocessing as mp
 import os
 import time
+from fractions import Fraction
 from pathlib import Path
 
 from cctbx import sgtbx
 
-from data_generators.generate_isomorphic_subgroups_std import (
-    _valid_transforms_for_group,
+from data_generators import baernighausen as _bh
+from data_generators import subgroup_embedding as _se
+from data_generators.affine_transformation import (
+    affine_matrix,
+    affine_vector,
+    wrap_basis_transform,
+)
+from data_generators.baernighausen_hall import (
+    _cb_op_matrices,
+    _transform_p,
+    _transform_P,
 )
 from data_generators.json_io import (
+    load_json,
     load_symmetry_basics,
     resolve_output_path,
     write_jsonld_entries,
@@ -59,20 +76,24 @@ _DATA_DIR = _ROOT / "data"
 
 # Worker globals
 _G_MAX_INDEX = 9
+_G_STD_ITEMS: dict[str, list[tuple[int, list, list]]] = {}
 
 
 def _parse_args():
     parser = argparse.ArgumentParser(
-        description=(
-            "Generate isomorphic subgroup transforms per Hall symbol up to a "
-            "maximum index, deduplicated under normalizer equivalence."
-        )
+        description=("Transport the standard-setting isomorphic subgroup transforms to every Hall setting.")
     )
     parser.add_argument(
         "--spacegroup-data",
         type=Path,
         default=_DATA_DIR / "symmetry_basics.json.gz",
         help=("Path to symmetry_basics.json.gz " "(falls back to .json if present)"),
+    )
+    parser.add_argument(
+        "--isomorphic-subgroups-std",
+        type=Path,
+        default=_ROOT / "build-data/isomorphic_subgroups_std.json.gz",
+        help="Path to the standard-setting table to transport (isomorphic_subgroups_std.json.gz)",
     )
     parser.add_argument(
         "--output",
@@ -87,7 +108,7 @@ def _parse_args():
         "--max-index",
         type=int,
         default=9,
-        help="Maximum determinant/index to search (default: 9)",
+        help="Largest index to transport (default: 9)",
     )
     parser.add_argument(
         "--workers",
@@ -109,19 +130,75 @@ def _parse_args():
     return parser.parse_args()
 
 
-def _worker_init(max_index: int):
-    global _G_MAX_INDEX
+def _worker_init(max_index: int, std_items: dict):
+    global _G_MAX_INDEX, _G_STD_ITEMS
     _G_MAX_INDEX = max_index
+    _G_STD_ITEMS = std_items
 
 
-def _valid_transforms_for_hall(hall_key):
+def _std_items_by_it(std_table) -> dict[str, list[tuple[int, list, list]]]:
+    """Reduce the loaded standard table to exact ``(index, P, p)`` triples per IT number."""
+    out = {}
+    for ita, payload in std_table.items():
+        out[str(ita)] = [
+            (
+                int(item["index"]),
+                [[Fraction(v) for v in row] for row in affine_matrix(item)],
+                [Fraction(v) for v in affine_vector(item)],
+            )
+            for item in payload["items"]
+        ]
+    return out
+
+
+def _exact_str(value):
+    return str(Fraction(value))
+
+
+def transport_items(hall_key, std_items, max_index=None):
+    """Conjugate standard-setting ``(index, P, p)`` records into the Hall setting ``hall_key``."""
     hall_symbol = hall_key.replace("_", " ")
     sgi = sgtbx.space_group_info(symbol=f"Hall: {hall_symbol}")
-    return _valid_transforms_for_group(sgi, _G_MAX_INDEX)
+    sg = sgi.type().group()
+    T, t, T_inv, _t_inv = _cb_op_matrices(hall_symbol)
+    parent = _se.ParentGroup(sgi).as_subgroup
+
+    items = []
+    for index, P_std, p_std in std_items:
+        if max_index is not None and index > max_index:
+            continue
+        P_hall = _transform_P(P_std, T_inv, T)
+        p_hall = _transform_p(p_std, T_inv, t, P_std, t)
+        subgroup = _se.conjugate_subgroup(parent, P_hall, p_hall)
+        if not _se.is_subgroup(parent, subgroup) or _se.subgroup_index(parent, subgroup) != index:
+            raise RuntimeError(f"{hall_key}: transported transform of index {index} is not a subgroup of that index")
+        splitting = _bh._wyckoff_splitting(sgi, sg, sgi, sg, P_hall, p_hall)
+        items.append(
+            wrap_basis_transform(
+                {
+                    "index": index,
+                    "wyckoff_splitting": _convert(splitting),
+                    "matrix": [[_exact_str(v) for v in row] for row in P_hall],
+                    "vector": [_exact_str(v) for v in p_hall],
+                }
+            )
+        )
+    return {"items": items}
 
 
-def _worker_one(hall_key):
-    return hall_key, _valid_transforms_for_hall(hall_key)
+def _convert(obj):
+    if isinstance(obj, Fraction):
+        return str(obj)
+    if isinstance(obj, dict):
+        return {k: _convert(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_convert(v) for v in obj]
+    return obj
+
+
+def _worker_one(task):
+    hall_key, ita = task
+    return hall_key, transport_items(hall_key, _G_STD_ITEMS[str(ita)], _G_MAX_INDEX)
 
 
 def main():
@@ -143,11 +220,18 @@ def main():
     else:
         hall_keys = list(sg_data.keys())
 
+    print(f"Loading {args.isomorphic_subgroups_std} ...", flush=True)
+    std_items = _std_items_by_it(load_json(args.isomorphic_subgroups_std))
+    tasks = [(hall_key, int(sg_data[hall_key]["it_number"])) for hall_key in hall_keys]
+    missing_std = sorted({ita for _hall_key, ita in tasks if str(ita) not in std_items})
+    if missing_std:
+        raise KeyError(f"Standard-setting isomorphic subgroup table lacks IT number(s): {missing_std}")
+
     workers = max(1, int(args.workers))
     total = len(hall_keys)
 
     print(
-        f"Computing isomorphic subgroup transforms for {total} Hall settings "
+        f"Transporting isomorphic subgroup transforms to {total} Hall settings "
         f"(max index {args.max_index}) using {workers} worker(s) ...",
         flush=True,
     )
@@ -156,15 +240,16 @@ def main():
     result_map = {}
 
     if workers == 1:
-        iterator = map(_worker_one, hall_keys)
+        _worker_init(args.max_index, std_items)
+        iterator = map(_worker_one, tasks)
         pool = None
     else:
         pool = mp.Pool(
             processes=workers,
             initializer=_worker_init,
-            initargs=(args.max_index,),
+            initargs=(args.max_index, std_items),
         )
-        iterator = pool.imap_unordered(_worker_one, hall_keys)
+        iterator = pool.imap_unordered(_worker_one, tasks)
 
     try:
         for done, (hall_key, payload) in enumerate(iterator, 1):

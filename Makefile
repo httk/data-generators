@@ -134,8 +134,10 @@ $(BUILD_DATA_DIR)/backward_lift_criteria_std.json.gz: $(BUILD_DATA_DIR)/baernigh
 $(BUILD_DATA_DIR)/isomorphic_subgroups_std.json.gz: | $(BUILD_DATA_DIR)
 	cd data && $(RUN_MODULE) data_generators.generate_isomorphic_subgroups_std --output ../$(BUILD_DATA_DIR)/isomorphic_subgroups_std.json.gz
 
-$(BUILD_DATA_DIR)/isomorphic_subgroups_hall.json.gz: | $(BUILD_DATA_DIR)
-	cd data && $(RUN_MODULE) data_generators.generate_isomorphic_subgroups_hall --output ../$(BUILD_DATA_DIR)/isomorphic_subgroups_hall.json.gz
+$(BUILD_DATA_DIR)/isomorphic_subgroups_hall.json.gz: $(BUILD_DATA_DIR)/isomorphic_subgroups_std.json.gz data/symmetry_basics.json.gz | $(BUILD_DATA_DIR)
+	cd data && $(RUN_MODULE) data_generators.generate_isomorphic_subgroups_hall \
+		--isomorphic-subgroups-std ../$(BUILD_DATA_DIR)/isomorphic_subgroups_std.json.gz \
+		--output ../$(BUILD_DATA_DIR)/isomorphic_subgroups_hall.json.gz
 
 $(BUILD_DATA_DIR)/continuous_euclidean_normalizer_hall.json.gz: data/symmetry_basics.json.gz | $(BUILD_DATA_DIR)
 	cd data && $(RUN_MODULE) data_generators.generate_continuous_euclidean_normalizer_hall --output ../$(BUILD_DATA_DIR)/continuous_euclidean_normalizer_hall.json.gz
