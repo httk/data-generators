@@ -63,4 +63,3 @@ def euclidean_normalizer_group(sgi: sgtbx.space_group_info) -> sgtbx.space_group
             raise ValueError(f"Normalizer translation {vec} is not representable with denominator {t_den}")
         normalizer.expand_ltr(sgtbx.tr_vec(tuple(int(c) for c in scaled), t_den))
     return normalizer
-
