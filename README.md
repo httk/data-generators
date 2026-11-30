@@ -351,6 +351,18 @@ Conventions of the point-group records:
   b for the monoclinic groups. Space groups of the other orientation (P312,
   P31m, P-31m, P-6m2, P-4m2, ...) have a conjugate rotation set, not the
   stored one. The records are joined to space groups by `hm_symbol`.
+- Nesting. With these orientations the stored operation sets are subgroups of
+  one another wherever the point-group types are, for example `3m` < `-3m` <
+  `6/mmm`, `32` < `-3m`, `32` < `-62m` < `6/mmm`, `3m` < `6mm`, `-42m` <
+  `4/mmm` and `-42m` < `-43m`. The exceptions follow from the choices above:
+  `3m` (stored as `3m1`) is not contained in the stored `-62m`, whose `3m`
+  subgroup is `31m`; `mm2` (axial mirrors) is not contained in the stored
+  `-42m` and `-43m`, whose `mm2` subgroups have diagonal mirrors; and the
+  monoclinic groups (unique axis b) are not contained in groups whose
+  corresponding axis is c, such as `2` in `mm2` or `4`.
+- Changed orientations. Data generated before the labels were rule-based
+  stored `32` as `312`, `-3m` as `-31m` and, under the name `-62m`, the
+  operations of `-6m2`. The three records now hold the operations named above.
 - Class labels are unique within a group. `C_n^k` is a rotation by k/n of a
   turn counter-clockwise about the positive axis; cyclic groups list the
   generator first. Orthorhombic groups name their twofold axes and mirror
@@ -359,6 +371,11 @@ Conventions of the point-group records:
   contain the `C2'` axes (the a axis in the `C_nv` groups) and `sigma_d`
   planes bisect them. The cubic groups use `3C2` for the coordinate axes and
   `6C2'` for the face diagonals.
+- `6mm` uses the same mirror convention as `6/mmm`: the `sigma_v` planes
+  contain the a axis. B1 is therefore the representation that is symmetric
+  under the mirrors through a, the row of x(x^2 - 3y^2) with x along a, and B2
+  is the row of y(3x^2 - y^2). Data generated before the labels were
+  rule-based had B1 and B2 of `6mm` the other way round.
 - Irreducible representations carry Mulliken labels assigned from the
   characters alone (A/B from the principal rotation, or from S4 and S3 where
   the principal operation is improper; subscripts 1/2 from `C2'`, or from
@@ -380,8 +397,10 @@ Conventions of the point-group records:
   `¹E` (LaTeX `{}^{1}E`) and `_b` is `²E` (`{}^{2}E`); for example `E1_ag` is
   `¹E₁g` and `{}^{1}E_{1g}`. No two rows of a table share their markup. The
   real table merges each pair into one two-dimensional `E` without marker.
-- The point group `-3` has Schoenflies symbol `S6` here, while the space-group
-  records of Nos. 147 and 148 use `C3i`.
+- The point group `-3` has Schoenflies symbol `S6` in the `pointgroups`
+  record, the spelling of the httk schema's enumeration of point-group
+  symbols. `C3i` is a synonym for the same group and is the spelling used in
+  the space-group Schoenflies symbols of Nos. 147 and 148 (`C3i.1`, `C3i.2`).
 
 #### Unicode markup and fallback glyphs
 

@@ -580,12 +580,97 @@ def test_stored_orientations_nest(pointgroups):
         ('-43m', 'm-3m'),
         ('4/mmm', 'm-3m'),
     ]
+    chains += [
+        ('2', '222'),
+        ('2', '2/m'),
+        ('m', '2/m'),
+        ('m', 'mm2'),
+        ('2/m', 'mmm'),
+        ('mm2', '4mm'),
+        ('222', '422'),
+        ('mmm', '4/mmm'),
+        ('mmm', 'm-3'),
+        ('4', '4/m'),
+        ('-4', '4/m'),
+        ('-4', '-43m'),
+        ('422', '432'),
+        ('3', '6'),
+        ('3', '-6'),
+        ('-3', '6/m'),
+        ('-6', '6/m'),
+    ]
     for small, large in chains:
         assert matrices(small) < matrices(large), (small, large)
+    # Subgroup types whose stored orientation is, by the conventions above, not the one
+    # contained in the stored supergroup.
+    not_nested = [
+        # 3m is stored as 3m1 (mirror normals along a) so that 3m < -3m and 3m < 6mm hold;
+        # -62m has its mirrors through a and contains 31m instead.
+        ('3m', '-62m'),
+        # The mm2 subgroups of -42m and -43m have diagonal mirrors; mm2 is stored with axial ones.
+        ('mm2', '-42m'),
+        ('mm2', '-43m'),
+        # Monoclinic groups have unique axis b; the twofold axis of mm2 and of 4 is along c.
+        ('2', 'mm2'),
+        ('2', '4'),
+    ]
+    for small, large in not_nested:
+        assert not matrices(small) <= matrices(large), (small, large)
     # The symbol's secondary direction is the a axis: 321, 3m1, -3m1, -62m, -42m.
     for hm in ('32', '-3m', '-62m', '-42m'):
         assert _class_of_matrix(pointgroups[hm], _rotation([1, 0, 0], 180)) is not None, hm
     assert _class_of_matrix(pointgroups['3m'], _mirror([1, 0, 0])) is not None
+
+
+def test_sigma_v_contains_the_a_axis_in_the_sixfold_groups(pointgroups):
+    """``6mm`` and ``6/mmm``: sigma_v planes contain the a axis, sigma_d planes bisect them.
+
+    This pins B1/B2 of ``6mm``: B1 is the row that is symmetric under sigma_v,
+    i.e. the row of x(x^2 - 3y^2) with x along a.
+    """
+    for hm in ('6mm', '6/mmm'):
+        group = pointgroups[hm]
+        ops = [
+            np.array([[int(v) for v in row] for row in op['affine_transformation']['matrix']]) for op in group['symops']
+        ]
+        families = {}
+        for cls in group['conjugacy_classes']:
+            label = cls['label']['ascii']
+            if label not in ('3sigma_v', '3sigma_d'):
+                continue
+            members = [ops[m] for m in cls['members']]
+            # Vertical mirrors: improper, of order two, leaving the lattice vector c fixed.
+            for matrix in members:
+                assert round(np.linalg.det(matrix)) == -1 and (matrix @ matrix == np.eye(3)).all()
+                assert (matrix @ [0, 0, 1] == [0, 0, 1]).all()
+            # In crystallographic coordinates a plane contains the a axis iff it fixes (1, 0, 0).
+            families[label] = any((matrix @ [1, 0, 0] == [1, 0, 0]).all() for matrix in members)
+        assert families == {'3sigma_v': True, '3sigma_d': False}, hm
+
+    def character_of(group, label, matrix):
+        row = next(irrep for irrep in group['character_table_real'] if irrep['label'] == label)
+        cartesian = _cartesian_ops(group)
+        index = next(i for i, op in enumerate(cartesian) if np.allclose(op, matrix, atol=1e-9))
+        ci = next(i for i, cls in enumerate(group['conjugacy_classes']) if index in cls['members'])
+        return int(row['characters'][ci])
+
+    def cubic_x(point):  # x(x^2 - 3y^2) = r^3 cos(3 phi), x along a
+        return point[0] * (point[0] ** 2 - 3 * point[1] ** 2)
+
+    def cubic_y(point):  # y(3x^2 - y^2) = r^3 sin(3 phi)
+        return point[1] * (3 * point[0] ** 2 - point[1] ** 2)
+
+    probe = np.array([0.37, 0.61, 0.83])
+    for hm, rows in (('6mm', {'B1': cubic_x, 'B2': cubic_y}), ('6/mmm', {'B1u': cubic_x, 'B2u': cubic_y})):
+        group = pointgroups[hm]
+        for label, function in rows.items():
+            for matrix in _cartesian_ops(group):
+                # (O_R f)(r) = f(R^-1 r)
+                ratio = function(np.linalg.inv(matrix) @ probe) / function(probe)
+                assert abs(ratio - character_of(group, label, matrix)) < 1e-9, (hm, label)
+    mirror_through_a = _mirror([0, 1, 0])
+    assert character_of(pointgroups['6mm'], 'B1', mirror_through_a) == 1
+    assert character_of(pointgroups['6mm'], 'B2', mirror_through_a) == -1
 
 
 def test_projected_polynomials_span_the_declared_representations(pointgroups):
