@@ -67,8 +67,8 @@ def test_strict_feasibility_does_not_admit_zero_width_region():
 
 
 def test_branch_parameter_range_covers_a_full_period():
-    # Region y in (1/2, 1), x in [0, 1), z in [0, 1/2). For ``2x,x,z`` the leading form is
-    # 2x, so the parameter must range over [0, 2] before the branch repeats.
+    # Region y in (1/2, 1), x in [0, 1), z in [0, 1/2). For ``2x,x,z`` the first coordinate
+    # runs over [0, 2] while x covers one period, and both halves have to be examined.
     data = {
         'shape_only_cuts': [],
         'cuts': [
@@ -201,3 +201,36 @@ def test_branch_lying_wholly_on_a_face_follows_the_boundary_rule_of_that_face():
     asu = cctbx_recursive_asu_data(info)
     for branch in ('0,0,0', 'x,0,0', '1/2,y,1/2', 'x,y,0', 'x,1/2,z'):
         assert first_orbit_can_hit_asu(branch, asu), branch
+
+
+def test_coordinates_depending_on_two_variables_are_not_a_third_parameter():
+    # Every lattice translate of the plane x,y,-x-y has an integer coordinate sum.  In the
+    # Fm-3m ASU the sum lies in [0, 3/4], so only the origin is on the plane: no open set.
+    info = sgtbx.space_group_info(number=225)
+    asu = cctbx_recursive_asu_data(info)
+    assert all(
+        0 <= sum(vertex) <= Fraction(3, 4)
+        for vertex in (
+            [Fraction(v.numerator(), v.denominator()) for v in vtx] for vtx in info.direct_space_asu().shape_vertices()
+        )
+    )
+    assert not first_orbit_can_hit_asu('x,y,-x-y', asu)
+    # The same plane does meet a box around the origin in an open set.
+    box = {
+        'shape_only_cuts': [],
+        'cuts': [
+            cut([1, 0, 0], Fraction(1, 2)),
+            cut([-1, 0, 0], Fraction(1, 2)),
+            cut([0, 1, 0], Fraction(1, 2)),
+            cut([0, -1, 0], Fraction(1, 2)),
+            cut([0, 0, 1], Fraction(1, 2)),
+            cut([0, 0, -1], Fraction(1, 2)),
+        ],
+    }
+    assert first_orbit_can_hit_asu('x,y,-x-y', box)
+    # A line given with a redundant second variable behaves like the same line in one variable.
+    assert first_orbit_can_hit_asu('x+y,x+y,0', box)
+    for line, same_line in (('x+y,x+y,0', 'x,x,0'), ('1/4,x+y,1/2-x-y', '1/4,y,1/2-y')):
+        for number in (47, 225, 229):
+            data = cctbx_recursive_asu_data(sgtbx.space_group_info(number=number))
+            assert first_orbit_can_hit_asu(line, data) == first_orbit_can_hit_asu(same_line, data), (line, number)

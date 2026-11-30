@@ -153,22 +153,25 @@ def build_full_coord_from_wyckoff(first_orbit: str, dof_values) -> np.ndarray:
 
 
 def _first_orbit_linear_forms(first_orbit: str):
-    param = build_first_orbit_parameterization(first_orbit)
-    n_params = len(param["forms"])
-    matrix = [[Fraction(0)] * n_params for _ in range(3)]
-    offset = []
-    for axis, component in enumerate(param["components"]):
-        offset.append(component["const"])
-        if component["form_idx"] is not None:
-            matrix[axis][component["form_idx"]] = component["ratio"]
+    """Coordinates of the branch as ``matrix @ parameters + offset``.
+
+    The parameters are the variables that occur in the expression, so a
+    coordinate that depends on two of them (``x,y,-x-y``) is a combination of
+    the same parameters and not a further independent one.
+    """
+    parsed = [_parse_linear_expr(component) for component in first_orbit.split(",")]
+    variables = [var for var in VARS if any(coeffs.get(var) for coeffs, _ in parsed)]
+    matrix = [[coeffs.get(var, Fraction(0)) for var in variables] for coeffs, _ in parsed]
+    offset = [const for _, const in parsed]
     return matrix, offset
 
 
 def _parameter_periods(matrix):
     """Smallest positive period of each parameter that repeats the branch modulo the lattice.
 
-    A parameter enters the coordinates with rational ratios; the branch repeats
-    once every ratio times the period is an integer (e.g. ``2x,x,z`` has period 2).
+    A parameter enters the coordinates with rational coefficients; the branch
+    repeats once every coefficient times the period is an integer (e.g.
+    ``x/2,x,z`` has period 2, ``2x,x,z`` has period 1).
     """
     n_params = len(matrix[0]) if matrix else 0
     return [Fraction(lcm(1, *(row[j].denominator for row in matrix if row[j]))) for j in range(n_params)]
