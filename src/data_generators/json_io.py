@@ -346,7 +346,7 @@ _DATASET_METADATA = {
             "Wyckoff positions, setting metadata, IT-number lookup indices, and "
             "data for crystallographic point-groups."
         ),
-        ("cctbx", "spglib"),
+        ("cctbx", "spglib", "spgrep"),
     ),
     "maximal_subgroup_relations": (
         "Maximal Subgroup Relations",
@@ -763,10 +763,11 @@ def _build_jsonld_header(
     stem = _dataset_stem(path)
     default_title, default_description, default_libraries = _DATASET_METADATA.get(stem, (None, None, ()))
     libraries = tuple(default_libraries)
+    # Plain text: ``rdfs:comment`` is a literal, not Markdown.
     library_links: dict[str, str] = {
-        "cctbx": "[cctbx](https://cctbx.github.io/)",
-        "spgrep": "[spgrep](https://spglib.github.io/spgrep/)",
-        "spglib": "[spglib](https://spglib.readthedocs.io/)",
+        "cctbx": "cctbx (https://cctbx.github.io/)",
+        "spgrep": "spgrep (https://spglib.github.io/spgrep/)",
+        "spglib": "spglib (https://spglib.readthedocs.io/)",
     }
     if libraries:
         libs_text = ", ".join(library_links.get(name, name) for name in libraries if name is not None)

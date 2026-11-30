@@ -120,6 +120,16 @@ def test_dataset_identifiers(tmp_path):
     assert identifier(tmp_path / 'spacegroup_symbols.json.gz', f'{explicit}/{version}') == f'{explicit}/{version}'
 
 
+def test_comment_credits_libraries_in_plain_text(tmp_path):
+    document = json_io._build_jsonld_header(
+        tmp_path / 'symmetry_basics.json.gz', context=None, title=None, description=None, dataset_id=None
+    )
+    comment = document['rdfs:comment']
+    for library in ('cctbx', 'spglib', 'spgrep'):
+        assert library in comment
+    assert '](' not in comment and '[' not in comment
+
+
 def test_release_provenance_rejects_stale_inputs(tmp_path, monkeypatch):
     monkeypatch.setattr(json_io, '_repo_root', lambda: tmp_path)
     monkeypatch.setattr(json_io, '_source_fingerprint', lambda: 'current')
