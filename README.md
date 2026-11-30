@@ -188,15 +188,34 @@ The generator input for this file is `src/data_generators/symbols_source.json`.
 
 ### `data/maximal_subgroup_relations.json.gz`
 
-IT-number keyed maximal-subgroup data. The public relation table is stored in
-`data.maximal_subgroup_relations`, keyed by supergroup IT number. Each value is
-a list of generated subgroup-relation objects, including:
+The maximal-subgroup relations between space-group types.
 
-- `it_number`: subgroup IT number.
-- `index`: subgroup index.
-- `subgroup_type`: IT subgroup class, `t` or `k`.
-- `k_subtype`: `loss_of_centering_translation` or `enlarged_unit_cell` for
-  `k` subgroups, otherwise `null`.
+- Collection `maximal_subgroup_relations`: 230 records, one per supergroup.
+- Index `index_supergroup_it_number_to_maximal_subgroup_relations`.
+
+Record fields:
+
+- `supergroup_it_number`: IT number of the supergroup G.
+- `relations`: list of records, one per (subgroup type, index, kind) that
+  occurs among the maximal subgroups of G:
+  - `subgroup_it_number`: IT number of the subgroup H.
+  - `index`: index of H in G.
+  - `subgroup_type`: `t` (translationengleiche) or `k` (klassengleiche).
+  - `k_subtype`: `loss_of_centering_translation` or `enlarged_unit_cell` for
+    `k` subgroups, otherwise `null`.
+
+The table lists every (subgroup type, index, kind) that occurs among the
+maximal subgroups of a space-group type: all translationengleiche maximal
+subgroups, and the klassengleiche ones of index 2, 3, 4, 5, 7 and 9,
+isomorphic subgroups (H of the same type as G) included. Maximal isomorphic
+subgroups of higher prime index exist for every space group, form infinite
+series and are outside the table. The subgroups are constructed explicitly
+(all maximal invariant sublattices, all translation-coset choices), and every
+constructed subgroup is classified; one that cannot be classified is an error,
+not an omission. One relation record stands for all maximal subgroups of that
+type, index and kind; the individual classes of subgroups, with their
+transformations, are in `baernighausen_std`.
+
 ### `data/affine_normalizer_cosets.json.gz`
 
 Affine-normalizer coset representatives per Hall setting.
