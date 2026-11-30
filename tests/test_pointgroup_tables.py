@@ -410,6 +410,40 @@ def test_cyclic_tables_and_complex_pair_convention(pointgroups):
                 assert abs(_character(irrep['characters'][ci]) - expected) < 1e-9, (hm, irrep['label'])
 
 
+def test_pair_members_have_distinct_markup(pointgroups):
+    """``_a`` is rendered as a left superscript 1 and ``_b`` as 2; rows never share markup."""
+    pair_members = 0
+    for hm, group in pointgroups.items():
+        for table in ('character_table_complex', 'character_table_real'):
+            for field in ('latex', 'unicode'):
+                rendered = [irrep['label_markup'][field] for irrep in group[table]]
+                assert len(set(rendered)) == len(rendered), (hm, table, field)
+        real = {irrep['label']: irrep['label_markup'] for irrep in group['character_table_real']}
+        for irrep in group['character_table_complex']:
+            label, markup = irrep['label'], irrep['label_markup']
+            marker = re.search(r'_([ab])', label)
+            if marker is None:
+                assert markup['unicode'][0] not in '¹²' and not markup['latex'].startswith('{}^'), (hm, label)
+                assert markup == real[label], (hm, label)
+                continue
+            pair_members += 1
+            index = {'a': '1', 'b': '2'}[marker.group(1)]
+            latex_prefix = f'{{}}^{{{index}}}'
+            unicode_prefix = {'1': '¹', '2': '²'}[index]
+            assert markup['latex'].startswith(latex_prefix + 'E'), (hm, label)
+            assert markup['unicode'].startswith(unicode_prefix + 'E'), (hm, label)
+            # Without the superscript the markup is that of the merged real row.
+            merged = real[label.replace(marker.group(0), '')]
+            assert markup['latex'][len(latex_prefix) :] == merged['latex'], (hm, label)
+            assert markup['unicode'][len(unicode_prefix) :] == merged['unicode'], (hm, label)
+    assert pair_members == 36
+    table = {irrep['label']: irrep['label_markup'] for irrep in pointgroups['6/m']['character_table_complex']}
+    assert table['E1_ag'] == {'latex': '{}^{1}E_{1g}', 'unicode': '¹E₁g'}
+    assert table['E2_bu'] == {'latex': '{}^{2}E_{2u}', 'unicode': '²E₂u'}
+    table = {irrep['label']: irrep['label_markup'] for irrep in pointgroups['-6']['character_table_complex']}
+    assert table["E''_a"] == {'latex': '{}^{1}E^{\\prime\\prime}', 'unicode': "¹E''"}
+
+
 def test_axis_class_labels_reproduce_the_matrices(pointgroups):
     """C_n^k and S_n^k labels, with or without a class-size prefix, name powers of the counter-clockwise generator.
 

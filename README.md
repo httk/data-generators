@@ -362,10 +362,21 @@ Conventions of the point-group records:
   `sigma_v` where there is none; g/u and primes as usual), so they do not
   depend on the order in which cctbx or spgrep list operations or
   representations.
-- The two members of a complex-conjugate pair are labelled `_a` and `_b`:
-  `_a` has the character exp(-2*pi*i*m/n) on the generating rotation `C_n`
-  (the row of (x+iy)^m). The reference operation is S4 in `-4` and the
-  threefold rotation about [111] in `23` and `m-3`.
+- The two members of a complex-conjugate pair of one-dimensional
+  representations are labelled `_a` and `_b` (`E_a`, `E1_bg`, `E'_a`). The
+  assignment is read off one reference operation per group: the
+  counter-clockwise generator `C_n` of the principal axis (rotation by +1/n of
+  a turn about +c; `C3` in `-6`), `S4 = sigma_h C4` in `-4`, and the
+  counter-clockwise threefold rotation about [111] in `23` and `m-3`. `_a` is
+  the member whose character on that operation has a negative imaginary part,
+  exp(-2*pi*i*m/n), which is the row of the function (x+iy)^m; `_b` is its
+  complex conjugate. This is the assignment of the previously published
+  tables, except in `-4`, where the earlier choice was an unresolved tie and
+  is now fixed by the rule.
+- In `label_markup` the pair marker is a left superscript on the E: `_a` is
+  `¹E` (LaTeX `{}^{1}E`) and `_b` is `²E` (`{}^{2}E`); for example `E1_ag` is
+  `¹E₁g` and `{}^{1}E_{1g}`. No two rows of a table share their markup. The
+  real table merges each pair into one two-dimensional `E` without marker.
 - The point group `-3` has Schoenflies symbol `S6` here, while the space-group
   records of Nos. 147 and 148 use `C3i`.
 

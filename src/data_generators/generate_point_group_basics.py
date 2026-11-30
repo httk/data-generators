@@ -36,11 +36,29 @@ Labelling conventions
 Class labels and Mulliken symbols are derived by explicit rules from
 class-invariant geometry and from characters (see ``_classify_classes`` and
 ``_mulliken_label``); they do not depend on the order in which cctbx lists the
-operations or spgrep lists the irreps.  Members of a complex-conjugate pair of
-one-dimensional irreps carry the markers ``_a`` and ``_b``: ``_a`` is the row
-with ``chi(C_n^+) = exp(-2 pi i m/n)`` on the counter-clockwise generator of
-the principal axis (the row of the function ``(x + i y)^m``), ``_b`` its
-complex conjugate.
+operations or spgrep lists the irreps.
+
+Complex-conjugate pairs
+-----------------------
+Members of a complex-conjugate pair of one-dimensional irreps carry the
+markers ``_a`` and ``_b`` in their label (``E_a``, ``E1_bg``, ``E'_a``).  The
+assignment is decided on one reference operation per group:
+
+* the counter-clockwise generator ``C_n^+`` of the principal axis (rotation by
+  +360/n degrees about +c; n = 3, 4 or 6; ``C3^+`` in ``-6``);
+* ``S4 = sigma_h C4^+`` in ``-4``, which has no proper generator of order > 2;
+* the counter-clockwise threefold rotation about [111] in ``23`` and ``m-3``.
+
+``_a`` is the member whose character on that operation has a negative
+imaginary part, ``chi_a = exp(-2 pi i m/n)``; this is the row of the function
+``(x + i y)^m``.  ``_b`` is its complex conjugate.  The rule reproduces the
+assignment of the tables published before the labels were rule-based for every
+group except ``-4``, where the earlier assignment was an unresolved tie.
+
+In the formatted labels (``label_markup``) the marker is rendered as a left
+superscript on the E: ``_a`` is ``¹E`` (LaTeX ``{}^{1}E``) and ``_b`` is ``²E``
+(``{}^{2}E``), so ``E1_ag`` is ``¹E₁g`` / ``{}^{1}E_{1g}``.  The real table
+merges each pair into one two-dimensional ``E`` without marker.
 """
 
 from __future__ import annotations
@@ -861,17 +879,36 @@ _MULLIKEN_LABELS = {
 }
 
 
+# Left superscript that renders the pair marker in formatted labels.
+_PAIR_MEMBER_INDEX = {"a": "1", "b": "2"}
+_PAIR_MARKER_RE = re.compile(r"_([ab])(?=[gu]?$)")
+
+
+def _split_pair_marker(label: str) -> tuple[str, str]:
+    """Split a Mulliken label into the label without pair marker and the marker.
+
+    The marker (``_a`` or ``_b``) stands directly before a trailing ``g``/``u``
+    or at the end: ``E_ag`` -> (``Eg``, ``a``), ``E'_b`` -> (``E'``, ``b``),
+    ``E1_au`` -> (``E1u``, ``a``), ``A1g`` -> (``A1g``, ``""``).
+    """
+    match = _PAIR_MARKER_RE.search(label)
+    if match is None:
+        if "_" in label:
+            raise ValueError(f"Unexpected pair marker in Mulliken label {label!r}")
+        return label, ""
+    return label[: match.start()] + label[match.end() :], match.group(1)
+
+
 def _real_mulliken_labels(complex_labels: list[str]) -> list[str]:
     """Derive real Mulliken labels from complex ones by collapsing pairs.
 
-    Complex pair markers (_a, _b) can appear before trailing g/u or '/''
-    suffixes, e.g. E_ag → Eg, E'_a → E', E1_au → E1u.
+    Complex pair markers (_a, _b) can appear before a trailing g/u suffix,
+    e.g. E_ag → Eg, E'_a → E', E1_au → E1u.
     """
     result = []
     seen: set[str] = set()
     for label in complex_labels:
-        # Remove _a or _b pair markers (which may appear before g/u/'/'' suffix)
-        base = re.sub(r"_[ab](?=[gu']*$)", "", label)
+        base, _ = _split_pair_marker(label)
         if base not in seen:
             seen.add(base)
             result.append(base)
@@ -941,9 +978,12 @@ def _format_irrational(x: float) -> str:
 
 
 def _mulliken_latex(label: str) -> str:
-    """Convert Mulliken label to LaTeX."""
-    # Remove complex pair markers for display
-    base = label.replace("_a", "").replace("_b", "")
+    """Convert Mulliken label to LaTeX.
+
+    The members of a complex-conjugate pair are told apart by a left
+    superscript: ``E_a`` -> ``{}^{1}E``, ``E_b`` -> ``{}^{2}E``.
+    """
+    base, marker = _split_pair_marker(label)
 
     # Build LaTeX from the label structure
     result = ""
@@ -953,7 +993,7 @@ def _mulliken_latex(label: str) -> str:
 
     # Extract the main symbol (A, B, E, T)
     main = base[0]
-    result = main
+    result = (f"{{}}^{{{_PAIR_MEMBER_INDEX[marker]}}}" if marker else "") + main
     i = 1
 
     # Collect subscript digits and g/u
@@ -985,10 +1025,14 @@ def _mulliken_latex(label: str) -> str:
 
 
 def _mulliken_unicode(label: str) -> str:
-    """Convert Mulliken label to Unicode."""
-    base = label.replace("_a", "").replace("_b", "")
+    """Convert Mulliken label to Unicode.
 
-    result = ""
+    The members of a complex-conjugate pair are told apart by a left
+    superscript: ``E_a`` -> ``¹E``, ``E_b`` -> ``²E``.
+    """
+    base, marker = _split_pair_marker(label)
+
+    result = _sup(_PAIR_MEMBER_INDEX[marker]) if marker else ""
     i = 0
     while i < len(base):
         ch = base[i]
