@@ -75,7 +75,12 @@ def main():
         args.pretty,
     )
     index_hall = {row["hall_entry"]: index for index, row in enumerate(rows)}
-    index_hm = {row["hm_entry"]: index for index, row in enumerate(rows)}
+    # Alias H-M entries resolve to the row of the Hall setting they share.
+    index_hm: dict[str, int] = {}
+    for index, row in enumerate(rows):
+        for hm_entry in [row["hm_entry"], *[alias["hm_entry"] for alias in row.get("aliases", [])]]:
+            if index_hm.setdefault(hm_entry, index) != index:
+                raise RuntimeError(f"Conflicting setting-transform index for hm_entry {hm_entry!r}")
     write_jsonld_collections(
         out_path,
         {

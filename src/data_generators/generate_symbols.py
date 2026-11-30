@@ -56,16 +56,26 @@ def _hall_key_to_ascii(hall_key: str) -> str:
 
 
 def _build_nc_metadata() -> dict[str, dict[str, object]]:
+    """Per ``n:c`` label metadata from the cctbx iterator.
+
+    ``setting_it_nc_aliases`` lists the other ``n:c`` labels that share the
+    same Hall symbol (three SG 68 origin-choice-1 settings have two labels).
+    """
     out: dict[str, dict[str, object]] = {}
+    labels_by_hall: dict[str, list[str]] = {}
     for symbol in sgtbx.space_group_symbol_iterator():
         nc = _iterator_n_c(symbol)
         hall_key = symbol.hall().strip().replace(" ", "_").lower()
+        labels_by_hall.setdefault(hall_key, []).append(nc)
         out[nc.lower()] = {
             "setting_it_nc": nc,
             "hall_entry": hall_key,
             "hall": _hall_key_to_ascii(hall_key),
             "it_number": int(symbol.number()),
         }
+    for metadata in out.values():
+        labels = labels_by_hall[str(metadata["hall_entry"])]
+        metadata["setting_it_nc_aliases"] = [nc for nc in labels if nc != metadata["setting_it_nc"]]
     return out
 
 
@@ -125,6 +135,11 @@ def _build_items(raw_rows: list[dict]) -> list[dict[str, object]]:
             if not isinstance(hm_entry_aliases, list):
                 raise TypeError(f"hm_entry_aliases must be a list in raw row: {row!r}")
             item["hm_entry_aliases"] = [str(alias) for alias in hm_entry_aliases]
+        setting_it_nc_aliases = metadata["setting_it_nc_aliases"]
+        if setting_it_nc_aliases:
+            item["setting_it_nc_aliases"] = list(setting_it_nc_aliases)  # type: ignore[call-overload]
+        if bool(setting_it_nc_aliases) != bool(hm_entry_aliases):
+            raise ValueError(f"Setting-label aliases and H-M entry aliases disagree for n:c={nc!r}")
 
         hm_extended_old = _optional_raw_hm_value(row, "hm_symbol_extended_old", "hm_extended_old")
         if hm_extended_old is not None:
@@ -186,7 +201,16 @@ def main() -> int:
         dataset_id=None,
     )
     index_hall_entry_to_spacegroup_symbols = {str(item["hall_entry"]): index for index, item in enumerate(items)}
-    index_setting_it_nc_to_spacegroup_symbols = {str(item["setting_it_nc"]): index for index, item in enumerate(items)}
+    index_setting_it_nc_to_spacegroup_symbols: dict[str, int] = {}
+    for index, item in enumerate(items):
+        nc_aliases_obj = item.get("setting_it_nc_aliases", [])
+        nc_aliases = nc_aliases_obj if isinstance(nc_aliases_obj, list) else []
+        for setting_it_nc in [str(item["setting_it_nc"]), *nc_aliases]:
+            previous = index_setting_it_nc_to_spacegroup_symbols.setdefault(str(setting_it_nc), index)
+            if previous != index:
+                raise RuntimeError(
+                    f"Conflicting spacegroup-symbol index for setting_it_nc {setting_it_nc!r}: {previous} vs {index}"
+                )
     index_hm_entry_to_spacegroup_symbols: dict[str, int] = {}
     for index, item in enumerate(items):
         aliases_obj = item.get("hm_entry_aliases", [])
