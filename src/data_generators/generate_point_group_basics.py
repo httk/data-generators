@@ -31,6 +31,16 @@ Space groups of the other orientation of the same point-group type (P312,
 P31m, P-31m, P-6m2, P-4m2, R-centred and rhombohedral-axes settings, ...)
 have a rotation set that is conjugate to, not equal to, the stored one.
 
+Labelling conventions
+---------------------
+Class labels and Mulliken symbols are derived by explicit rules from
+class-invariant geometry and from characters (see ``_classify_classes`` and
+``_mulliken_label``); they do not depend on the order in which cctbx lists the
+operations or spgrep lists the irreps.  Members of a complex-conjugate pair of
+one-dimensional irreps carry the markers ``_a`` and ``_b``: ``_a`` is the row
+with ``chi(C_n^+) = exp(-2 pi i m/n)`` on the counter-clockwise generator of
+the principal axis (the row of the function ``(x + i y)^m``), ``_b`` its
+complex conjugate.
 """
 
 from __future__ import annotations
@@ -291,419 +301,524 @@ def _compute_conjugacy_classes(rotations: np.ndarray) -> list[list[int]]:
     return classes
 
 
-def _classify_class(
-    members: list[int],
-    rotations: np.ndarray,
-    op_infos: list[dict],
-    principal_axis: np.ndarray,
-) -> dict:
-    """Classify a conjugacy class and generate its label."""
-    rep = members[0]
-    info = op_infos[rep]
-    size = len(members)
-    prefix = str(size) if size > 1 else ""
-    op_type = info["rot_type"]
-    ev = np.array(info["ev"], dtype=float)
-    norm_ev = np.linalg.norm(ev)
-    ev_n = ev / norm_ev if norm_ev > 0 else ev
+_TOL = 1e-6
+_X = np.array([1.0, 0.0, 0.0])
+_Y = np.array([0.0, 1.0, 0.0])
+_Z = np.array([0.0, 0.0, 1.0])
+_ORDER_FROM_TRACE = {3: 1, -1: 2, 0: 3, 1: 4, 2: 6}
+# Rotation by +120 degrees about [111] (x -> y -> z -> x); the matrix of "z,x,y".
+_C3_111 = np.array([[0, 0, 1], [1, 0, 0], [0, 1, 0]], dtype=float)
 
-    result = {
-        "members": members,
-        "size": size,
-        "representative": rep,
-        "op_type": op_type,
-        "op_axis": info["ev"],
-        "op_sense": info["sense"],
+
+def _op_geometry(cart: np.ndarray) -> dict:
+    """Describe one Cartesian point operation without reference to any operation order.
+
+    Every point operation is ``det * P`` with ``P`` a proper rotation.  The
+    returned ``axis`` is the unit rotation axis of ``P``, oriented so that
+    ``P`` is the counter-clockwise rotation by ``360/order`` degrees about it
+    (the orientation is arbitrary for twofold rotations).
+    """
+    det = int(round(float(np.linalg.det(cart))))
+    proper = det * cart
+    order = _ORDER_FROM_TRACE[int(round(float(np.trace(proper))))]
+    if order == 1:
+        axis = None
+    elif order == 2:
+        projector = (proper + np.eye(3)) / 2  # = u u^T
+        column = projector[:, int(np.argmax(np.linalg.norm(projector, axis=0)))]
+        axis = column / np.linalg.norm(column)
+    else:
+        vector = np.array([proper[2, 1] - proper[1, 2], proper[0, 2] - proper[2, 0], proper[1, 0] - proper[0, 1]])
+        axis = vector / np.linalg.norm(vector)
+    return {"det": det, "order": order, "axis": axis}
+
+
+def _parallel(u: np.ndarray, v: np.ndarray) -> bool:
+    return abs(abs(float(np.dot(u, v))) - 1.0) < _TOL
+
+
+def _perpendicular(u: np.ndarray, v: np.ndarray) -> bool:
+    return abs(float(np.dot(u, v))) < _TOL
+
+
+def _principal_angle(geometry: dict, principal: np.ndarray) -> int:
+    """Counter-clockwise rotation angle in degrees of the proper part about +principal."""
+    angle = 360 // geometry["order"]
+    return angle if float(np.dot(geometry["axis"], principal)) > 0 else 360 - angle
+
+
+def _principal_axis(geometries: list[dict], crystal_system: str) -> np.ndarray | None:
+    """Principal axis of the stored orientation, or None (triclinic, cubic)."""
+    if crystal_system in ("triclinic", "cubic"):
+        return None
+    if crystal_system == "orthorhombic":
+        return _Z
+    if crystal_system == "monoclinic":
+        axes = [g["axis"] for g in geometries if g["axis"] is not None]
+    else:
+        axes = [g["axis"] for g in geometries if g["order"] > 2]
+    if not axes or not all(_parallel(axis, axes[0]) for axis in axes):
+        raise ValueError(f"No unique principal axis for a {crystal_system} point group")
+    axis = axes[0]
+    reference = _Y if crystal_system == "monoclinic" else _Z
+    if not _parallel(axis, reference):
+        raise ValueError(f"Unexpected principal-axis orientation for a {crystal_system} point group")
+    return reference
+
+
+_AXIS_NAME = {0: "x", 1: "y", 2: "z"}
+_PLANE_NAME = {0: "yz", 1: "xz", 2: "xy"}
+
+
+def _coordinate_axis_index(axis: np.ndarray) -> int | None:
+    for index, unit in enumerate((_X, _Y, _Z)):
+        if _parallel(axis, unit):
+            return index
+    return None
+
+
+def _labels(prefix: str, ascii_body: str, unicode_body: str, latex_body: str) -> dict:
+    return {
+        "label_ascii": prefix + ascii_body,
+        "label_unicode": prefix + unicode_body,
+        "label_latex": prefix + latex_body,
     }
 
-    if op_type == 1:
-        result["label_ascii"] = "E"
-        result["label_unicode"] = "E"
-        result["label_latex"] = "E"
-        result["class_kind"] = "identity"
-        return result
 
-    if op_type == -1:
-        result["label_ascii"] = f"{prefix}i"
-        result["label_unicode"] = f"{prefix}i"
-        result["label_latex"] = f"{prefix}i"
-        result["class_kind"] = "inversion"
-        return result
+def _rotation_labels(prefix: str, symbol: str, n: int, power: int) -> dict:
+    """Labels for C_n^power or S_n^power (power 1 is not written)."""
+    if power == 1:
+        return _labels(prefix, f"{symbol}{n}", f"{symbol}{_sub(str(n))}", f"{symbol}_{{{n}}}")
+    return _labels(
+        prefix,
+        f"{symbol}{n}^{power}",
+        f"{symbol}{_sub(str(n))}{_sup(str(power))}",
+        f"{symbol}_{{{n}}}^{{{power}}}",
+    )
 
-    pa_norm = np.linalg.norm(principal_axis)
-    pa = principal_axis / pa_norm if pa_norm > 0 else principal_axis
-    dot = abs(float(np.dot(ev_n, pa))) if pa_norm > 0 else 0.0
 
-    if op_type == -2:
-        # Mirror: classify by normal direction
-        if dot > 0.99:
-            sub = "h"
-        else:
-            # v vs d: axis along coordinate axis → v, diagonal → d
-            ev_int = [abs(int(round(x))) for x in ev]
-            n_nonzero = sum(1 for x in ev_int if x != 0)
-            sub = "d" if n_nonzero >= 2 else "v"
-        result["label_ascii"] = f"{prefix}sigma_{sub}"
-        result["label_unicode"] = f"{prefix}\u03c3{_sub(sub)}"
-        result["label_latex"] = f"{prefix}\\sigma_{{{sub}}}"
-        result["class_kind"] = f"sigma_{sub}"
-        return result
+# Rotation-reflection S_n^k = sigma_h^k C_n^k expressed by the total rotation angle
+# psi (degrees) that accompanies the horizontal reflection: psi -> (n, k).
+_S_FROM_ANGLE = {60: (6, 1), 300: (6, 5), 90: (4, 1), 270: (4, 3), 120: (3, 1), 240: (3, 5)}
 
-    if op_type > 0:
-        # Proper rotation
-        n = op_type
-        # Check if axis is along principal or perpendicular
-        if n == 2 and dot < 0.5:
-            ev_int = [abs(int(round(x))) for x in ev]
-            n_nonzero = sum(1 for x in ev_int if x != 0)
-            prime = "''" if n_nonzero >= 2 else "'"
-            result["label_ascii"] = f"{prefix}C2{prime}"
-            result["label_unicode"] = f"{prefix}C\u2082{prime}"
-            result["label_latex"] = f"{prefix}C_{{2}}{prime}"
-            result["class_kind"] = f"C2{prime}"
-        else:
-            # Determine the power
-            sense_vals = {op_infos[m]["sense"] for m in members}
-            if n > 2 and sense_vals == {-1}:
-                power = n - 1
-                p_str = f"^{power}"
-                result["label_ascii"] = f"{prefix}C{n}{p_str}"
-                result["label_unicode"] = f"{prefix}C{_sub(str(n))}{_sup(str(power))}"
-                result["label_latex"] = f"{prefix}C_{{{n}}}^{{{power}}}"
+
+def _classify_classes(rotations: np.ndarray, op_infos: list[dict], crystal_system: str) -> list[dict]:
+    """Compute, classify, label and order the conjugacy classes.
+
+    Every decision uses class-invariant geometry of the Cartesian operation
+    matrices (orientation relative to the principal axis, to the Cartesian
+    x axis and to the other symmetry elements), so the result does not depend
+    on the order of the operation list.  Conventions (Cotton; Altmann-Herzig):
+
+    * ``C_n^k`` is the counter-clockwise rotation by ``360*k/n`` degrees about
+      the positive principal axis (+z; +y for monoclinic groups);
+      ``S_n^k = sigma_h^k C_n^k``.
+    * ``C2'`` axes are perpendicular to the principal axis; when there are two
+      such classes ``C2'`` is the one with an axis along Cartesian x (the
+      crystallographic a axis) and ``C2''`` the other.
+    * ``sigma_h`` is perpendicular to the principal axis.  A vertical mirror
+      plane is ``sigma_v`` if it contains a ``C2'`` axis and ``sigma_d``
+      otherwise; in groups without perpendicular twofold axes a single
+      vertical class is ``sigma_v`` and, of two, ``sigma_v`` is the one whose
+      planes contain the Cartesian x axis.
+    * Orthorhombic groups name the elements by axis: ``C2(z)``, ``sigma(xy)``;
+      ``mm2`` has ``sigma_v(xz)`` and ``sigma_v'(yz)``.
+    * Cubic groups: ``3C2`` are the coordinate-axis twofolds (``C4^2``) and
+      ``6C2'`` the face-diagonal ones; ``3sigma_h`` are the coordinate mirror
+      planes and ``6sigma_d`` the diagonal ones.  In ``23`` and ``m-3`` the
+      class ``4C3`` contains the counter-clockwise rotation by 120 degrees
+      about [111] (``z,x,y``) and ``4S6`` contains ``S6 = i C3^2`` about [111].
+    """
+    cart = _cartesian_rotations(rotations, crystal_system)
+    geometries = [_op_geometry(matrix) for matrix in cart]
+    for geometry, info in zip(geometries, op_infos):
+        expected = geometry["order"] if geometry["det"] == 1 else -geometry["order"]
+        if info["rot_type"] != expected:
+            raise ValueError("Operation geometry disagrees with the cctbx rotation type")
+    principal = _principal_axis(geometries, crystal_system)
+    cubic = crystal_system == "cubic"
+    orthorhombic = crystal_system == "orthorhombic"
+
+    def contains(members: list[int], matrix: np.ndarray) -> bool:
+        return any(np.allclose(cart[m], matrix, atol=_TOL) for m in members)
+
+    classes = []
+    for members in _compute_conjugacy_classes(rotations):
+        geo = geometries[members[0]]
+        det, order = geo["det"], geo["order"]
+        if any(geometries[m]["det"] != det or geometries[m]["order"] != order for m in members):
+            raise ValueError("Conjugacy class mixes operation types")
+        axes = [geometries[m]["axis"] for m in members]
+        cls: dict = {"members": members, "size": len(members), "det": det, "order": order, "axes": axes}
+        if order == 1:
+            cls["kind"] = "identity" if det == 1 else "inversion"
+        elif cubic:
+            on_axis = [_coordinate_axis_index(axis) is not None for axis in axes]
+            if order == 2 and len(set(on_axis)) != 1:
+                raise ValueError("Cubic twofold class mixes axis families")
+            if det == 1:
+                cls["kind"] = {2: "C2" if on_axis[0] else "C2'", 3: "C3", 4: "C4"}[order]
             else:
-                result["label_ascii"] = f"{prefix}C{n}"
-                result["label_unicode"] = f"{prefix}C{_sub(str(n))}"
-                result["label_latex"] = f"{prefix}C_{{{n}}}"
-            result["class_kind"] = f"C{n}"
-        return result
+                cls["kind"] = {2: "sigma_h" if on_axis[0] else "sigma_d", 3: "S6", 4: "S4"}[order]
+        else:
+            assert principal is not None
+            along = [_parallel(axis, principal) for axis in axes]
+            across = [_perpendicular(axis, principal) for axis in axes]
+            if all(along):
+                cls["along"] = True
+                if det == 1:
+                    cls["kind"] = f"C{order}"
+                    cls["member_angle"] = {m: _principal_angle(geometries[m], principal) for m in members}
+                elif order == 2:
+                    cls["kind"] = "sigma_h"
+                else:
+                    # i * C(phi) = sigma_h * C(phi + 180 degrees)
+                    cls["member_angle"] = {m: (_principal_angle(geometries[m], principal) + 180) % 360 for m in members}
+                    cls["kind"] = f"S{_S_FROM_ANGLE[min(cls['member_angle'].values())][0]}"
+            elif all(across) and order == 2:
+                cls["along"] = False
+                cls["kind"] = "C2_perpendicular" if det == 1 else "sigma_vertical"
+            else:
+                raise ValueError("Operation axis is neither along nor perpendicular to the principal axis")
+        classes.append(cls)
 
-    # Improper rotation (type < -2)
-    n = abs(op_type)
-    # ITA rotoinversion to Schoenflies Sn mapping
-    sn_map: dict[int, int] = {3: 6, 4: 4, 6: 3}
-    sn = sn_map.get(n, n)
-
-    sense_vals = {op_infos[m]["sense"] for m in members}
-    # Roto-inversion sense is opposite to rotation-reflection sense.
-    # Odd S_n has order 2n, so its inverse is S_n^(2n-1).
-    if sn > 2 and sense_vals == {1}:
-        power = (sn if sn % 2 == 0 else 2 * sn) - 1
-        result["label_ascii"] = f"{prefix}S{sn}^{power}"
-        result["label_unicode"] = f"{prefix}S{_sub(str(sn))}{_sup(str(power))}"
-        result["label_latex"] = f"{prefix}S_{{{sn}}}^{{{power}}}"
+    if cubic:
+        n_c3 = sum(1 for cls in classes if cls["kind"] == "C3")
+        for cls in classes:
+            if cls["kind"] == "C3" and n_c3 == 2 and not contains(cls["members"], _C3_111):
+                cls["kind"] = "C3^2"
+            if cls["kind"] == "S6" and n_c3 == 2 and not contains(cls["members"], -_C3_111.T):
+                cls["kind"] = "S6^5"
+    elif orthorhombic:
+        for cls in classes:
+            if cls["kind"] in ("C2", "C2_perpendicular", "sigma_h", "sigma_vertical"):
+                index = _coordinate_axis_index(cls["axes"][0])
+                if index is None or cls["size"] != 1:
+                    raise ValueError("Orthorhombic symmetry element is not along a coordinate axis")
+                cls["axis_index"] = index
+        n_twofold = sum(1 for cls in classes if cls["det"] == 1 and cls["order"] == 2)
+        for cls in classes:
+            if "axis_index" not in cls:
+                continue
+            if cls["det"] == 1:
+                # mm2 has a single twofold axis: the plain principal C2.
+                cls["kind"] = "C2" if n_twofold == 1 else f"C2({_AXIS_NAME[cls['axis_index']]})"
+            elif n_twofold == 1:
+                if cls["axis_index"] == 2:
+                    raise ValueError("mm2 is expected with its twofold axis along z")
+                cls["kind"] = "sigma_v" if cls["axis_index"] == 1 else "sigma_v'"
+            else:
+                cls["kind"] = f"sigma({_PLANE_NAME[cls['axis_index']]})"
     else:
-        result["label_ascii"] = f"{prefix}S{sn}"
-        result["label_unicode"] = f"{prefix}S{_sub(str(sn))}"
-        result["label_latex"] = f"{prefix}S_{{{sn}}}"
-    result["class_kind"] = f"S{sn}"
-    return result
+        perpendicular = [cls for cls in classes if cls["kind"] == "C2_perpendicular"]
+        if len(perpendicular) == 1:
+            perpendicular[0]["kind"] = "C2'"
+        elif len(perpendicular) == 2:
+            on_x = [any(_parallel(axis, _X) for axis in cls["axes"]) for cls in perpendicular]
+            if sorted(on_x) != [False, True]:
+                raise ValueError("Cannot distinguish C2' from C2'' by the Cartesian x axis")
+            for cls, flag in zip(perpendicular, on_x):
+                cls["kind"] = "C2'" if flag else "C2''"
+        elif perpendicular:
+            raise ValueError("More than two classes of perpendicular twofold axes")
+        primary_axes = [axis for cls in perpendicular if cls["kind"] == "C2'" for axis in cls["axes"]]
+        vertical = [cls for cls in classes if cls["kind"] == "sigma_vertical"]
+        if primary_axes:
+            for cls in vertical:
+                contains_axis = any(_perpendicular(normal, axis) for normal in cls["axes"] for axis in primary_axes)
+                cls["kind"] = "sigma_v" if contains_axis else "sigma_d"
+        elif len(vertical) == 1:
+            vertical[0]["kind"] = "sigma_v"
+        elif len(vertical) == 2:
+            contains_x = [any(_perpendicular(normal, _X) for normal in cls["axes"]) for cls in vertical]
+            if sorted(contains_x) != [False, True]:
+                raise ValueError("Cannot distinguish sigma_v from sigma_d by the Cartesian x axis")
+            for cls, flag in zip(vertical, contains_x):
+                cls["kind"] = "sigma_v" if flag else "sigma_d"
+        elif vertical:
+            raise ValueError("More than two classes of vertical mirror planes")
+
+    for cls in classes:
+        _finish_class(cls, rotations, op_infos, cubic)
+    classes.sort(key=lambda cls: cls["sort_key"])
+    labels = [cls["label_ascii"] for cls in classes]
+    if len(set(labels)) != len(labels):
+        raise ValueError(f"Conjugacy-class labels are not unique: {labels}")
+    return classes
 
 
-def _find_principal_axis(op_infos: list[dict]) -> np.ndarray:
-    """Find the principal rotation axis (highest-order proper rotation).
+_CUBIC_CLASS_ORDER = ["C4", "C3", "C3^2", "C2", "C2'", "inversion", "S6", "S6^5", "S4", "sigma_h", "sigma_d"]
 
-    For groups where all rotations have the same order (like D2 with three C2),
-    prefer the z-axis by convention.
-    """
-    best_order = 0
-    best_ev = np.array([0.0, 0.0, 1.0])
-    for info in op_infos:
-        t = info["rot_type"]
-        if t > best_order:
-            best_order = t
-            best_ev = np.array(info["ev"], dtype=float)
-        elif t == best_order and t > 1:
-            # Prefer z-axis when tied
-            ev = np.array(info["ev"], dtype=float)
-            if abs(ev[2]) > abs(best_ev[2]):
-                best_ev = ev
-    return best_ev
+
+def _finish_class(cls: dict, rotations: np.ndarray, op_infos: list[dict], cubic: bool) -> None:
+    """Attach labels, a sort key and an order-independent representative to a class."""
+    kind = cls["kind"]
+    members = cls["members"]
+    prefix = str(cls["size"]) if cls["size"] > 1 else ""
+    angles = sorted(cls.get("member_angle", {}).values())
+
+    if kind == "identity":
+        cls.update(_labels("", "E", "E", "E"))
+        key: tuple = (0,)
+    elif kind == "inversion":
+        cls.update(_labels(prefix, "i", "i", "i"))
+        key = (3,)
+    elif cubic:
+        symbol, _, power = kind.partition("^")
+        if symbol in ("sigma_h", "sigma_d"):
+            sub = symbol[-1]
+            cls.update(_labels(prefix, f"sigma_{sub}", f"σ{_sub(sub)}", f"\\sigma_{{{sub}}}"))
+        elif symbol == "C2'":
+            cls.update(_labels(prefix, "C2'", "C₂'", "C_{2}'"))
+        else:
+            cls.update(_rotation_labels(prefix, symbol[0], int(symbol[1:]), int(power or 1)))
+        key = (1, _CUBIC_CLASS_ORDER.index(kind))
+        if kind in ("S6", "S6^5", "S4"):
+            key = (4, _CUBIC_CLASS_ORDER.index(kind))
+        elif kind in ("sigma_h", "sigma_d"):
+            key = (5, _CUBIC_CLASS_ORDER.index(kind))
+    elif kind.startswith("sigma"):
+        if kind in ("sigma_h", "sigma_v", "sigma_d"):
+            sub = kind[-1]
+            if "axis_index" in cls:  # mm2: sigma_v(xz)
+                plane = _PLANE_NAME[cls["axis_index"]]
+                cls.update(_labels(prefix, f"sigma_v({plane})", f"σv({plane})", f"\\sigma_{{v}}({plane})"))
+            else:
+                cls.update(_labels(prefix, f"sigma_{sub}", f"σ{_sub(sub)}", f"\\sigma_{{{sub}}}"))
+            key = (5, "hvd".index(sub))
+        elif kind == "sigma_v'":
+            plane = _PLANE_NAME[cls["axis_index"]]
+            cls.update(_labels(prefix, f"sigma_v'({plane})", f"σv'({plane})", f"\\sigma_{{v}}'({plane})"))
+            key = (5, 2)
+        else:  # sigma(xy), sigma(xz), sigma(yz)
+            plane = _PLANE_NAME[cls["axis_index"]]
+            cls.update(_labels(prefix, f"sigma({plane})", f"σ({plane})", f"\\sigma({plane})"))
+            key = (5, ["xy", "xz", "yz"].index(plane))
+    elif kind in ("C2'", "C2''"):
+        primes = kind[2:]
+        cls.update(_labels(prefix, f"C2{primes}", f"C₂{primes}", f"C_{{2}}{primes}"))
+        key = (2, len(primes))
+    elif kind.startswith("C2("):
+        axis = kind[3]
+        cls.update(_labels(prefix, f"C2({axis})", f"C₂({axis})", f"C_{{2}}({axis})"))
+        key = (1, "zyx".index(axis))
+    elif kind[0] == "C":
+        n = cls["order"]
+        power = angles[0] * n // 360 if cls["size"] == 1 else 1
+        cls.update(_rotation_labels(prefix, "C", n, power))
+        key = (1, angles[0])
+    elif kind[0] == "S":
+        n, power = _S_FROM_ANGLE[angles[0]]
+        cls.update(_rotation_labels(prefix, "S", n, power if cls["size"] == 1 else 1))
+        key = (4, angles[0])
+    else:
+        raise ValueError(f"Unhandled class kind {kind}")
+
+    # Order-independent representative: the smallest rotation angle about the
+    # principal axis first (the "+" rotation), then the lexicographically
+    # largest matrix.
+    member_angle = cls.get("member_angle", {})
+    rep = min(members, key=lambda m: (member_angle.get(m, 0), tuple(-int(v) for v in rotations[m].flatten())))
+    info = op_infos[rep]
+    cls["representative"] = rep
+    cls["op_type"] = info["rot_type"]
+    cls["op_axis"] = info["ev"]
+    cls["sort_key"] = key
 
 
 # ---------------------------------------------------------------------------
-# Irrep matching via sorting
+# Rule-based Mulliken labelling
 # ---------------------------------------------------------------------------
 
 
-def _irrep_sort_key(
-    chi: list[complex],
-    dim: int,
-    fs: int,
-    class_infos: list[dict],
-    op_infos: list[dict],
-    rotations: np.ndarray,
-) -> tuple:
-    """Generate a sort key for an irrep that matches Mulliken ordering.
+def _class_index(classes: list[dict], kind: str) -> int | None:
+    found = [i for i, cls in enumerate(classes) if cls["kind"] == kind]
+    if len(found) > 1:
+        raise ValueError(f"Class kind {kind} is not unique")
+    return found[0] if found else None
 
-    Sort priority:
-    1. Dimension: 1D < 2D < 3D
-    2. For centrosymmetric: g (χ(i)=+dim) before u (χ(i)=-dim)
-    3. For groups with σh but no i: ' before ''
-    4. A (χ(Cn)>0) before B (χ(Cn)<0)
-    5. For 1D: sort by Frobenius-Schur (real=1 before complex=0)
-    6. Sub 1 (χ(C2')>0 or χ(σv)>0) before sub 2
-    7. For B1/B2/B3: which axis gives +1
-    8. For E1/E2: signed Re χ(Cn) descending (2 cos(2πm/n))
-    9. For T1/T2: χ(C2') or χ(σv)
+
+def _class_with_angle(classes: list[dict], symbol: str, angle: int) -> int | None:
+    """Index of the principal-axis class of the given symbol (C or S) holding the given angle."""
+    for i, cls in enumerate(classes):
+        if cls.get("along") and cls["kind"][0] == symbol and angle in cls.get("member_angle", {}).values():
+            return i
+    return None
+
+
+def _labelling_context(classes: list[dict], crystal_system: str) -> dict:
+    """Reference classes for the Mulliken rules; depends only on class kinds."""
+    ctx: dict = {
+        "cubic": crystal_system == "cubic",
+        "inversion": _class_index(classes, "inversion"),
+        "ab_ref": None,
+        "sub_ref": None,
+        "e_ref": None,
+        "t_ref": None,
+        "prime_ref": None,
+        "pair_ref": None,
+        "d2_axes": None,
+    }
+    if ctx["cubic"]:
+        fourfold = _class_index(classes, "C4")
+        if fourfold is None:
+            fourfold = _class_index(classes, "S4")
+        ctx["sub_ref"] = ctx["t_ref"] = fourfold  # None for T and Th
+        ctx["pair_ref"] = _class_index(classes, "C3") if fourfold is None else None
+        return ctx
+
+    d2_axes = [_class_index(classes, f"C2({axis})") for axis in "zyx"]
+    if all(index is not None for index in d2_axes):
+        ctx["d2_axes"] = d2_axes
+        return ctx
+
+    proper_orders = [cls["order"] for cls in classes if cls.get("along") and cls["det"] == 1]
+    n = max(proper_orders, default=1)
+    s4 = _class_with_angle(classes, "S", 90)
+    if n == 2 and s4 is not None and classes[s4]["kind"] == "S4":
+        ctx["ab_ref"] = s4  # S4 and D2d: the principal operation is S4
+    elif n % 2 == 0:
+        ctx["ab_ref"] = _class_with_angle(classes, "C", 360 // n)
+    sub_ref = _class_index(classes, "C2'")
+    if sub_ref is None:
+        sub_ref = _class_index(classes, "sigma_v")
+    ctx["sub_ref"] = sub_ref
+    if n == 6:
+        ctx["e_ref"] = _class_with_angle(classes, "C", 60)
+    sigma_h = _class_index(classes, "sigma_h")
+    if sigma_h is not None and ctx["inversion"] is None and n % 2 == 1:
+        ctx["prime_ref"] = sigma_h
+    # Reference operation of the E_a/E_b convention: the generator C_n^+ of
+    # the principal axis, or S4 where no proper generator of order > 2 exists.
+    if n > 2:
+        candidate = _class_with_angle(classes, "C", 360 // n)
+    else:
+        candidate = s4
+    if candidate is not None and classes[candidate]["size"] == 1:
+        ctx["pair_ref"] = candidate
+    return ctx
+
+
+def _sign(value: complex, what: str) -> int:
+    if abs(value.imag) > 1e-6 or abs(value.real) < 0.25:
+        raise ValueError(f"Character {value} cannot decide {what}")
+    return 1 if value.real > 0 else -1
+
+
+def _mulliken_label(chi: list[complex], dim: int, is_pair_member: bool, ctx: dict) -> str:
+    """Mulliken symbol of one irrep from its characters on the reference classes.
+
+    Rules (Mulliken 1955; Cotton; Altmann-Herzig):
+
+    * ``A``/``B``: one-dimensional, symmetric/antisymmetric under the principal
+      operation ``C_n`` (``S4`` in ``-4`` and ``-42m``); always ``A`` when the
+      principal proper axis has odd order and in cubic groups.  ``222`` and
+      ``mmm``: ``A`` is symmetric under all three twofold axes and ``B1``,
+      ``B2``, ``B3`` are symmetric under ``C2(z)``, ``C2(y)``, ``C2(x)``.
+    * ``E``: two-dimensional, or a member of a complex-conjugate pair of
+      one-dimensional irreps; ``T``: three-dimensional.
+    * Subscript 1/2 of ``A``/``B``: symmetric/antisymmetric under ``C2'`` or,
+      in groups without perpendicular twofold axes, under ``sigma_v``
+      (``sigma_v(xz)`` in ``mm2``).  Cubic ``A``/``T``: under ``C4``
+      (``S4`` in ``-43m``).
+    * ``E1``/``E2`` in groups with a sixfold proper axis: ``Re chi(C6) > 0``
+      for ``E1``.
+    * ``g``/``u`` under inversion; ``'``/``''`` under ``sigma_h`` when there
+      is no inversion and the principal proper axis has odd order.
+    * Pair members: ``_a`` has ``Im chi < 0`` on the reference operation
+      (``C_n^+`` of the principal axis, ``S4`` in ``-4``, ``C3^+`` about [111]
+      in ``23`` and ``m-3``), i.e. ``chi_a(C_n^+) = exp(-2 pi i m/n)``; this is
+      the row of the function ``(x + i y)^m``.  ``_b`` is its conjugate.
     """
-    # Find key class indices
-    inv_idx = None
-    sigma_h_idx = None
-    principal_cn_idx = None
-    principal_order = 0
-    c2_prime_idx = None  # C2' (single-component axis)
-    sigma_v_idx = None
-
-    # Also track all C2 classes by their axis for D2-type matching
-    c2_z_idx = None
-    c2_y_idx = None
-    c2_x_idx = None
-
-    for ci, cl in enumerate(class_infos):
-        kind = cl.get("class_kind", "")
-        if kind == "inversion":
-            inv_idx = ci
-        elif kind == "sigma_h":
-            sigma_h_idx = ci
-        elif kind == "sigma_v":
-            sigma_v_idx = ci
-        elif kind == "sigma_d":
-            pass
-        elif kind == "identity":
-            pass
-        elif kind.startswith("C") and kind != "C2'" and kind != "C2''":
-            # Principal rotation
-            m = kind[1:]
-            try:
-                n = int(m.split("^")[0]) if "^" not in m else int(m.split("^")[0])
-            except ValueError:
-                n = 0
-            if n > principal_order:
-                principal_order = n
-                principal_cn_idx = ci
-        elif kind == "C2'":
-            c2_prime_idx = ci
-        elif kind == "C2''":
-            pass
-
-        # Track C2 axes specifically for D2-type groups
-        if cl["op_type"] == 2:
-            ev = cl["op_axis"]
-            if ev == [0, 0, 1] or ev == [0, 0, -1]:
-                c2_z_idx = ci
-            elif ev == [0, 1, 0] or ev == [0, -1, 0]:
-                c2_y_idx = ci
-            elif ev == [1, 0, 0] or ev == [-1, 0, 0]:
-                c2_x_idx = ci
-
-    # If principal is C2 along z and we also have C2' along y and C2'' along x,
-    # treat C2z as principal_cn_idx
-    if principal_order <= 2 and c2_z_idx is not None:
-        principal_cn_idx = c2_z_idx
-
-    # Build sort key components
-    k_dim = dim
-
-    # g/u distinction
-    k_gu = 0
-    if inv_idx is not None:
-        chi_i = chi[inv_idx].real
-        k_gu = 0 if chi_i > 0 else 1  # g=0, u=1
-
-    # '/'' distinction
-    k_prime = 0
-    if sigma_h_idx is not None and inv_idx is None:
-        chi_sh = chi[sigma_h_idx].real
-        k_prime = 0 if chi_sh > 0 else 1
-
-    # Real vs complex: real (FS=1) irreps come before complex pairs (FS=0)
-    # This ensures A, B sort before E_a, E_b in cyclic groups
-    k_real = 0 if (fs != 0 or dim > 1) else 1
-
-    # A/B distinction (only meaningful for real 1D irreps)
-    k_ab: float = 0
-    if principal_cn_idx is not None and dim == 1 and fs != 0:
-        chi_cn = chi[principal_cn_idx].real
-        k_ab = 0 if chi_cn > 0.5 else (1 if chi_cn < -0.5 else 0.5)
-    elif dim == 1:
-        k_ab = 0  # All 1D in C1/Ci are A
-
-    # Complex pair: E sub-number (E1 vs E2) then a/b within pair
-    k_e_complex: float = 0  # E1 before E2 for complex pairs
-    k_fs = 0  # a before b within pair
-    if dim == 1 and fs == 0:
-        # Complex pair member — use signed Re χ(Cn) to distinguish E1 vs E2
-        if principal_cn_idx is not None:
-            k_e_complex = -round(chi[principal_cn_idx].real, 8)  # first harmonic first
-            k_fs = 0 if chi[principal_cn_idx].imag >= 0 else 1
-        else:
-            k_fs = 0
-
-    # Sub 1/2 distinction
-    k_sub = 0
-    ref_idx = c2_prime_idx if c2_prime_idx is not None else sigma_v_idx
-    if ref_idx is not None and dim <= 2:
-        chi_ref = chi[ref_idx].real
-        k_sub = 0 if chi_ref > 1e-8 else 1
-
-    # For D2-type: B1/B2/B3 by which axis gives +1
-    k_b_axis = 0
-    if dim == 1 and k_ab >= 0.5:
-        # This is a B irrep — which C2 axis gives +1?
-        if c2_z_idx is not None and chi[c2_z_idx].real > 0.5:
-            k_b_axis = 0  # B1: symmetric under C2z
-        elif c2_y_idx is not None and chi[c2_y_idx].real > 0.5:
-            k_b_axis = 1  # B2: symmetric under C2y
-        elif c2_x_idx is not None and chi[c2_x_idx].real > 0.5:
-            k_b_axis = 2  # B3: symmetric under C2x
-        else:
-            k_b_axis = 3
-
-    # For E1/E2 distinction (real irreps with dim=2)
-    k_e: float = 0
-    if dim == 2 and principal_cn_idx is not None:
-        # E_m has χ(Cn) = 2 cos(2πm/n); C6 distinguishes +1 from -1.
-        k_e = -round(chi[principal_cn_idx].real, 8)
-
-    # For T1/T2 distinction (cubic groups)
-    # Convention: T1 has χ(C4)=+1 (or χ(S4)=+1), T2 has χ(C4)=-1 (or χ(S4)=-1)
-    k_t = 0
+    sub = ""
     if dim == 3:
-        # Find C4 or S4 class for cubic T1/T2 distinction
-        c4_idx = None
-        s4_idx = None
-        for ci, cl in enumerate(class_infos):
-            if cl["op_type"] == 4:
-                c4_idx = ci
-            elif cl["op_type"] == -4:
-                s4_idx = ci
-        t_ref_idx = c4_idx if c4_idx is not None else s4_idx
-        if t_ref_idx is None:
-            t_ref_idx = c2_prime_idx if c2_prime_idx is not None else sigma_v_idx
-        if t_ref_idx is not None:
-            k_t = 0 if chi[t_ref_idx].real > 0 else 1
+        letter = "T"
+        if ctx["t_ref"] is not None:
+            sub = "1" if _sign(chi[ctx["t_ref"]], "T1/T2") > 0 else "2"
+    elif dim == 2 or is_pair_member:
+        letter = "E"
+        if ctx["e_ref"] is not None:
+            sub = "1" if chi[ctx["e_ref"]].real > 0 else "2"
+    elif ctx["d2_axes"] is not None:
+        signs = [_sign(chi[index], "B1/B2/B3") for index in ctx["d2_axes"]]
+        letter = "A" if all(s > 0 for s in signs) else "B"
+        if letter == "B":
+            if signs.count(1) != 1:
+                raise ValueError("Unexpected characters for a D2-type B irrep")
+            sub = str(signs.index(1) + 1)
+    else:
+        letter = "A"
+        if ctx["ab_ref"] is not None and _sign(chi[ctx["ab_ref"]], "A/B") < 0:
+            letter = "B"
+        if ctx["sub_ref"] is not None:
+            sub = "1" if _sign(chi[ctx["sub_ref"]], "subscript 1/2") > 0 else "2"
+    prime = ""
+    if ctx["prime_ref"] is not None:
+        prime = "'" if chi[ctx["prime_ref"]].real > 0 else "''"
+    marker = ""
+    if is_pair_member:
+        if ctx["pair_ref"] is None:
+            raise ValueError("No reference operation for a complex-conjugate pair")
+        imaginary = chi[ctx["pair_ref"]].imag
+        if abs(imaginary) < 0.25:
+            raise ValueError("Reference character of a complex-conjugate pair is real")
+        marker = "_a" if imaginary < 0 else "_b"
+    gu = ""
+    if ctx["inversion"] is not None:
+        gu = "g" if chi[ctx["inversion"]].real > 0 else "u"
+    return letter + sub + prime + marker + gu
 
-    return (k_gu, k_prime, k_dim, k_real, k_ab, k_e_complex, k_fs, k_b_axis, k_sub, k_e, k_t)
 
-
-def _sort_and_label_irreps(
-    irreps_complex: list,
-    classes: list[dict],
-    op_infos: list[dict],
-    rotations: np.ndarray,
-    mulliken_labels: list[str],
-    hm: str,
-) -> list[dict]:
-    """Sort complex irreps into Mulliken order and assign labels."""
+def _frobenius_schur(irrep: np.ndarray, rotations: np.ndarray) -> int:
     order = len(rotations)
-    n_irreps = len(irreps_complex)
-
-    # Compute characters per class
-    chars_per_class = []
-    for irrep in irreps_complex:
-        chars = []
-        for cls in classes:
-            rep = cls["representative"]
-            chars.append(complex(np.trace(irrep[rep])))
-        chars_per_class.append(chars)
-
-    # Frobenius-Schur indicators
-    mat_to_idx = {tuple(rotations[i].flatten()): i for i in range(order)}
-    mult_sq = []
-    for i in range(order):
-        prod = rotations[i] @ rotations[i]
-        mult_sq.append(mat_to_idx[tuple(prod.flatten())])
-
-    fs_indicators = []
-    for irrep in irreps_complex:
-        chi_all = [complex(np.trace(irrep[j])) for j in range(order)]
-        fs = sum(chi_all[mult_sq[i]] for i in range(order)) / order
-        fs_indicators.append(int(round(fs.real)))
-
-    # Compute sort keys
-    dims = [irrep.shape[1] for irrep in irreps_complex]
-    sort_keys = []
-    for ii in range(n_irreps):
-        key = _irrep_sort_key(
-            chars_per_class[ii],
-            dims[ii],
-            fs_indicators[ii],
-            classes,
-            op_infos,
-            rotations,
-        )
-        sort_keys.append((key, ii))
-
-    # Sort
-    sort_keys.sort()
-    sorted_indices = [idx for _, idx in sort_keys]
-
-    assert len(mulliken_labels) == n_irreps, f"Label count mismatch for {hm}: {len(mulliken_labels)} vs {n_irreps}"
-
-    result = []
-    for li, ii in enumerate(sorted_indices):
-        chi_list = _format_characters(chars_per_class[ii])
-        result.append(
-            {
-                "label": mulliken_labels[li],
-                "dimension": dims[ii],
-                "characters": chi_list,
-                "frobenius_schur_indicator": fs_indicators[ii],
-            }
-        )
-
-    return result
+    index = {tuple(rotations[i].flatten()): i for i in range(order)}
+    total = sum(complex(np.trace(irrep[index[tuple((rotations[i] @ rotations[i]).flatten())]])) for i in range(order))
+    return int(round((total / order).real))
 
 
-def _sort_and_label_real_irreps(
-    irreps_real: list,
+def _label_irreps(
+    irreps: list,
     classes: list[dict],
-    op_infos: list[dict],
     rotations: np.ndarray,
-    real_labels: list[str],
+    expected_labels: list[str],
+    crystal_system: str,
     hm: str,
+    real: bool,
 ) -> list[dict]:
-    """Sort real irreps into Mulliken order and assign labels."""
-    n_irreps = len(irreps_real)
+    """Label irreps by the Mulliken rules and return them in the conventional row order.
 
-    chars_per_class = []
-    for irrep in irreps_real:
-        chars = []
-        for cls in classes:
-            rep = cls["representative"]
-            chars.append(complex(np.trace(irrep[rep]).real))
-        chars_per_class.append(chars)
-
-    dims = [irrep.shape[1] for irrep in irreps_real]
-    sort_keys = []
-    for ii in range(n_irreps):
-        key = _irrep_sort_key(
-            chars_per_class[ii],
-            dims[ii],
-            1,  # fs=1 for real
-            classes,
-            op_infos,
-            rotations,
-        )
-        sort_keys.append((key, ii))
-
-    sort_keys.sort()
-    sorted_indices = [idx for _, idx in sort_keys]
-
-    assert len(real_labels) == n_irreps, f"Real label count mismatch for {hm}: {len(real_labels)} vs {n_irreps}"
-
-    result = []
-    for li, ii in enumerate(sorted_indices):
-        chi_list = [_format_real(c.real) for c in chars_per_class[ii]]
-        result.append(
-            {
-                "label": real_labels[li],
-                "dimension": dims[ii],
-                "characters": chi_list,
+    The label of each irrep is computed from its characters alone, so the
+    result does not depend on the order in which spgrep returns the irreps.
+    ``expected_labels`` fixes the row order and is checked against the
+    computed labels as a completeness test.
+    """
+    ctx = _labelling_context(classes, crystal_system)
+    rows = {}
+    for irrep in irreps:
+        chi = [complex(np.trace(irrep[cls["representative"]])) for cls in classes]
+        for cls, value in zip(classes, chi):
+            if any(abs(complex(np.trace(irrep[m])) - value) > 1e-6 for m in cls["members"]):
+                raise ValueError(f"Character is not a class function for {hm}")
+        dim = int(irrep.shape[1])
+        if real:
+            chi = [complex(value.real) for value in chi]
+            label = _mulliken_label(chi, dim, False, ctx)
+            row = {"label": label, "dimension": dim, "characters": [_format_real(value.real) for value in chi]}
+        else:
+            fs = _frobenius_schur(irrep, rotations)
+            label = _mulliken_label(chi, dim, dim == 1 and fs == 0, ctx)
+            row = {
+                "label": label,
+                "dimension": dim,
+                "characters": _format_characters(chi),
+                "frobenius_schur_indicator": fs,
             }
-        )
-
-    return result
+        if label in rows:
+            raise ValueError(f"Mulliken label {label} assigned twice for {hm}")
+        rows[label] = row
+    if sorted(rows) != sorted(expected_labels):
+        raise ValueError(f"Mulliken labels for {hm} are {sorted(rows)}, expected {sorted(expected_labels)}")
+    return [rows[label] for label in expected_labels]
 
 
 # ---------------------------------------------------------------------------
@@ -1033,43 +1148,6 @@ def _format_symops(rotations: np.ndarray, op_infos: list[dict]) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 
-def _sort_classes(classes: list[dict]) -> list[dict]:
-    """Sort conjugacy classes into conventional order.
-
-    Order: E, proper rotations (highest order first, then C2', C2''),
-    inversion, improper rotations (Sn), mirrors (σh, σv, σd).
-    """
-
-    def sort_key(cls):
-        kind = cls.get("class_kind", "")
-        op_type = cls["op_type"]
-
-        if op_type == 1:
-            return (0,)  # Identity first
-        elif op_type > 1:
-            # Proper rotations: higher order first, principal before secondary
-            if kind.startswith("C2'"):
-                return (2, 0 if kind == "C2'" else 1)
-            return (1, -op_type, cls["op_sense"])
-        elif op_type == -1:
-            return (3,)  # Inversion
-        elif op_type == -2:
-            # Mirrors: σh first, then σv, then σd
-            if kind == "sigma_h":
-                return (5, 0)
-            elif kind == "sigma_v":
-                return (5, 1)
-            else:
-                return (5, 2)
-        else:
-            # Improper rotations Sn
-            sn_map: dict[int, int] = {3: 6, 4: 4, 6: 3}
-            sn = sn_map.get(abs(op_type), abs(op_type))
-            return (4, -sn)
-
-    return sorted(classes, key=sort_key)
-
-
 def _build_entry(
     hm: str,
     schoenflies: str,
@@ -1081,35 +1159,28 @@ def _build_entry(
     op_infos = cctbx["op_infos"]
     order = cctbx["order"]
 
-    principal_axis = _find_principal_axis(op_infos)
+    classes = _classify_classes(rotations, op_infos, crystal_system)
 
-    # Conjugacy classes
-    raw_classes = _compute_conjugacy_classes(rotations)
-    classes = []
-    for members in raw_classes:
-        cls = _classify_class(members, rotations, op_infos, principal_axis)
-        classes.append(cls)
-    classes = _sort_classes(classes)
-
-    # Character tables
+    # Character tables.  spgrep supplies the irreps; every label is derived
+    # from the characters by the Mulliken rules, never from spgrep's order.
     mulliken = _MULLIKEN_LABELS[hm]
-    complex_table = _sort_and_label_irreps(
+    complex_table = _label_irreps(
         spgrep.get_crystallographic_pointgroup_irreps_from_symmetry(rotations, real=False),
         classes,
-        op_infos,
         rotations,
         mulliken,
+        crystal_system,
         hm,
+        real=False,
     )
-
-    real_labels = _real_mulliken_labels(mulliken)
-    real_table = _sort_and_label_real_irreps(
+    real_table = _label_irreps(
         spgrep.get_crystallographic_pointgroup_irreps_from_symmetry(rotations, real=True),
         classes,
-        op_infos,
         rotations,
-        real_labels,
+        _real_mulliken_labels(mulliken),
+        crystal_system,
         hm,
+        real=True,
     )
 
     # Basis functions
