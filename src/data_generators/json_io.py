@@ -548,16 +548,43 @@ _SCOPED_COLLECTION_FIELDS = {
     },
 }
 
-HTTK_DATASET_BASE = "https://schemas.httk.org/defs/v0.1/datasets/"
-HTTK_DATASET_COLLECTIONS = {
-    "affine_normalizer_coset_data": f"{HTTK_DATASET_BASE}transformations",
-    "maximal_subgroup_relations": f"{HTTK_DATASET_BASE}transformations",
-    "pointgroups": f"{HTTK_DATASET_BASE}pointgroups",
-    "spacegroup_symbols": f"{HTTK_DATASET_BASE}spacegroups",
-    "spacegroups": f"{HTTK_DATASET_BASE}spacegroups",
-    "transformations_per_hm_entry": f"{HTTK_DATASET_BASE}transformations",
-    "transformations_per_it_number": f"{HTTK_DATASET_BASE}transformations",
+HTTK_DEFS_BASE = "https://schemas.httk.org/defs/v0.1/"
+HTTK_DATASET_BASE = f"{HTTK_DEFS_BASE}datasets/"
+# Collection name -> httk entry type (one of the dataset definitions that exist
+# in httk-schemas: spacegroups, pointgroups, transformations).
+HTTK_COLLECTION_ENTRYTYPES = {
+    "affine_normalizer_coset_data": "transformations",
+    "maximal_subgroup_relations": "transformations",
+    "pointgroups": "pointgroups",
+    "spacegroup_symbols": "spacegroups",
+    "spacegroups": "spacegroups",
+    "transformations_per_hm_entry": "transformations",
+    "transformations_per_it_number": "transformations",
+    "spacegroup_setting_transforms": "transformations",
+    "baernighausen_std": "transformations",
+    "backward_lift_criteria_std": "transformations",
+    "isomorphic_subgroups_std": "transformations",
+    "continuous_euclidean_normalizer_std": "transformations",
 }
+HTTK_DATASET_COLLECTIONS = {
+    name: f"{HTTK_DATASET_BASE}{entrytype}" for name, entrytype in HTTK_COLLECTION_ENTRYTYPES.items()
+}
+
+
+def _httk_defs_dir() -> Path:
+    return _repo_root() / "dependencies" / "schemas" / "httk-schemas" / "defs" / "v0.1"
+
+
+@functools.cache
+def _httk_dataset_types() -> frozenset[str]:
+    """Dataset (entry) types that have a definition in the httk-schemas checkout."""
+    datasets_dir = _httk_defs_dir() / "datasets"
+    if not datasets_dir.is_dir():
+        raise FileNotFoundError(
+            f"Could not locate httk dataset definitions at {datasets_dir}; "
+            "initialise the schema submodule with 'git submodule update --init --recursive'"
+        )
+    return frozenset(path.stem for path in datasets_dir.glob("*.json"))
 
 
 def _provider_entrytype_for_field(field: str) -> str | None:
@@ -596,19 +623,23 @@ def _inject_collection_terms(
     dataset_types = dataset_types or {}
     collection_terms = {}
     for k, value in collections.items():
-        entrytype = _SCOPED_COLLECTION_ENTRYTYPES.get(k)
-        if entrytype is None and dataset_types.get(k) in {"spacegroups", "pointgroups", "transformations"}:
-            entrytype = dataset_types[k]
+        # An explicit type equal to the collection's own name only restates the
+        # collection; the type then comes from HTTK_COLLECTION_ENTRYTYPES.
+        explicit_type = dataset_types.get(k)
+        if explicit_type == k and k not in _httk_dataset_types():
+            explicit_type = None
+        entrytype = explicit_type or HTTK_COLLECTION_ENTRYTYPES.get(k)
         if entrytype is None:
-            entrytype = _provider_entrytype_for_field(k)
-        dataset_iri = HTTK_DATASET_COLLECTIONS.get(k)
-        if k in dataset_types:
-            dataset_iri = f"{HTTK_DATASET_BASE}{dataset_types[k]}"
-        if dataset_iri is None:
             raise KeyError(
                 f"No httk dataset type configured for data collection {k!r}; "
-                "pass dataset_type or add an explicit collection mapping"
+                "pass dataset_type or add the collection to HTTK_COLLECTION_ENTRYTYPES"
             )
+        if entrytype not in _httk_dataset_types():
+            raise KeyError(
+                f"httk-schemas has no dataset definition {entrytype!r} (collection {k!r}); "
+                f"known dataset types: {sorted(_httk_dataset_types())}"
+            )
+        dataset_iri = f"{HTTK_DATASET_BASE}{entrytype}"
         term: dict[str, Any] = {
             "@id": dataset_iri,
         }

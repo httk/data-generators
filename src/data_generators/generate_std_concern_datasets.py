@@ -77,7 +77,7 @@ def main():
             {stem: rows, f"index_it_number_to_{stem}": index},
             pretty=args.pretty,
             ensure_ascii=False,
-            dataset_types={stem: stem},
+            dataset_types={stem: "transformations"},
         )
         print(f"Wrote {out_path} ({len(rows)} IT entries)", flush=True)
 

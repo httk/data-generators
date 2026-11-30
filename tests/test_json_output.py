@@ -90,6 +90,25 @@ def test_inputs_of_one_output_are_not_attributed_to_the_next(tmp_path):
     assert names(tmp_path / 'third.json.gz') == []
 
 
+def test_std_concern_datasets_record_only_their_own_input(tmp_path, monkeypatch):
+    """Emitting all concern datasets in one process (the documented default) keeps provenance apart."""
+    for filename in ('baernighausen_std', 'backward_lift_criteria_std', 'isomorphic_subgroups_std'):
+        generated_file(f'build-data/{filename}.json.gz')
+    generated_file('build-data/continuous_euclidean_normalizer_std.json.gz')
+    monkeypatch.setattr(
+        sys,
+        'argv',
+        ['generate_std_concern_datasets', '--output-dir', str(tmp_path), '--build-data-dir', str(BUILD_DATA_DIR)],
+    )
+    json_io.reset_input_provenance()
+    generate_std_concern_datasets.main()
+    for stem in generate_std_concern_datasets._DATASETS:
+        document = _read(tmp_path / f'{stem}.json.gz')
+        assert [item['schema:name'] for item in document['prov:wasDerivedFrom']] == [f'build-data/{stem}.json.gz']
+        (collection,) = document['data']
+        assert document['@context']['data']['@context'][collection]['@id'].endswith('/datasets/transformations')
+
+
 def test_empty_source_date_epoch_means_unset(tmp_path, monkeypatch):
     monkeypatch.setenv('SOURCE_DATE_EPOCH', '')
     document = json_io._build_jsonld_header(
