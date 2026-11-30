@@ -188,14 +188,18 @@ def wrap_affine_record(record: dict) -> dict:
     for key, value in record.items():
         if key in _AFFINE_CORE_KEYS:
             continue
-        if key == "wyckoff_splitting":
-            out[key] = wyckoff_splitting_to_list(value)
-        elif key == "criteria":
-            out[key] = criteria_to_list(value)
-        else:
-            out[key] = normalize_affine_tree(value)
+        out[key] = _normalize_field(key, value)
     out["affine_transformation"] = affine_payload(record)
     return out
+
+
+def _normalize_field(key, value):
+    """Normalize one record field, converting parent-keyed maps to public list form."""
+    if key == "wyckoff_splitting":
+        return wyckoff_splitting_to_list(value)
+    if key == "criteria":
+        return criteria_to_list(value)
+    return normalize_affine_tree(value)
 
 
 def wrap_basis_transform(record: dict) -> dict:
@@ -215,5 +219,7 @@ def normalize_affine_tree(value: Any) -> Any:
     if isinstance(value, dict):
         if is_affine_record(value):
             return wrap_affine_record(value)
-        return {key: normalize_affine_tree(item) for key, item in value.items()}
+        # Parent-keyed ``criteria``/``wyckoff_splitting`` maps take the public
+        # list form whether or not the enclosing record is an affine record.
+        return {key: _normalize_field(key, item) for key, item in value.items()}
     return value
