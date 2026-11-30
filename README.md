@@ -273,8 +273,18 @@ Indices, all into `spacegroups`:
   translation class.
 - `symops_representative`: one representative operation per coset of the
   centring translations, including inversion-related operations.
-- `symops_generators`: a subset of `symops` that generates the group together
-  with the lattice translations.
+- `symops_generators`: a minimum-size generating set of the space group: a
+  subset of `symops` that, together with the integer lattice translations
+  (a, b, c), generates every operation of the group, centring translations
+  included, and such that no smaller subset of `symops` does. No listed
+  generator can therefore be removed. Among the generating sets of that size
+  the one that comes first in the `symops` order is listed, in that order; the
+  identity is never a generator, and P1 has an empty list. The set is not
+  related to `symops_mod_centering`: it is chosen from the full list `symops`,
+  and where the group is centred the centring translations are either listed
+  as generators themselves or arise as products of the listed operations.
+  The choice is this dataset's own (it is not the generator list of the
+  International Tables or of the Hall symbol).
 - `asu`: asymmetric unit as a rule table (`planes`, `volume_cuts`,
   `face_rules`, `edge_rules`, `vertex_rules`) that decides membership exactly,
   boundaries included. The evaluation rules and the fields inside the tables
