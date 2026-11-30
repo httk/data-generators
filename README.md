@@ -767,8 +767,21 @@ generated data stale.
 Some fields of `symbols_source.json` are not transcriptions but are computed
 by the generating script from rules that are checked against the symmetry
 operations: the full symbols of the orthorhombic groups 47-74 in non-standard
-settings, the standard-setting columns, and the pre-e-glide symbols. The
-bundled file and the generating script must be changed together.
+settings and the standard-setting columns. The bundled file and the generating
+script must be changed together.
+
+Where a source table is wrong, the correction is recorded together with its
+reason next to the transcription in the validation repository and is applied
+when `symbols_source.json` is generated. The bundled file therefore differs
+from the printed tables in two symbols, both of which follow from the symmetry
+operations:
+
+- No. 193 (`P 63/m c m`): the second line of the extended symbol is
+  `21/n 21/a`; the printed table has `21/b 21/a`. The planes normal to [100]
+  are c and n glides (compare `21/n 21/n` for No. 192 and `21/b 21/n` for
+  No. 194).
+- No. 64, setting `a-cb` (`B m e b`): the second line of the pre-e-glide
+  extended symbol `B m a b` is `c c n`; the printed table has `c n n`.
 
 ## Output attribution and citation
 
