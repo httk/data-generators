@@ -2060,11 +2060,10 @@ def baernighausen_step(from_sg, to_sg, *, indices=None, _return_choice_pairs=Fal
                         cand_score,
                         P,
                         prepared_ops,
-                        [P] if rank_pairs is not None else None,
+                        [P],
                     ]
                     continue
-                if rank_pairs is not None:
-                    prev[3].append(P)
+                prev[3].append(P)
                 if cand_score < prev[0]:
                     prev[0] = cand_score
                     prev[1] = P
@@ -2072,23 +2071,16 @@ def baernighausen_step(from_sg, to_sg, *, indices=None, _return_choice_pairs=Fal
 
             for _cand_score, P, prepared_ops, P_class in sorted(dedup_best.values(), key=lambda item: item[0]):
                 p0_ok = _check_prepared_ops_fast(g_ops_by_rot, prepared_ops, p0_n)
-                survivors = []
-                if rank_pairs is not None:
-                    survivors = _filter_shift_pairs_fast(g_ops_by_rot, prepared_ops, p_nontrivial_pairs)
-                elif not p0_ok:
-                    survivors = _filter_shift_pairs_fast(g_ops_by_rot, prepared_ops, p_nontrivial_pairs)
+                survivors = _filter_shift_pairs_fast(g_ops_by_rot, prepared_ops, p_nontrivial_pairs)
 
                 selected_p = None
                 if p0_ok:
                     selected_p = p0
-                    if rank_pairs is not None:
-                        _append_ranked_choice_pairs(rank_pairs, rank_pairs_seen, P_class, p0)
-                else:
-                    if survivors:
-                        selected_p = survivors[0][0]
-                if rank_pairs is not None and survivors:
-                    for survivor_p, _survivor_p_n in survivors:
-                        _append_ranked_choice_pairs(rank_pairs, rank_pairs_seen, P_class, survivor_p)
+                    _append_ranked_choice_pairs(rank_pairs, rank_pairs_seen, P_class, p0)
+                elif survivors:
+                    selected_p = survivors[0][0]
+                for survivor_p, _survivor_p_n in survivors:
+                    _append_ranked_choice_pairs(rank_pairs, rank_pairs_seen, P_class, survivor_p)
                 if selected_p is None:
                     continue
                 valid_pairs.append((P, selected_p))
@@ -2126,11 +2118,10 @@ def baernighausen_step(from_sg, to_sg, *, indices=None, _return_choice_pairs=Fal
                                 cand_score,
                                 P,
                                 prepared_ops,
-                                [P] if rank_pairs is not None else None,
+                                [P],
                             ]
                             continue
-                        if rank_pairs is not None:
-                            prev[3].append(P)
+                        prev[3].append(P)
                         if cand_score < prev[0]:
                             prev[0] = cand_score
                             prev[1] = P
@@ -2138,23 +2129,16 @@ def baernighausen_step(from_sg, to_sg, *, indices=None, _return_choice_pairs=Fal
 
                 for _cand_score, P, prepared_ops, P_class in sorted(dedup_best.values(), key=lambda item: item[0]):
                     p0_ok = _check_prepared_ops_fast(g_ops_by_rot, prepared_ops, p0_n)
-                    survivors = []
-                    if rank_pairs is not None:
-                        survivors = _filter_shift_pairs_fast(g_ops_by_rot, prepared_ops, p_nontrivial_pairs)
-                    elif not p0_ok:
-                        survivors = _filter_shift_pairs_fast(g_ops_by_rot, prepared_ops, p_nontrivial_pairs)
+                    survivors = _filter_shift_pairs_fast(g_ops_by_rot, prepared_ops, p_nontrivial_pairs)
 
                     selected_p = None
                     if p0_ok:
                         selected_p = p0
-                        if rank_pairs is not None:
-                            _append_ranked_choice_pairs(rank_pairs, rank_pairs_seen, P_class, p0)
-                    else:
-                        if survivors:
-                            selected_p = survivors[0][0]
-                    if rank_pairs is not None and survivors:
-                        for survivor_p, _survivor_p_n in survivors:
-                            _append_ranked_choice_pairs(rank_pairs, rank_pairs_seen, P_class, survivor_p)
+                        _append_ranked_choice_pairs(rank_pairs, rank_pairs_seen, P_class, p0)
+                    elif survivors:
+                        selected_p = survivors[0][0]
+                    for survivor_p, _survivor_p_n in survivors:
+                        _append_ranked_choice_pairs(rank_pairs, rank_pairs_seen, P_class, survivor_p)
                     if selected_p is None:
                         continue
                     valid_pairs.append((P, selected_p))
@@ -2197,11 +2181,10 @@ def baernighausen_step(from_sg, to_sg, *, indices=None, _return_choice_pairs=Fal
                             cand_score,
                             P_frac,
                             prepared_ops,
-                            [P_frac] if rank_pairs is not None else None,
+                            [P_frac],
                         ]
                         continue
-                    if rank_pairs is not None:
-                        prev[3].append(P_frac)
+                    prev[3].append(P_frac)
                     if cand_score < prev[0]:
                         prev[0] = cand_score
                         prev[1] = P_frac
@@ -2209,33 +2192,21 @@ def baernighausen_step(from_sg, to_sg, *, indices=None, _return_choice_pairs=Fal
 
                 for _cand_score, P_frac, prepared_ops, P_class in sorted(q_best.values(), key=lambda item: item[0]):
                     p0_ok = _check_prepared_ops_frac(g_ops_by_rot, prepared_ops, total_z_scale, p0_scaled_n)
-                    survivors = []
-                    if rank_pairs is not None:
-                        survivors = _filter_shift_pairs_frac(
-                            g_ops_by_rot,
-                            prepared_ops,
-                            total_z_scale,
-                            p_nontrivial_scaled_pairs,
-                        )
-                    elif not p0_ok:
-                        survivors = _filter_shift_pairs_frac(
-                            g_ops_by_rot,
-                            prepared_ops,
-                            total_z_scale,
-                            p_nontrivial_scaled_pairs,
-                        )
+                    survivors = _filter_shift_pairs_frac(
+                        g_ops_by_rot,
+                        prepared_ops,
+                        total_z_scale,
+                        p_nontrivial_scaled_pairs,
+                    )
 
                     selected_p = None
                     if p0_ok:
                         selected_p = p0
-                        if rank_pairs is not None:
-                            _append_ranked_choice_pairs(rank_pairs, rank_pairs_seen, P_class, p0)
-                    else:
-                        if survivors:
-                            selected_p = survivors[0][0]
-                    if rank_pairs is not None and survivors:
-                        for survivor_p, _survivor_p_n in survivors:
-                            _append_ranked_choice_pairs(rank_pairs, rank_pairs_seen, P_class, survivor_p)
+                        _append_ranked_choice_pairs(rank_pairs, rank_pairs_seen, P_class, p0)
+                    elif survivors:
+                        selected_p = survivors[0][0]
+                    for survivor_p, _survivor_p_n in survivors:
+                        _append_ranked_choice_pairs(rank_pairs, rank_pairs_seen, P_class, survivor_p)
                     if selected_p is None:
                         continue
                     valid_pairs.append((P_frac, selected_p))
