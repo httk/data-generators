@@ -2351,8 +2351,9 @@ def simplify_wyckoff(wp, sg):
             if n_forms > 0:
                 sol = gauss_solve_rational(A_mat, coeff_vec)
                 if sol is None:
-                    # Fallback: shouldn't happen for valid crystallographic data
-                    sol = [Fraction(0)] * n_forms
+                    raise ValueError(
+                        f"Orbit row {expr!r} is not in the span of the free-parameter forms of {str(wp.special_op())!r}"
+                    )
             else:
                 sol = []
 
@@ -2380,9 +2381,8 @@ def simplify_wyckoff(wp, sg):
         None,
     )
     if idx is None:
-        # first_orbit_ita not found verbatim; leave sorted order as-is
-        pass
-    elif idx != 0:
+        raise ValueError(f"Representative {first_orbit_ita!r} is not a member of its own orbit")
+    if idx != 0:
         canon_pairs = [canon_pairs[idx]] + canon_pairs[:idx] + canon_pairs[idx + 1 :]
 
     orbit_affine = [a for a, _ in canon_pairs]
@@ -2725,8 +2725,10 @@ def _compute_generator_indices(sorted_ops) -> list[int]:
     DEN = _GENERATOR_DEN
 
     def _to_int(s):
-        r_int = tuple(s.r().num())  # denominator 1
-        t_int = tuple(int(v) % DEN for v in s.t().num())  # denominator 12
+        if s.r().den() != 1 or s.t().den() != DEN:
+            raise ValueError(f"Unexpected operation denominators {s.r().den()}, {s.t().den()} for {s.as_xyz()!r}")
+        r_int = tuple(s.r().num())
+        t_int = tuple(int(v) % DEN for v in s.t().num())
         return r_int, t_int
 
     def _compose(a, b):
@@ -3212,6 +3214,8 @@ def main():
         sgi = sgtbx.space_group_info(symbol=f"Hall: {hall_sym}")
         ita = sgi.type().number()
         hm_symbol_row = hm_symbols_by_nc.get(str(n_c).strip().lower())
+        if hm_symbol_row is None:
+            raise ValueError(f"No symbols_source row for setting {n_c!r} ({hall_key})")
         spglib_hall_numbers, spglib_hall, _spglib_international_full = spglib_hall_lookup[hall_key]
         # Short, full and extended symbols are the tabulated ones; the short
         # symbol is cross-checked against the one cctbx derives for the setting.
