@@ -1,14 +1,22 @@
 """Generate H-M-entry-keyed transformation datasets.
 
-This combines the Euclidean-normalizer dataset with two affine-normalizer
-coset-representative datasets (N_A(G)/G), filtered to keep practical entries:
-- orthogonal affine representatives from signed-permutation linear parts;
-- bounded affine representatives from small unimodular integer linear parts;
-- deduplicated modulo group action (one representative per non-trivial coset),
-- metric compatibility annotated per representative.
-It also folds in the Hall-entry to IT-standard basis transforms used by the
-std-setting lookup tables. The canonical affine sections are read from affine_normalizer_cosets;
-finite Euclidean normalizers are computed once per distinct Hall symbol and then emitted once per ITB A1.4.2.7 H-M entry.
+This composes, per H-M entry:
+
+- the generic-metric Euclidean normalizer of the Hall setting, modulo its
+  continuous translations.  It is built here from cctbx (additional
+  normalizer generators plus the discrete normalizer translations taken from
+  the structure seminvariants, see ``euclidean_normalizer.py``) and listed as
+  a complete operation list including the space group itself.  The same
+  normalizer is contained in the canonical ``affine_normalizer_cosets`` file
+  as the cosets flagged ``is_orthogonal``;
+- the two affine-normalizer coset-representative sections (N_A(G) modulo
+  G and continuous translations), copied from the canonical
+  ``affine_normalizer_cosets`` file without recomputation;
+- the Hall-entry to IT-standard basis transform, the continuous normalizer,
+  isomorphic subgroups and Bärnighausen transforms of the Hall setting.
+
+Normalizers are computed once per distinct Hall symbol and then emitted once
+per ITB A1.4.2.7 H-M entry.
 
 Output shape::
 
@@ -49,12 +57,16 @@ from pathlib import Path
 
 from cctbx import sgtbx  # must be imported before numpy
 
+import numpy as np
+
+from data_generators import generate_affine_normalizer_cosets as _canonical
 from data_generators.affine_transformation import (
     affine_matrix,
     normalize_affine_tree,
     target_transform_groups,
     wrap_op,
 )
+from data_generators.euclidean_normalizer import euclidean_normalizer_group
 from data_generators.hall_to_it_std_transform import (
     build_hall_to_it_std_transform,
 )
@@ -202,27 +214,105 @@ def _composed_affine_payload(cosets, key, kind):
     return payload
 
 
-def _extract_for_hall(hall_key: str, cosets: dict) -> tuple[dict, dict, dict, dict]:
-    hall_symbol = hall_key.replace("_", " ")
-    sgi = sgtbx.space_group_info(symbol=f"Hall: {hall_symbol}")
-    centering_offsets = _centering_offsets(sgi.type().group())
+def _exact_op(s) -> tuple:
+    rotation, translation = s.r(), s.t()
+    if int(rotation.den()) != 1:
+        raise ValueError(f"Non-integral rotation part in {s.as_xyz()}")
+    matrix = np.array([int(value) for value in rotation.num()], dtype=int).reshape(3, 3)
+    vector = np.array([Fraction(int(value), int(translation.den())) for value in translation.num()])
+    return matrix, vector
 
-    eucl_sg = sgi.type().expand_addl_generators_of_euclidean_normalizer(True, True)
-    eucl_symops = [_extract_euclidean_symop_payload(s) for s in eucl_sg]
+
+def _euclidean_normalizer_ops(sgi) -> tuple[list, int]:
+    """Operations of the Euclidean normalizer modulo continuous translations, and its index.
+
+    ``euclidean_normalizer_group`` returns a group closed modulo the integer
+    lattice.  When a centring translation of the space group has a component
+    along a continuous normalizer direction (I 41: centring 1/2,1/2,1/2 with
+    continuous shifts along c), that group also contains operations that
+    differ from others only by a continuous shift.  Those are removed here:
+    the result is the union of the cosets ``n G`` for one ``n`` per coset of
+    ``G * T_cont``, with the identity representing the trivial coset.
+    """
+    group = sgi.type().group()
+    normalizer = euclidean_normalizer_group(sgi)
+    group_ops = list(group)
+    exact_group_ops = [_exact_op(s) for s in group_ops]
+    by_rot = _canonical._ops_by_rotation(exact_group_ops)
+    key = _canonical._coset_key_function(exact_group_ops, by_rot)
+
+    def coset_key(s):
+        rotation, translation = _exact_op(s)
+        return min(key(*_canonical._affine_compose(rotation, translation, R_g, t_g)) for R_g, t_g in exact_group_ops)
+
+    cosets: dict[tuple, list] = {}
+    for s in normalizer:
+        cosets.setdefault(coset_key(s), []).append(s)
+    index = len(cosets)
+    if index * len(group_ops) == int(normalizer.order_z()):
+        return list(normalizer), index
+    ops = []
+    for members in cosets.values():
+        if any(member.is_unit_mx() for member in members):
+            ops.extend(group_ops)
+            continue
+        representative = min(members, key=lambda member: member.as_xyz())
+        r_den, t_den = int(representative.r().den()), int(representative.t().den())
+        ops.extend(representative.multiply(g).new_denominators(r_den, t_den).mod_positive() for g in group_ops)
+    if len({op.as_xyz() for op in ops}) != index * len(group_ops):
+        raise ValueError(f"Could not reduce the Euclidean normalizer of {sgi} modulo continuous translations")
+    return ops, index
+
+
+def _euclidean_normalizer_payload(sgi) -> dict:
+    """Generic-metric Euclidean normalizer of ``sgi`` modulo continuous translations.
+
+    The operation list is the group generated by the space group, cctbx's
+    additional normalizer generators and the discrete normalizer translations
+    (permissible origin shifts), listed modulo integer translations.  Pure
+    translations in that list therefore comprise the centring translations of
+    the space group *and* the normalizer's own translations.
+    """
+    group = sgi.type().group()
+    centering_offsets = _centering_offsets(group)
+    ops, index = _euclidean_normalizer_ops(sgi)
+    eucl_symops = [_extract_euclidean_symop_payload(s) for s in ops]
     eucl_symops.sort(key=lambda op: op["affine_transformation"]["xyz"])
     eucl_symops_mod_centering = _factorize_symops_by_offsets(eucl_symops, centering_offsets)
-
     eucl_linear_parts = {tuple(tuple(row) for row in affine_matrix(op)) for op in eucl_symops}
-
-    euclidean_payload = {
+    zero = ("0", "0", "0")
+    normalizer_translations = sorted(
+        _symop_translation_vector(op)
+        for op in eucl_symops
+        if all(affine_matrix(op)[i][j] == ("1" if i == j else "0") for i in range(3) for j in range(3))
+    )
+    if tuple(_format_vector(normalizer_translations[0])) != zero:
+        raise ValueError(f"Euclidean normalizer of {sgi} lacks the identity")
+    if len(eucl_symops) != len(normalizer_translations) * len(eucl_linear_parts):
+        raise ValueError(f"Euclidean normalizer of {sgi} is not a product of translations and linear parts")
+    if len(eucl_symops_mod_centering) * len(centering_offsets) != len(eucl_symops):
+        raise ValueError(f"Euclidean normalizer of {sgi} does not factorize over the centring translations")
+    if index * int(group.order_z()) != len(eucl_symops):
+        raise ValueError(f"Inconsistent Euclidean normalizer order for {sgi}")
+    return {
         "normalizer_kind": "euclidean",
-        "n_centering_translations": int(eucl_sg.n_ltr()),
-        "n_pointgroup_symops": eucl_sg.order_z() // eucl_sg.n_ltr(),
+        "n_centering_translations": len(normalizer_translations),
+        "n_space_group_centering_translations": len(centering_offsets),
+        "normalizer_translations": [_format_vector(vec) for vec in normalizer_translations],
+        "index_in_normalizer": index,
+        "n_pointgroup_symops": len(eucl_linear_parts),
         "n_symops": len(eucl_symops),
         "n_linear_parts": len(eucl_linear_parts),
         "symops": eucl_symops,
         "symops_mod_centering": eucl_symops_mod_centering,
     }
+
+
+def _extract_for_hall(hall_key: str, cosets: dict) -> tuple[dict, dict, dict, dict]:
+    hall_symbol = hall_key.replace("_", " ")
+    sgi = sgtbx.space_group_info(symbol=f"Hall: {hall_symbol}")
+    centering_offsets = _centering_offsets(sgi.type().group())
+    euclidean_payload = _euclidean_normalizer_payload(sgi)
     centering_payload = {
         "centering_translations": [_format_vector(vec) for vec in centering_offsets],
     }
