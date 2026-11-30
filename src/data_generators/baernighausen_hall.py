@@ -174,7 +174,7 @@ def _transform_p(p_std, T_G_inv, t_G, P_std, t_H):
 # ---------------------------------------------------------------------------
 
 
-def baernighausen_step_hall(from_hall_key, to_hall_key):
+def baernighausen_step_hall(from_hall_key, to_hall_key, indices=None):
     """Compute a Bärnighausen step between arbitrary Hall settings.
 
     Parameters
@@ -184,11 +184,18 @@ def baernighausen_step_hall(from_hall_key, to_hall_key):
         Underscores represent spaces.  Example: "-i_4_2_3"  (I4/mmm, ref).
     to_hall_key : str
         Hall key for H (subgroup).  Example: "-p_4_2_3"  (P4/mmm, ref).
+    indices : iterable of int, optional
+        Restrict the standard-setting computation to these subgroup indices
+        (see :func:`baernighausen_step`).
 
     Returns
     -------
-    list of dict, each with:
+    list of dict, one per standard-setting record (so one per class of
+    maximal subgroups and index), each with:
         index                 : int
+        conjugacy_class, n_conjugate_subgroups, n_equivalent_subgroups
+                              : subgroup-class metadata, copied from the
+                                standard-setting record when present
         P                     : list[list[Fraction]]  — may be non-integer for
                                 non-standard settings; use float() to display
         p                     : list[Fraction]
@@ -214,7 +221,10 @@ def baernighausen_step_hall(from_hall_key, to_hall_key):
     T_H, t_H, T_H_inv, t_H_inv = _cb_op_matrices(to_hall_symbol)
 
     # Core computation in IT std settings (untouched)
-    std_results = baernighausen_step(from_ita, to_ita)
+    if indices is None:
+        std_results = baernighausen_step(from_ita, to_ita)
+    else:
+        std_results = baernighausen_step(from_ita, to_ita, indices=frozenset(indices))
     if not std_results:
         return []
 
@@ -240,7 +250,7 @@ def baernighausen_step_hall(from_hall_key, to_hall_key):
         results.append(
             {
                 'index': r['index'],
-                **{key: r[key] for key in ('subgroup_type', 'k_subtype') if key in r},
+                **{key: r[key] for key in ('subgroup_type', 'k_subtype', *_CLASS_FIELDS) if key in r},
                 'P': P_hall,
                 'p': p_hall,
                 'wyckoff_splitting': splitting_hall,

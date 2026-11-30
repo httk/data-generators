@@ -37,5 +37,5 @@ def test_hint_index_is_certified(monkeypatch):
 
 def test_maximal_relation_filter_retains_index(monkeypatch):
     work = generator._ordered_pair_work({'2': [{'it_number': 1, 'index': 2}]}, set())
-    monkeypatch.setattr(generator, 'baernighausen_step', lambda *_: [{'index': 2}, {'index': 4}])
+    monkeypatch.setattr(generator, 'baernighausen_step', lambda *_, **__: [{'index': 2}, {'index': 4}])
     assert generator._process_from_it(work[0]) == (2, {'1': [{'index': 2}]})

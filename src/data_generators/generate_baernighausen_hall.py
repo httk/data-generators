@@ -41,6 +41,9 @@ Output format
             "index": <int>,
             "subgroup_type": "t" | "k",
             "k_subtype": null | "loss_of_centering_translation" | "enlarged_unit_cell",
+            "conjugacy_class": <int>,
+            "n_conjugate_subgroups": <int>,
+            "n_equivalent_subgroups": <int>,
             "affine_transformation": {
               "matrix": [["<frac>", ...], ...],
               "vector": ["<frac>", ...]
@@ -69,7 +72,9 @@ from pathlib import Path
 
 import data_generators.baernighausen_hall as _bnh_mod
 from data_generators.affine_transformation import normalize_affine_tree
+from data_generators.baernighausen import affine_normalizer_generators_from_cosets
 from data_generators.baernighausen import baernighausen_step as _orig_std_step
+from data_generators.baernighausen import set_affine_normalizer_generators
 from data_generators.baernighausen_hall import baernighausen_step_hall
 from data_generators.json_io import (
     load_json,
@@ -98,7 +103,7 @@ _ROOT = _GEN_DIR.parents[1]
 
 
 @functools.lru_cache(maxsize=None)
-def _std_step_cached(from_ita, to_ita):
+def _std_step_cached(from_ita, to_ita, indices=None):
     """Cache the expensive standard-setting subgroup search by ITA pair.
 
     ``baernighausen_step_hall()`` ultimately delegates to
@@ -106,7 +111,7 @@ def _std_step_cached(from_ita, to_ita):
     same ITA pair, so caching at this boundary removes the dominant duplicate
     work inside each worker process.
     """
-    return _orig_std_step(from_ita, to_ita)
+    return _orig_std_step(from_ita, to_ita, indices=indices)
 
 
 # Patch cached versions into the baernighausen_hall module namespace.
@@ -150,11 +155,17 @@ _G_to_halls_by_ita: dict = {}  # used by Hall-phase workers
 _G_valid_to_itas_by_from_ita: dict = {}  # used by Hall-phase workers
 
 
-def _worker_init(sg_data, ita_for, from_halls, to_halls, to_itas, indices):
-    """Initialize every worker explicitly under fork, spawn and forkserver."""
+def _worker_init(sg_data, ita_for, from_halls, to_halls, to_itas, indices, normalizer_generators=None):
+    """Initialize every worker explicitly under fork, spawn and forkserver.
+
+    ``normalizer_generators`` are the affine-normalizer generators that define
+    the subgroup classes; when omitted the engine loads them from the default
+    data location on first use.
+    """
     global _G_ita_for, _G_from_halls_by_ita, _G_to_halls_by_ita
     global _G_valid_to_itas_by_from_ita, _G_valid_ita_indices
     _bnh_mod._SG_DATA = sg_data
+    set_affine_normalizer_generators(normalizer_generators)
     _G_ita_for = ita_for
     _G_from_halls_by_ita = from_halls
     _G_to_halls_by_ita = to_halls
@@ -188,11 +199,13 @@ def _process_from_ita(from_ita: int) -> tuple:
         for to_hall in to_halls:
             if from_hall == to_hall:
                 continue
-            results = baernighausen_step_hall(from_hall, to_hall)
             indices = _G_valid_ita_indices[(from_ita, _G_ita_for[to_hall])]
+            results = baernighausen_step_hall(from_hall, to_hall, frozenset(indices))
             results = [result for result in results if result["index"] in indices]
-            if results:
-                row[to_hall] = normalize_affine_tree(_convert(results))
+            missing = sorted(set(indices) - {result["index"] for result in results})
+            if missing:
+                raise RuntimeError(f"No Bärnighausen transform for {from_hall} → {to_hall} at index {missing}")
+            row[to_hall] = normalize_affine_tree(_convert(results))
         rows.append((from_hall, row))
 
     return from_ita, rows
@@ -235,6 +248,22 @@ def main():
         help=("Path to maximal_subgroup_relations.json.gz " "(falls back to .json if present)"),
     )
     parser.add_argument(
+        "--affine-normalizer-cosets",
+        type=Path,
+        default=Path("affine_normalizer_cosets.json.gz"),
+        help=(
+            "Path to affine_normalizer_cosets.json.gz; its coset representatives define "
+            "which maximal subgroups are listed as separate classes"
+        ),
+    )
+    parser.add_argument(
+        "--from-it",
+        action="append",
+        type=int,
+        default=[],
+        help="Debug: restrict to Hall settings of this supergroup IT number (repeatable)",
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         default=None,
@@ -275,8 +304,9 @@ def main():
         ita = ita_for[hk]
         from_halls_by_ita.setdefault(ita, []).append(hk)
         to_halls_by_ita.setdefault(ita, []).append(hk)
-    from_ita_keys = sorted(from_halls_by_ita)
+    from_ita_keys = sorted(ita for ita in from_halls_by_ita if not args.from_it or ita in set(args.from_it))
     n_ita = len(from_ita_keys)
+    n = sum(len(from_halls_by_ita[ita]) for ita in from_ita_keys)
 
     ncpus = max(1, int(args.workers))
 
@@ -295,6 +325,10 @@ def main():
     valid_to_itas_by_from_ita = {}
     for from_ita, to_ita in valid_ita_pairs:
         valid_to_itas_by_from_ita.setdefault(from_ita, []).append(to_ita)
+
+    print(f"Loading {args.affine_normalizer_cosets} ...", flush=True)
+    normalizer_generators = affine_normalizer_generators_from_cosets(load_json(args.affine_normalizer_cosets))
+    set_affine_normalizer_generators(normalizer_generators)
     print(
         f"  {len(valid_ita_pairs)} valid ITA pairs from maximal subgroup relations",
         flush=True,
@@ -333,6 +367,7 @@ def main():
             to_halls_by_ita,
             valid_to_itas_by_from_ita,
             _G_valid_ita_indices,
+            normalizer_generators,
         ),
     ) as pool:
         for i, (_from_ita, rows) in enumerate(

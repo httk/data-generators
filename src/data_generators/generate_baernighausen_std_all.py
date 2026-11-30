@@ -9,9 +9,14 @@ order, for every successful searched ITA index level of every maximal-subgroup
 pair.
 
 The output intentionally contains more data than the normal generator:
-``baernighausen_step()`` emits only the single chosen representative per index,
-while ``baernighausen_choice_pairs()`` emits the full exact choice list that the
-editorial rank table indexes into.
+``baernighausen_step()`` emits the chosen representative per index (plus one
+derived record per further subgroup class), while
+``baernighausen_choice_pairs()`` emits the full exact choice list of the
+representative search.  The outer repository's
+``hintfiles/create_ITA_editorial_file.py`` uses this export to find the
+triples whose default choice differs from the International Tables and writes
+their tabulated ``(P, p)`` as explicit hints; the legacy rank form of the
+editorial file indexes directly into these lists.
 
 Because the raw exact candidate corpus is very large, the file is written in a
 pooled format:

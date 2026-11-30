@@ -5,6 +5,10 @@ Simple demonstration of baernighausen_step().
 Usage:
     source .venv/bin/activate
     PYTHONPATH=src python baernighausen_examples.py
+
+The subgroup classes are formed with the affine-normalizer cosets in
+``data/affine_normalizer_cosets.json.gz``, so that file has to be built first
+(``make data/affine_normalizer_cosets.json.gz``).
 """
 
 from data_generators.baernighausen import baernighausen_step
@@ -24,8 +28,10 @@ def show(from_sg, to_sg, label=""):
     for i, r in enumerate(results):
         print(f"\n  Transform #{i+1}")
         print(f"    index            : {r['index']}")
-        print(f"    subgroup type    : {r['subgroup_type']}")
-        print(f"    k subtype        : {r['k_subtype']}")
+        print(f"    subgroup type    : {r.get('subgroup_type')}")
+        print(f"    k subtype        : {r.get('k_subtype')}")
+        if 'conjugacy_class' in r:
+            print(f"    subgroup class   : {r['conjugacy_class']}  ({r['n_conjugate_subgroups']} conjugate subgroups)")
         print(f"    transformation P : {r['pmat']}")
         print(f"    origin shift p   : {[str(v) for v in r['pvec']]}")
         print("    Wyckoff splitting:")
@@ -51,5 +57,9 @@ show(225, 221, "(Fm-3m → Pm-3m, k-subgroup, index 4)")
 # 5. k-subgroup: I4/mmm (139) → P4/mmm (123); index 2
 show(139, 123, "(I4/mmm → P4/mmm, k-subgroup, index 2)")
 
-# 6. Not a subgroup — returns empty list
+# 6. Two classes of maximal subgroups of the same type and index:
+#    Pnma (62) has the index-2 subgroups P2_1/n11 and P112_1/a, both P2_1/c (14)
+show(62, 14, "(Pnma → P2_1/c, two non-equivalent t-subgroups, index 2)")
+
+# 7. Not a subgroup — returns empty list
 show(225, 229, "(Fm-3m → Im-3m: no embedding within the searched bounds)")

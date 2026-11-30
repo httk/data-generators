@@ -36,6 +36,15 @@ Output format
 }
 
 All Fraction values are serialized as exact strings.
+
+There is one criteria record per ``baernighausen_std`` record, in the same
+order within each ``(from_it, to_it)`` list.  Several records may share
+``(from_it, to_it, index)`` (one per class of maximal subgroups); nothing here
+depends on that triple being unique.  A ``conjugacy_class`` ordinal on the
+source record is copied so that the two tables can be joined on it.
+
+How a consumer must evaluate the rows is specified in the module docstring of
+``data_generators.backward_lift_criteria`` ("Consumer contract").
 """
 
 from __future__ import annotations
@@ -68,6 +77,10 @@ _GEN_DIR = Path(__file__).resolve().parent
 _ROOT = _GEN_DIR.parents[1]
 _DATA_DIR = _ROOT / "data"
 
+
+# Optional fields of a Bärnighausen record that identify it among records with
+# the same (from_it, to_it, index); copied to the criteria record when present.
+_JOIN_FIELDS = ("conjugacy_class",)
 
 _BARNIGHAUSEN_STD = None
 _STD_TO_HALL = None
@@ -154,11 +167,12 @@ def _process_from_it(work_item):
         subgroup_info = _SYMMETRY_BASICS[sub_hall]
         transforms = _BARNIGHAUSEN_STD[str(from_it)][str(to_it)]
         generated = []
-        for transform_idx, transform in enumerate(transforms):
+        for transform in transforms:
             generated.append(
                 wrap_basis_transform(
                     {
                         "index": transform["index"],
+                        **{key: transform[key] for key in _JOIN_FIELDS if key in transform},
                         "matrix": affine_matrix(transform),
                         "vector": affine_vector(transform),
                         "criteria": convert_for_json(
