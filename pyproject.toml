@@ -39,7 +39,9 @@ include = ["data_generators*"]
 
 [project.optional-dependencies]
 sqlar = [
-  "httk-core>2.0.2,<3",
+  # httk-core needs Python 3.12 or newer, while the generators run on 3.11;
+  # the marker keeps `pip install -e '.[sqlar]'` from failing to resolve there.
+  "httk-core>2.0.2,<3; python_version >= '3.12'",
 ]
 dev = [
   "pytest>=8.0",
