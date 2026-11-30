@@ -13,6 +13,41 @@ image. Only integer coefficients define equations on coordinates modulo the
 lattice. Equations intrinsic to the subgroup representative manifolds are
 omitted after elimination.
 
+Minimal basis
+-------------
+Let ``L`` be the lattice of all integer coefficient vectors (three per role)
+whose linear form is constant on the images of the parent representative, and
+``L_int`` its sublattice of *intrinsic* vectors: those that are constant on the
+child representative manifolds themselves (``c . A = 0`` for the published
+branch ``x = A u + d`` of every role), which hold for any point on the child
+branches and say nothing about the lift.  The stored rows of one parent
+position are a *minimal basis of L modulo L_int*:
+
+* together with ``L_int`` they generate all of ``L`` (nothing is lost: the
+  rows and the child-branch equations have the same solutions as the full
+  annihilator, so the rows are necessary and sufficient);
+* their number is ``rank L - rank L_int``, i.e. they are linearly independent
+  modulo the child-branch equations: no row can be dropped, and no row follows
+  from the other rows and the child branches.
+
+Among the bases with this property the stored one is fixed by a canonical
+form, so the output is deterministic:
+
+1. the *parameter action* of a row, the vector of ``(c . A)_k`` over the free
+   parameters ``u_k`` of the child branches in role order, then parameter
+   order (scaled to integers by the least common denominator), is in row
+   Hermite normal form across the rows: pivots positive, entries above a pivot
+   reduced to ``[-p/2, p/2)``;
+2. the coefficients of each role are then moved onto the coordinates that
+   decode the role's free parameters (``x_j = A_jk u_k + d_j`` for one
+   coordinate ``j`` per parameter ``k``) whenever that is possible with
+   integers; this changes the row by an intrinsic vector only.  Where it is
+   not possible the role's coefficients stay as the elimination produced them;
+3. the sign of a row is chosen so that its first non-zero coefficient is
+   positive, the target is reduced into ``[0, 1)``, and the rows are sorted.
+
+A parent position has an empty row list exactly when ``L = L_int``.
+
 Consumer contract
 -----------------
 The rows are exact, but they are equations on *particular* points of the
@@ -52,10 +87,10 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 from itertools import product
-from math import lcm
+from math import gcd, lcm
 from typing import Any, cast
 
-from data_generators.integer_lattice import integer_kernel
+from data_generators.integer_lattice import extended_gcd, integer_kernel
 
 VARS = ("x", "y", "z")
 
@@ -489,44 +524,132 @@ def build_piece_role_image(
     )
 
 
+def _row_hermite_normal_form(rows: list[list[int]], pivot_cols: int) -> list[list[int]]:
+    """Return the rows of the integer row Hermite normal form on the leading columns.
+
+    Pivots are searched only in the first ``pivot_cols`` columns; row
+    operations act on whole rows, so trailing columns record the unimodular
+    combinations. Rows whose leading part reduces to zero are dropped. Pivots
+    are positive and entries above a pivot are reduced to ``[-p/2, p/2)``.
+    """
+    work = [list(row) for row in rows if any(row[:pivot_cols])]
+    rank = 0
+    for col in range(pivot_cols):
+        pivot = next((i for i in range(rank, len(work)) if work[i][col]), None)
+        if pivot is None:
+            continue
+        work[rank], work[pivot] = work[pivot], work[rank]
+        for i in range(rank + 1, len(work)):
+            if not work[i][col]:
+                continue
+            top, other = work[rank], work[i]
+            divisor, left, right = extended_gcd(top[col], other[col])
+            a, b = top[col] // divisor, other[col] // divisor
+            work[rank] = [left * u + right * v for u, v in zip(top, other)]
+            work[i] = [b * u - a * v for u, v in zip(top, other)]
+        if work[rank][col] < 0:
+            work[rank] = [-v for v in work[rank]]
+        p = work[rank][col]
+        for i in range(rank):
+            q = (work[i][col] + p // 2) // p
+            if q:
+                work[i] = [u - q * v for u, v in zip(work[i], work[rank])]
+        rank += 1
+        work = work[:rank] + [row for row in work[rank:] if any(row[:pivot_cols])]
+    return work[:rank]
+
+
+def _project_to_decoder_rows(coeff_row: list[Fraction], orbit: ParametricOrbit) -> list[Fraction]:
+    """Rewrite one role's coefficient row on the coordinates decoding its parameters.
+
+    On the representative manifold ``x = A u + d`` the linear form ``c . x``
+    equals ``sum_k (c . A)_k u_k`` plus a constant, and each decoder row ``r_k``
+    carries only ``u_k`` (``x_{r_k} = A[r_k][k] u_k + d_{r_k}``). The returned
+    row is supported on those rows and differs from ``c`` by an intrinsic
+    annihilator of the manifold. If the rewrite would not be integral, ``c``
+    is returned unchanged.
+    """
+    projected = [Fraction(0), Fraction(0), Fraction(0)]
+    for k, decode_row in enumerate(orbit.decode_matrix):
+        row = next(j for j in range(3) if decode_row[j])
+        projected[row] = sum((coeff_row[j] * orbit.matrix[j][k] for j in range(3)), start=Fraction(0)) / (
+            orbit.matrix[row][k]
+        )
+    if any(v.denominator != 1 for v in projected):
+        return list(coeff_row)
+    return projected
+
+
 def derive_constraints_from_split_images(parent_rep_vars: int, split_images: list[RoleImage]) -> list[dict]:
-    """Eliminate parent variables and emit modular constraints on 3D role coords."""
+    """Eliminate parent variables and emit modular constraints on 3D role coords.
+
+    The rows are the minimal basis, in canonical form, of the annihilator
+    lattice modulo the intrinsic equations of the child representatives (see
+    "Minimal basis" in the module docstring).
+    """
     stacked_matrix = [row for role in split_images for row in role.image_3d.matrix]
     if any(len(row) != parent_rep_vars for row in stacked_matrix):
         raise ValueError("Split image parameter dimensions disagree")
-    relations = integer_kernel(_transpose(stacked_matrix), ncols=3 * len(split_images))
+    ncols = 3 * len(split_images)
+    relations = [
+        [Fraction(v) for v in relation] for relation in integer_kernel(_transpose(stacked_matrix), ncols=ncols)
+    ]
+
+    def parameter_action(relation):
+        out = []
+        for index, role in enumerate(split_images):
+            coeff_row = relation[3 * index : 3 * index + 3]
+            out.extend(
+                sum((coeff_row[j] * role.subgroup_orbit.matrix[j][k] for j in range(3)), start=Fraction(0))
+                for k in range(role.n_local_params)
+            )
+        return out
+
+    def offset_value(relation, use_subgroup_orbit):
+        total = Fraction(0)
+        for index, role in enumerate(split_images):
+            offset = role.subgroup_orbit.offset if use_subgroup_orbit else role.image_3d.offset
+            total += sum(relation[3 * index + j] * offset[j] for j in range(3))
+        return total
+
+    augmented = []
+    actions = [parameter_action(relation) for relation in relations]
+    scale = 1
+    for action in actions:
+        for value in action:
+            scale = scale * value.denominator // gcd(scale, value.denominator)
+    for relation, action in zip(relations, actions):
+        if not any(action):
+            # Intrinsic: implied by the subgroup representative equations.
+            if (offset_value(relation, False) - offset_value(relation, True)) % 1:
+                raise ValueError("Split image does not satisfy its subgroup representative equations")
+            continue
+        augmented.append([int(v * scale) for v in action] + [int(v) for v in relation])
+    n_action = len(actions[0]) if actions else 0
 
     constraints = []
-    for relation in relations:
+    for reduced in _row_hermite_normal_form(augmented, n_action):
+        relation = []
+        for index, role in enumerate(split_images):
+            relation.extend(
+                _project_to_decoder_rows(
+                    [Fraction(v) for v in reduced[n_action + 3 * index : n_action + 3 * index + 3]],
+                    role.subgroup_orbit,
+                )
+            )
         roles = []
         coeffs = []
-        target = Fraction(0)
-        intrinsic_target = Fraction(0)
-        intrinsic = True
         for index, role in enumerate(split_images):
-            coeff_row = [Fraction(v) for v in relation[3 * index : 3 * index + 3]]
+            coeff_row = relation[3 * index : 3 * index + 3]
             if _is_zero_vec(coeff_row):
                 continue
             roles.append([role.role_ref[0], role.role_ref[1]])
             coeffs.append([coeff_row])
-            target += sum(coeff_row[j] * role.image_3d.offset[j] for j in range(3))
-            intrinsic_target += sum(coeff_row[j] * role.subgroup_orbit.offset[j] for j in range(3))
-            if any(
-                sum(coeff_row[j] * role.subgroup_orbit.matrix[j][k] for j in range(3))
-                for k in range(role.n_local_params)
-            ):
-                intrinsic = False
-        if intrinsic:
-            if (target - intrinsic_target) % 1:
-                raise ValueError("Split image does not satisfy its subgroup representative equations")
-            continue
-        if not roles:
-            continue
 
         constraint: dict[str, Any] = {
             "roles": roles,
             "coeffs": coeffs,
-            "target": [_normalize_mod1(target)],
+            "target": [_normalize_mod1(offset_value(relation, False))],
         }
         if _first_nonzero_sign(constraint) < 0:
             constraint = {

@@ -721,6 +721,22 @@ that letter in the corresponding `wyckoff_splitting` entry), `coeffs` holds
 one row vector `c_i` per role, and `target` holds `t`. An empty `constraints` list means that
 membership of the child branches is the only condition.
 
+The constraints of one parent position are a minimal basis. Among all integer
+congruences that hold on the images of the parent representative, those that
+hold for any points on the child `first_orbit` branches are not stored (they
+say nothing about the lift); the stored rows generate all the others together
+with them, and no stored row follows from the other rows and the child
+branches. Their number is therefore fixed (the number of independent conditions
+beyond branch membership), and the rows themselves are fixed by a canonical
+form: the coefficients of the rows on the free parameters of the child
+branches, taken in role order, are in row Hermite normal form (positive
+pivots, entries above a pivot reduced to [−p/2, p/2)); the coefficients of
+each role are written on the coordinates that carry its free parameters where
+that is possible with integers; the first non-zero coefficient of a row is
+positive and `target` lies in [0, 1). The rows are necessary and sufficient
+only together with membership of the child branches, as the procedure below
+requires.
+
 How to use the constraints. The rows are equations on particular points of the
 subgroup orbits (the images of the parent representative under the split
 maps), not on arbitrary representatives. To test whether a set of orbits of H

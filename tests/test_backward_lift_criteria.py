@@ -185,3 +185,189 @@ def test_row_naming_an_unknown_role_is_an_error():
     rows, _roles = _i4mmm_e_rows()
     with pytest.raises(ValueError, match='absent from the splitting'):
         find_lift_assignment(rows, [('g', 0)], {'g': [[(F(0), F(0), F(1, 10))]]})
+
+
+# ---------------------------------------------------------------------------
+# Minimal basis: the rows are a basis of the annihilator modulo the intrinsic
+# equations of the child branches, in a canonical form.
+# ---------------------------------------------------------------------------
+
+
+def _row_set(rows):
+    return {
+        (
+            tuple((label, int(i)) for label, i in row['roles']),
+            tuple(tuple(F(v) for v in coeff[0]) for coeff in row['coeffs']),
+            F(row['target'][0]),
+        )
+        for row in rows
+    }
+
+
+def _rational_rank(vectors):
+    rows = [[F(v) for v in vector] for vector in vectors]
+    rank = 0
+    for col in range(len(rows[0]) if rows else 0):
+        pivot = next((i for i in range(rank, len(rows)) if rows[i][col]), None)
+        if pivot is None:
+            continue
+        rows[rank], rows[pivot] = rows[pivot], rows[rank]
+        for i in range(len(rows)):
+            if i != rank and rows[i][col]:
+                factor = rows[i][col] / rows[rank][col]
+                rows[i] = [a - factor * b for a, b in zip(rows[i], rows[rank])]
+        rank += 1
+    return rank
+
+
+def _lattices(role_images, rows):
+    """(full annihilator basis, intrinsic vectors, stored rows) as vectors over all role coordinates."""
+    from data_generators.integer_lattice import integer_kernel
+
+    ncols = 3 * len(role_images)
+    stacked = [row for role in role_images for row in role.image_3d.matrix]
+    annihilator = integer_kernel([list(col) for col in zip(*stacked)] if stacked[0] else [], ncols=ncols)
+    intrinsic = []
+    position = {}
+    for n, role in enumerate(role_images):
+        position[role.role_ref] = 3 * n
+        matrix = role.subgroup_orbit.matrix
+        columns = [list(col) for col in zip(*matrix)] if matrix[0] else []
+        for vector in integer_kernel(columns, ncols=3):
+            full = [0] * ncols
+            full[3 * n : 3 * n + 3] = vector
+            intrinsic.append(full)
+    stored = []
+    for row in rows:
+        full = [F(0)] * ncols
+        for (label, index), coeff in zip(row['roles'], row['coeffs']):
+            start = position[(label, int(index))]
+            full[start : start + 3] = [F(v) for v in coeff[0]]
+        stored.append(full)
+    return annihilator, intrinsic, stored
+
+
+def _assert_minimal_basis(role_images, rows):
+    annihilator, intrinsic, stored = _lattices(role_images, rows)
+    rank_all = _rational_rank(annihilator) if annihilator else 0
+    rank_intrinsic = _rational_rank(intrinsic) if intrinsic else 0
+    # As many rows as the annihilator has dimensions beyond the child-branch equations ...
+    assert len(rows) == rank_all - rank_intrinsic
+    # ... and they are independent modulo those equations.
+    assert (_rational_rank(stored + intrinsic) if (stored or intrinsic) else 0) == rank_all
+    # Every annihilator vector is an integer combination of rows and intrinsic
+    # vectors: adding it to the generators does not enlarge the lattice.
+    generators = [[int(v) for v in vector] for vector in stored + intrinsic]
+    for vector in annihilator:
+        assert _lattice_index(generators, generators + [list(vector)]) == 1
+
+
+def _lattice_index(inner, outer):
+    """Index of the lattice spanned by ``inner`` in the one spanned by ``outer`` (same rank)."""
+
+    def echelon_pivots(vectors):
+        # Pivots of the integer row echelon form; their product is the
+        # covolume of the lattice in the coordinates of its pivot columns.
+        rows = [list(v) for v in vectors if any(v)]
+        pivots = []
+        col = 0
+        ncols = len(rows[0]) if rows else 0
+        while rows and col < ncols:
+            live = [r for r in rows if r[col]]
+            while len(live) > 1:
+                live.sort(key=lambda r: abs(r[col]))
+                smallest = live[0]
+                for r in live[1:]:
+                    q = r[col] // smallest[col]
+                    for k in range(ncols):
+                        r[k] -= q * smallest[k]
+                live = [r for r in rows if r[col]]
+            if live:
+                pivots.append((col, abs(live[0][col])))
+                rows.remove(live[0])
+            rows = [r for r in rows if any(r)]
+            col += 1
+        return pivots
+
+    a, b = echelon_pivots(inner), echelon_pivots(outer)
+    assert [col for col, _ in a] == [col for col, _ in b]
+    num = 1
+    den = 1
+    for (_c, x), (_c2, y) in zip(a, b):
+        num *= x
+        den *= y
+    assert num % den == 0
+    return num // den
+
+
+def test_rows_omit_constraints_implied_by_the_child_representative():
+    # P4_2/mnm > P-42_1m (P = I, p = (0, 1/2, 1/4)): 8j (x,x,z) splits into two
+    # 4e (x,x+1/2,z) orbits.  The child branch already fixes y = x + 1/2 for
+    # each role, so only two conditions couple the roles.
+    pieces = [
+        ['e', 'x,x+1/2,z', [[-1, 0, 0, 0], [0, -1, 0, F(1, 2)], [0, 0, 1, F(-1, 4)]]],
+        ['e', 'x,x+1/2,z', [[0, -1, 0, 0], [-1, 0, 0, F(1, 2)], [0, 0, -1, F(-1, 4)]]],
+    ]
+    roles = build_role_images_for_parent('x,x,z', pieces, {'e': {'first_orbit': 'x,x+1/2,z'}})
+    rows = derive_constraints_from_split_images(2, roles)
+    assert _row_set(rows) == {
+        ((('e', 0), ('e', 1)), ((1, 0, 0), (-1, 0, 0)), F(0)),
+        ((('e', 0), ('e', 1)), ((0, 0, 1), (0, 0, 1)), F(1, 2)),
+    }
+    _assert_minimal_basis(roles, rows)
+
+
+def test_rows_are_a_minimal_basis_with_non_unit_decoders():
+    # P6_422 > P6_222 (P = diag(1, 1, 2)): 3i (x,2x,0) splits into 6i and 6j.
+    # 2 (i.x - j.y) = 2 i.x - j.x on the 6j representative, so one row suffices.
+    pieces = [
+        ['i', 'x,2x,0', [[-1, 0, 0, 0], [0, -1, 0, 0], [0, 0, F(1, 2), 0]]],
+        ['j', '-2x,-x,1/6', [[0, -1, 0, 0], [1, -1, 0, 0], [0, 0, F(1, 2), F(1, 6)]]],
+    ]
+    wyckoff = {'i': {'first_orbit': 'x,2x,0'}, 'j': {'first_orbit': '-2x,-x,1/6'}}
+    roles = build_role_images_for_parent('x,2x,0', pieces, wyckoff)
+    rows = derive_constraints_from_split_images(1, roles)
+    assert len(rows) == 1
+    _assert_minimal_basis(roles, rows)
+    x = F(3, 17)
+    points = {('i', 0): (-x, -2 * x, F(0)), ('j', 0): (-2 * x, -x, F(1, 6))}
+    assert all(criteria_row_holds(row, points) for row in rows)
+
+
+def test_minimal_basis_for_general_and_special_children():
+    # A general parent point going to three general child points (index-3
+    # enlargement along c): six coupling conditions, no intrinsic ones.
+    third = F(1, 3)
+    pieces = [['a', 'x,y,z', [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, third, F(k, 3)]]] for k in range(3)]
+    roles = build_role_images_for_parent('x,y,z', pieces, {'a': {'first_orbit': 'x,y,z'}})
+    rows = derive_constraints_from_split_images(3, roles)
+    assert len(rows) == 6
+    _assert_minimal_basis(roles, rows)
+    # A parent without free parameters going to a child with one: the child
+    # parameter is pinned by exactly one row.
+    pieces = [['c', '0,0,z', [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, F(1, 4)]]]]
+    roles = build_role_images_for_parent('0,0,0', pieces, {'c': {'first_orbit': '0,0,z'}})
+    rows = derive_constraints_from_split_images(0, roles)
+    assert _row_set(rows) == {((('c', 0),), ((0, 0, 1),), F(1, 4))}
+    _assert_minimal_basis(roles, rows)
+    # A child position without freedom needs no row at all.
+    pieces = [['b', '0,0,1/2', [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, F(1, 2)]]]]
+    roles = build_role_images_for_parent('0,0,0', pieces, {'b': {'first_orbit': '0,0,1/2'}})
+    assert derive_constraints_from_split_images(0, roles) == []
+
+
+def test_rows_are_deterministic_and_in_canonical_form():
+    pieces = [
+        ['e', 'x,x+1/2,z', [[-1, 0, 0, 0], [0, -1, 0, F(1, 2)], [0, 0, 1, F(-1, 4)]]],
+        ['e', 'x,x+1/2,z', [[0, -1, 0, 0], [-1, 0, 0, F(1, 2)], [0, 0, -1, F(-1, 4)]]],
+    ]
+    wyckoff = {'e': {'first_orbit': 'x,x+1/2,z'}}
+    first = derive_constraints_from_split_images(2, build_role_images_for_parent('x,x,z', pieces, wyckoff))
+    second = derive_constraints_from_split_images(2, build_role_images_for_parent('x,x,z', pieces, wyckoff))
+    assert first == second
+    for row in first:
+        flat = [F(v) for coeff in row['coeffs'] for v in coeff[0]]
+        assert next(v for v in flat if v) > 0
+        assert 0 <= F(row['target'][0]) < 1
+        # Supported on the decoding coordinates of 4e (x and z), never on y.
+        assert all(F(coeff[0][1]) == 0 for coeff in row['coeffs'])
