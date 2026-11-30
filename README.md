@@ -197,6 +197,62 @@ a list of generated subgroup-relation objects, including:
 - `subgroup_type`: IT subgroup class, `t` or `k`.
 - `k_subtype`: `loss_of_centering_translation` or `enlarged_unit_cell` for
   `k` subgroups, otherwise `null`.
+### `data/affine_normalizer_cosets.json.gz`
+
+Affine-normalizer coset representatives per Hall setting.
+
+- Collection `affine_normalizer_coset_data`: 527 records.
+- Index `hall_symbol_to_affine_normalizer_coset_data`, keyed by `hall_entry`
+  (the name predates the `index_` prefix convention and is kept for
+  compatibility).
+
+Record fields:
+
+- `hall_entry`, `it_number`, `crystal_system`.
+- `orthogonal_affine_normalizer_cosets`: coset representatives whose linear
+  part is a signed permutation matrix in reference-setting axes.
+- `affine_normalizer_cosets`: coset representatives whose linear part is a
+  unimodular integer matrix within the search bounds.
+- `n_orthogonal_cosets`, `n_cosets`: lengths of those two lists.
+- `candidate_sets`: how each list was searched, per list: `candidate_set`,
+  `search_hall_entry` (the reference setting in which the search was done),
+  `n_linear_candidates`, `n_raw_candidates`,
+  `n_coset_representatives_before_metric_filter`, `metric_filter` (a
+  description of the filter) and, for the bounded search, `bounds` (`det_abs`,
+  `max_abs_linear_entry`, `basis`).
+
+Each coset record has `affine_transformation` (with `xyz`, `det`,
+`is_orthogonal`) and `compatible_systems`, the reference-setting metric
+families (transported to the Hall basis of the record) that the operation
+preserves; each test preserves every tensor of the family, including
+unconstrained cross terms. `is_orthogonal` on a coset means that it preserves
+the general metric of the group's own crystal system: the cosets flagged
+`is_orthogonal`, together with the group, are the generic-metric Euclidean
+normalizer.
+
+What the lists contain:
+
+- One representative per non-trivial coset of the affine normalizer modulo
+  the space group *and* the continuous normalizer translations. A pure
+  rotation is therefore not listed for a polar group whose own screw or glide
+  operation has the same linear part (P2₁ lists the same cosets as P2).
+- The search is done once per space-group type, in the reference setting, over
+  unimodular integer linear parts with entries in {-1, 0, 1}. Other settings
+  list the conjugates, so all settings of a type have the same cosets, counts
+  and annotations.
+- Only cosets containing an operation that preserves at least one of the seven
+  reference metric families (triclinic to cubic, in reference-setting axes)
+  are listed. The listed set is exactly the cosets with a linear part in the
+  cubic or hexagonal holohedry of the reference axes. For orthorhombic and
+  higher symmetry this is the complete affine normalizer.
+- For triclinic and monoclinic groups the affine normalizer is infinite and
+  the other cosets are omitted. `n_coset_representatives_before_metric_filter`
+  is the number found by the bounded search before the filter; `n_cosets` and
+  `n_orthogonal_cosets` count what is listed. Special-metric symmetries of a
+  monoclinic or triclinic lattice that are not a reference family in reference
+  axes (for example a = c) are absent, or labelled only with a higher family
+  they happen to preserve.
+
 ### `data/spacegroup_setting_transforms.json.gz`
 
 One exact transform from each tabulated Hall setting to the IT-standard Hall

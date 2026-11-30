@@ -20,6 +20,7 @@ from data_generators.generate_affine_normalizer_cosets import (
     _pure_translation_kernel,
     _select_coset_representatives,
     _sg_ops_from_cctbx,
+    _transport_cosets_to_hall,
 )
 from data_generators.json_io import load_symmetry_basics
 
@@ -140,3 +141,72 @@ def test_listed_cosets_are_inequivalent_modulo_group_and_continuous_shifts() -> 
             seen |= coset
 
 
+def test_non_reference_setting_lists_conjugates_of_reference_cosets() -> None:
+    """P 1 21/n 1 must have the 15 cosets of P 1 21/c 1, including linear parts with entries of 2."""
+    reference = _compute_cosets_for_hall("-P_2ybc", {})
+    transported = _transport_cosets_to_hall(reference, "-P_2yn", {})
+    assert reference["n_cosets"] == transported["n_cosets"] == 15
+    assert transported["hall_entry"] == "-P_2yn"
+    ops = _sg_ops_from_cctbx("-P_2yn")
+    by_rotation = _ops_by_rotation(ops)
+    key = _coset_key_function(ops, by_rotation)
+    seen = {key(rotation, translation) for rotation, translation in ops}
+    for rotation, translation in _as_ops(transported):
+        assert _conjugation_check(rotation, translation, ops, by_rotation)
+        coset = {
+            key(rotation @ group_rotation, [a + b for a, b in zip(rotation @ group_translation, translation)])
+            for group_rotation, group_translation in ops
+        }
+        assert not coset & seen
+        seen |= coset
+    assert any(abs(int(value)) == 2 for record in _listed(transported) for line in record["matrix"] for value in line)
+    assert sorted(tuple(record["compatible_systems"]) for record in transported["affine_normalizer_cosets"]) == sorted(
+        tuple(record["compatible_systems"]) for record in reference["affine_normalizer_cosets"]
+    )
+    # A fresh search bounded to entries {-1, 0, 1} in the P 1 21/n 1 basis finds fewer cosets.
+    assert _compute_cosets_for_hall("-P_2yn", {})["n_cosets"] < 15
+
+
+def test_transport_to_reference_setting_is_identity() -> None:
+    reference = _compute_cosets_for_hall("-P_2ybc", {})
+    assert _transport_cosets_to_hall(reference, "-P_2ybc", {})["affine_normalizer_cosets"] == (
+        reference["affine_normalizer_cosets"]
+    )
+
+
+def test_settings_of_one_type_have_equal_coset_counts() -> None:
+    reference = _compute_cosets_for_hall("I_2_-2a", {})  # I m a 2, IT 46
+    counts = {
+        _transport_cosets_to_hall(reference, hall, {})["n_cosets"]
+        for hall in ("I_2_-2a", "I_-2c_2", "I_-2a_-2a", "I_2_-2b", "I_-2c_-2c", "I_-2b_2")
+    }
+    assert counts == {reference["n_cosets"]}
+
+
+def test_metric_family_isometries_stay_within_the_entry_bound() -> None:
+    """No unimodular matrix with an entry of magnitude 2 preserves a reference metric family.
+
+    Together with the fact that such isometries form finite groups of signed
+    permutations or hexagonal-holohedry matrices, this is why the entry bound
+    of the search removes nothing from the metric-filtered table.
+    """
+    from data_generators.generate_affine_normalizer_cosets import (
+        _build_bounded_unimodular_matrices,
+        _compatible_crystal_systems,
+    )
+
+    grid = np.array(np.meshgrid(*[np.arange(-2, 3)] * 9, indexing="ij"), dtype=np.int8).reshape(9, -1).T
+    grid = grid[np.abs(grid).max(axis=1) == 2].astype(np.int64).reshape(-1, 3, 3)
+    grid = grid[np.abs(np.round(np.linalg.det(grid))) == 1]
+    cubic = np.einsum("nki,nkj->nij", grid, grid)
+    assert not (cubic == np.eye(3, dtype=np.int64)).all(axis=(1, 2)).any()
+    hexagonal_metric = np.array([[2, -1, 0], [-1, 2, 0], [0, 0, 0]], dtype=np.int64)
+    axial = np.zeros((3, 3), dtype=np.int64)
+    axial[2, 2] = 1
+    preserved = np.ones(len(grid), dtype=bool)
+    for metric in (hexagonal_metric, axial):
+        preserved &= (np.einsum("nki,kl,nlj->nij", grid, metric, grid) == metric).all(axis=(1, 2))
+    assert not preserved.any()
+    # Within the bound, the compatible matrices are exactly 48 signed permutations plus the hexagonal holohedry.
+    compatible = [R for R in _build_bounded_unimodular_matrices(1) if _compatible_crystal_systems(R)]
+    assert len(compatible) == 64

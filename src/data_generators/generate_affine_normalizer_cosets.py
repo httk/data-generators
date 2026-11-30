@@ -1,14 +1,62 @@
 #!/usr/bin/env python3
-"""Generate affine normalizer coset representatives N_A(G)/G for Hall settings.
+"""Generate affine normalizer coset representatives for Hall settings.
 
-For each Hall entry, compute two non-trivial coset-representative sets modulo
-the space group itself:
-- orthogonal_affine_normalizer_cosets: old signed-permutation linear parts;
-- affine_normalizer_cosets: bounded unimodular integer linear parts.
+Definition of the table
+-----------------------
+Let ``T_cont`` be the continuous translations of the normalizer (the common
+fixed space of the point group; published separately as the continuous
+normalizer).  For each Hall entry the table lists one representative for
+every non-trivial coset of ``G * T_cont`` in the part of the affine
+normalizer ``N_A(G)`` described below.  Two listed operations are therefore
+never related by an operation of ``G`` combined with a continuous shift, and
+no listed operation is itself such a product (a pure twofold rotation of
+``P 1 21 1`` is the screw times a shift along ``b`` and is *not* listed).
 
-Each coset representative is annotated with the crystal systems whose metric
-it preserves, so that at runtime only metric-compatible normalizer elements
-are applied.
+Which normalizer elements are covered
+-------------------------------------
+The search is carried out once per space-group type, in the reference
+(ITA standard) setting, over unimodular integer linear parts with entries in
+``{-1, 0, 1}``.  A coset is then kept only if it contains an operation that
+preserves at least one of the seven *reference metric families* (triclinic
+... cubic) written in reference-setting axes; such an operation is listed as
+the representative and ``compatible_systems`` names the families it
+preserves.  Every matrix preserving one of these families is a signed
+permutation matrix or an element of the hexagonal holohedry in hexagonal
+axes, and all of those have entries in ``{-1, 0, 1}``.  The listed set is
+therefore exactly
+
+    the cosets of ``N_A(G)`` modulo ``G * T_cont`` that contain an operation
+    whose linear part is an isometry of the cubic or of the hexagonal
+    reference lattice in reference-setting axes,
+
+and the entry bound itself removes nothing from the published list.  For
+orthorhombic and higher symmetry this is the complete affine normalizer.  For
+triclinic and monoclinic groups the affine normalizer is infinite; the
+elements that are dropped are those whose linear part preserves none of the
+seven reference families (for example ``x+z, y, z``).  The number of cosets
+found by the bounded search before this metric filter is reported as
+``n_coset_representatives_before_metric_filter``.  A special-metric symmetry
+of a monoclinic or triclinic lattice that is not one of the reference
+families in reference axes (for example a monoclinic cell with ``a = c``) is
+either absent or labelled only with the higher family it happens to
+preserve (``cubic`` for the ``a <-> c`` exchange).
+
+Two sets are published per Hall entry:
+
+- ``orthogonal_affine_normalizer_cosets``: signed-permutation linear parts in
+  reference-setting axes;
+- ``affine_normalizer_cosets``: the full set described above.
+
+``is_orthogonal`` is true when the operation preserves the general metric of
+the group's own crystal system; those cosets together with ``G`` form the
+generic-metric Euclidean normalizer modulo ``T_cont``.
+
+Setting covariance
+------------------
+Non-reference settings are not searched independently.  Their cosets are the
+reference-setting cosets conjugated through cctbx's change-of-basis operator
+to the reference setting, so every setting of a space-group type has the same
+number of cosets with the same annotations.
 
 Output shape
 ------------
@@ -22,7 +70,8 @@ Output shape
         "orthogonal_affine_normalizer_cosets": [...],
         "affine_normalizer_cosets": [...],
         "n_orthogonal_cosets": <int>,
-        "n_cosets": <int>
+        "n_cosets": <int>,
+        "candidate_sets": {...}
       },
       ...
     ]
@@ -33,6 +82,8 @@ Output shape
     }
   }
 }
+
+``n_cosets`` and ``n_orthogonal_cosets`` count the listed representatives.
 
 All matrix/vector entries are exact strings (integers or fractions such as
 "1/2") to preserve round-tripping.
@@ -61,6 +112,7 @@ from data_generators.integer_lattice import lattice_basis as _lattice_basis
 from data_generators.json_io import (
     load_symmetry_basics,
     resolve_output_path,
+    std_to_hall_from_symmetry_basics,
     write_jsonld_collections,
 )
 
@@ -744,14 +796,14 @@ def _select_coset_representatives(
     return representatives
 
 
-def _xyz_str(R: np.ndarray, t: np.ndarray) -> str:
-    """Build xyz string from integer R matrix and Fraction t vector."""
+def _xyz_str(R, t) -> str:
+    """Build an xyz string from a linear part (integer or Fraction entries) and a Fraction vector."""
     var_names = ["x", "y", "z"]
     parts = []
     for i in range(3):
         terms = []
         for j in range(3):
-            c = int(R[i, j])
+            c = Fraction(R[i][j])
             if c == 0:
                 continue
             v = var_names[j]
@@ -759,8 +811,10 @@ def _xyz_str(R: np.ndarray, t: np.ndarray) -> str:
                 terms.append(f"+{v}")
             elif c == -1:
                 terms.append(f"-{v}")
+            elif c.denominator == 1:
+                terms.append(f"{int(c):+d}*{v}")
             else:
-                terms.append(f"{c:+d}*{v}")
+                terms.append(f"{'+' if c > 0 else ''}{c}*{v}")
         ti = _frac_mod1(t[i])
         if ti != 0:
             terms.append(f"+{ti}" if ti > 0 else str(ti))
@@ -780,6 +834,33 @@ def _crystal_system_from_cctbx(hall_key: str) -> str:
     return sgi.group().crystal_system().lower()
 
 
+def _coset_record(R, t, systems: list[str], crystal_system: str | None, is_orthogonal: bool | None = None) -> dict:
+    """Serialize one coset representative; ``R`` may hold integers or Fractions.
+
+    ``is_orthogonal`` defaults to "preserves the general metric of
+    ``crystal_system``"; pass it explicitly when the flag is already known.
+    """
+    matrix = [[Fraction(R[i][j]) for j in range(3)] for i in range(3)]
+    vector = [_frac_mod1(Fraction(c)) for c in t]
+    determinant = (
+        matrix[0][0] * (matrix[1][1] * matrix[2][2] - matrix[1][2] * matrix[2][1])
+        - matrix[0][1] * (matrix[1][0] * matrix[2][2] - matrix[1][2] * matrix[2][0])
+        + matrix[0][2] * (matrix[1][0] * matrix[2][1] - matrix[1][1] * matrix[2][0])
+    )
+    if abs(determinant) != 1:
+        raise ValueError(f"Normalizer linear part must have determinant +-1, got {determinant}")
+    return wrap_basis_transform(
+        {
+            "matrix": [[_frac_str(value) for value in row] for row in matrix],
+            "vector": [_frac_str(c) for c in vector],
+            "xyz": _xyz_str(matrix, vector),
+            "det": int(determinant),
+            "is_orthogonal": (crystal_system in systems) if is_orthogonal is None else is_orthogonal,
+            "compatible_systems": sorted(systems, key=_SYSTEM_ORDER.index),
+        }
+    )
+
+
 def _coset_payload_for_candidates(
     ops: list[tuple[np.ndarray, np.ndarray]],
     pg_set: set[tuple[int, ...]],
@@ -793,7 +874,6 @@ def _coset_payload_for_candidates(
 
     coset_reps = []
     for R, t in representatives:
-        t_mod = np.array([_frac_mod1(c) for c in t])
         systems = _compatible_crystal_systems(R, to_reference)
         if not systems:
             # The filter is a property of the coset, not of the element the
@@ -807,18 +887,7 @@ def _coset_payload_for_candidates(
                     break
         if not systems:
             continue
-        coset_reps.append(
-            wrap_basis_transform(
-                {
-                    "matrix": [[_frac_str(Fraction(int(R[i, j]))) for j in range(3)] for i in range(3)],
-                    "vector": [_frac_str(c) for c in t_mod],
-                    "xyz": _xyz_str(R, t_mod),
-                    "det": _det3_int(R),
-                    "is_orthogonal": crystal_system in systems,
-                    "compatible_systems": sorted(systems, key=_SYSTEM_ORDER.index),
-                }
-            )
-        )
+        coset_reps.append(_coset_record(R, t, systems, crystal_system))
 
     coset_reps.sort(key=lambda c: c["affine_transformation"]["xyz"])
     return coset_reps, len(all_elements), len(representatives)
@@ -831,7 +900,11 @@ _METRIC_FILTER_NOTE = (
 
 
 def _compute_cosets_for_hall(hall_key: str, entry: dict) -> dict:
-    """Compute affine normalizer coset representatives for one Hall entry."""
+    """Search the affine normalizer cosets of one Hall entry directly in its own basis.
+
+    The published table calls this for reference settings only; other
+    settings are obtained with :func:`_transport_cosets_to_hall`.
+    """
     info = sgtbx.space_group_info(symbol="Hall: " + hall_key.replace("_", " "))
     change = info.change_of_basis_op_to_reference_setting().c().r()
     to_reference = tuple(tuple(Fraction(change.num()[3 * i + j], change.den()) for j in range(3)) for i in range(3))
@@ -861,6 +934,7 @@ def _compute_cosets_for_hall(hall_key: str, entry: dict) -> dict:
         "candidate_sets": {
             "orthogonal_affine_normalizer_cosets": {
                 "candidate_set": "signed_permutation_matrices",
+                "search_hall_entry": hall_key,
                 "n_linear_candidates": len(_SIGNED_PERMS),
                 "n_raw_candidates": n_orthogonal_raw,
                 "n_coset_representatives_before_metric_filter": n_orthogonal_pre_filter,
@@ -868,6 +942,7 @@ def _compute_cosets_for_hall(hall_key: str, entry: dict) -> dict:
             },
             "affine_normalizer_cosets": {
                 "candidate_set": "bounded_unimodular_integer_matrices",
+                "search_hall_entry": hall_key,
                 "n_linear_candidates": len(_BOUNDED_AFFINE_LINEAR_PARTS),
                 "n_raw_candidates": n_raw,
                 "n_coset_representatives_before_metric_filter": n_pre_filter,
@@ -875,9 +950,72 @@ def _compute_cosets_for_hall(hall_key: str, entry: dict) -> dict:
                 "bounds": {
                     "det_abs": 1,
                     "max_abs_linear_entry": _MAX_ABS_AFFINE_LINEAR_ENTRY,
+                    "basis": "reference_setting",
                 },
             },
         },
+    }
+
+
+def _reference_change_of_basis(hall_key: str, reference_hall_key: str):
+    """Return exact ``(C, c)`` with ``x_reference = C x_hall + c`` after checking the target group."""
+    info = sgtbx.space_group_info(symbol="Hall: " + hall_key.replace("_", " "))
+    reference = sgtbx.space_group_info(symbol="Hall: " + reference_hall_key.replace("_", " "))
+    cb_op = info.change_of_basis_op_to_reference_setting()
+    if info.change_basis(cb_op).group() != reference.group():
+        raise ValueError(
+            f"cctbx reference setting of {hall_key!r} is not the tabulated reference Hall entry {reference_hall_key!r}"
+        )
+    rt = cb_op.c()
+    rotation, translation = rt.r(), rt.t()
+    matrix = tuple(
+        tuple(Fraction(int(rotation.num()[3 * i + j]), int(rotation.den())) for j in range(3)) for i in range(3)
+    )
+    vector = tuple(Fraction(int(translation.num()[i]), int(translation.den())) for i in range(3))
+    return matrix, vector
+
+
+def _transport_coset(record: dict, matrix, vector, inverse) -> dict:
+    """Conjugate one reference-setting coset representative into another setting.
+
+    With ``A: x_ref = C x + c`` the transported operation is ``A^-1 n A``,
+    i.e. linear part ``C^-1 R C`` and translation ``C^-1 (R c + t - c)``.
+    """
+    affine = record["affine_transformation"]
+    R = tuple(tuple(Fraction(value) for value in row) for row in affine["matrix"])
+    t = tuple(Fraction(value) for value in affine["vector"])
+    linear = _frac_matmul(_frac_matmul(inverse, R), matrix)
+    shifted = tuple(sum((R[i][k] * vector[k] for k in range(3)), Fraction(0)) + t[i] - vector[i] for i in range(3))
+    translation = tuple(sum((inverse[i][k] * shifted[k] for k in range(3)), Fraction(0)) for i in range(3))
+    systems = list(record["compatible_systems"])
+    return _coset_record(linear, translation, systems, None, is_orthogonal=bool(affine["is_orthogonal"]))
+
+
+def _transport_cosets_to_hall(reference_row: dict, hall_key: str, entry: dict) -> dict:
+    """Express the reference-setting coset table of a space-group type in another Hall setting."""
+    reference_hall_key = reference_row["hall_entry"]
+    crystal_system = entry.get("crystal_system", reference_row["crystal_system"])
+    if hall_key == reference_hall_key:
+        row = dict(reference_row)
+        row["it_number"] = int(entry.get("it_number", reference_row["it_number"]))
+        row["crystal_system"] = crystal_system
+        return row
+    matrix, vector = _reference_change_of_basis(hall_key, reference_hall_key)
+    inverse = _fraction_matrix_inverse(matrix)
+    transported = {}
+    for key in ("orthogonal_affine_normalizer_cosets", "affine_normalizer_cosets"):
+        cosets = [_transport_coset(record, matrix, vector, inverse) for record in reference_row[key]]
+        cosets.sort(key=lambda c: c["affine_transformation"]["xyz"])
+        transported[key] = cosets
+    return {
+        "hall_entry": hall_key,
+        "it_number": int(entry.get("it_number", reference_row["it_number"])),
+        "crystal_system": crystal_system,
+        "orthogonal_affine_normalizer_cosets": transported["orthogonal_affine_normalizer_cosets"],
+        "affine_normalizer_cosets": transported["affine_normalizer_cosets"],
+        "n_orthogonal_cosets": len(transported["orthogonal_affine_normalizer_cosets"]),
+        "n_cosets": len(transported["affine_normalizer_cosets"]),
+        "candidate_sets": reference_row["candidate_sets"],
     }
 
 
@@ -954,22 +1092,26 @@ def main():
     else:
         hall_keys = list(data.keys())
 
-    total = len(hall_keys)
+    std_to_hall = std_to_hall_from_symmetry_basics(data)
+    reference_for = {hk: std_to_hall[str(int(data[hk]["it_number"]))] for hk in hall_keys}
+    reference_keys = list(dict.fromkeys(reference_for.values()))
+
+    total = len(reference_keys)
     workers = max(1, int(args.workers))
 
     print(
         f"Computing orthogonal and bounded affine normalizer cosets for "
-        f"{total} Hall entries using "
+        f"{total} reference Hall entries ({len(hall_keys)} Hall entries requested) using "
         f"{workers} worker(s) ...",
         flush=True,
     )
 
     started = time.time()
-    output = {}
+    reference_rows = {}
 
     if workers == 1:
         _worker_init(data)
-        iterator = map(_worker_one, hall_keys)
+        iterator = map(_worker_one, reference_keys)
         pool = None
     else:
         pool = mp.Pool(
@@ -977,11 +1119,11 @@ def main():
             initializer=_worker_init,
             initargs=(data,),
         )
-        iterator = pool.imap_unordered(_worker_one, hall_keys)
+        iterator = pool.imap_unordered(_worker_one, reference_keys)
 
     try:
         for done, (hall_key, payload) in enumerate(iterator, 1):
-            output[hall_key] = payload
+            reference_rows[hall_key] = payload
             elapsed = time.time() - started
             rate = done / elapsed if elapsed > 0 else 0.0
             eta = (total - done) / rate if rate > 0 else 0.0
@@ -997,6 +1139,9 @@ def main():
         if pool is not None:
             pool.close()
             pool.join()
+
+    print(f"Transporting reference cosets to {len(hall_keys)} Hall entries ...", flush=True)
+    output = {hk: _transport_cosets_to_hall(reference_rows[reference_for[hk]], hk, data[hk]) for hk in hall_keys}
 
     ordered = [output[hk] for hk in hall_keys]
     hall_symbol_to_affine_normalizer_coset_data = {entry["hall_entry"]: index for index, entry in enumerate(ordered)}
