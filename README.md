@@ -88,103 +88,297 @@ reason, when `data/` has not been built.
 
 Public generated files are written under `data/` as deterministic JSON-LD
 `*.json.gz` documents. Intermediate build products are written under
-`build-data/` and are not part of the public output contract.
+`build-data/`; they are inputs to the public files, use a different (keyed)
+layout, and are not part of the public output contract.
 
-JSON-LD 1.1 headers represent `data` as an `rdfs:member` type map with the
-container `[@type, @set]`. Each field directly below `data` therefore names the
-RDF class of its collection items through an httk dataset IRI. Property
-IRIs for fields inside those items live in the collection term's scoped
-context. Lookup objects under `indicies` are deliberately outside this semantic
-payload and are not OPTIMADE properties.
+### File layout
+
+Every public file has the same outer layout:
+
+```json
+{
+  "@context": { "...": "..." },
+  "@id": "urn:data-generators:<dataset>/<version>",
+  "@type": "dcat:Dataset",
+  "dcterms:title": "...",
+  "prov:wasAttributedTo": { "@type": "prov:SoftwareAgent", "@id": "https://github.com/httk/data-generators", "...": "..." },
+  "prov:wasGeneratedBy": { "@type": "prov:Activity", "...": "..." },
+  "prov:wasDerivedFrom": [ { "@id": "urn:sha256:...", "schema:name": "<input file>" } ],
+  "data": { "<collection>": [ { "...": "..." } ] },
+  "indicies": { "<index name>": { "<key>": 0 } }
+}
+```
+
+- **Collections are lists.** Each member of `data` is a JSON list of records
+  in a fixed order. A record carries its own key fields (`hall_entry`,
+  `it_number`, ...); nothing in the files is a dictionary keyed by Hall entry
+  or IT number.
+- **Lookups go through `indicies`** (note the spelling, which is part of the
+  cross-repository contract). Each index maps a key, always a string, to the
+  0-based position of a record in one collection: the record for Hall entry
+  `-p_2yac` is `data.spacegroups[indicies.index_hall_entry_to_spacegroups["-p_2yac"]]`.
+- **Exact numbers are strings.** Rational values are written as `"0"`,
+  `"-1"`, `"1/2"`, `"-3/4"`; there are no floating-point numbers in the files.
+- **Affine maps** are embedded under `affine_transformation`, with `matrix`
+  (3×3, row by row) and `vector` (length 3) such that `x' = matrix·x + vector`
+  in fractional coordinates. Depending on the record they also carry `xyz` (the
+  map in `x,y,z` notation), `det` (determinant of `matrix`, ±1) and
+  `is_orthogonal`. For symmetry and normalizer operations `is_orthogonal`
+  means that the operation preserves the general metric of the lattice family
+  of the actual Hall setting, not that its fractional-coordinate matrix is an
+  orthogonal matrix. There are no separate `*_xyz` list fields.
+- **Field names** ending in `_markup` hold formatted variants of the field of
+  the same name without the suffix, as an object with `html`, `latex` and
+  `unicode` members (`latex` and `unicode` only where noted). For alias lists
+  the markup field is a list aligned element by element with the plain list.
+  Count fields are named `n_<plural>`.
+
+Header fields: `@id`, `dcterms:title`, `rdfs:comment`, `dcterms:created`,
+`dcterms:issued`, `version`, `creator`, `dcterms:license` (CC-BY 4.0),
+`prov:wasAttributedTo` (the generator: repository URL, package version, git
+revision in `softwareVersion`, the source fingerprint in `schema:identifier`
+and the installed dependency versions in `schema:softwareRequirements`),
+`prov:wasGeneratedBy` (the generating run) and `prov:wasDerivedFrom` (name and
+SHA-256 of every input file read).
+
+JSON-LD 1.1: `data` is an `rdfs:member` type map with the container
+`[@type, @set]`, so each collection name is the RDF class of its records (one
+of the httk dataset IRIs `datasets/spacegroups`, `datasets/pointgroups`,
+`datasets/transformations`). The collection term carries a scoped context for
+the record fields, and nested records have nested scoped contexts, so nested
+fields expand to IRIs as well. Arrays are ordered lists (`@list`); matrices and
+other arrays of arrays are kept verbatim as `@json` literals. A nested field
+without an httk property IRI of its own is identified by a JSON pointer into
+the enclosing definition, for example
+`.../properties/symmetry/affine_transformation#/properties/matrix`. The lookup
+objects under `indicies` are deliberately outside the semantic payload.
+
+The package's own `data_generators.json_io.load_json` converts the public list
+layout into keyed lookup maps (Hall entry, IT number, Wyckoff letter, ...) for
+the generators. That in-memory form is not the file format.
 
 ### `data/symmetry_basics.json.gz`
 
-Hall-entry keyed crystallographic setting data. The file has two public
-top-level data maps:
+Space-group settings and point groups.
 
-- `spacegroups`: Hall-keyed space-group setting entries.
-- `pointgroups`: point-group basics and character-table data.
+Collections:
 
-Important `spacegroups` fields:
+- `spacegroups`: one record per tabulated Hall setting (527 records; the 530
+  conventional settings of the International Tables collapse to 527 because
+  three origin-choice-1 settings of space group 68 share a Hall symbol with
+  another setting and appear as aliases).
+- `pointgroups`: one record per crystallographic point group (32 records, no
+  index; select by `hm_symbol`).
 
-- `setting_it_nc`: International Tables setting key in `n:c` notation.
-- `setting_it_nc_aliases`: duplicate/alternate `n:c` setting keys, when present.
-- `it_coordinate_system_code`: IUCr IT coordinate-system code extracted from
-  `setting_it_nc`.
+Indices, all into `spacegroups`:
+
+- `index_hall_entry_to_spacegroups`: by `hall_entry` (527 keys).
+- `index_hm_entry_to_spacegroups`: by `hm_entry`, including `hm_entry_aliases`
+  (530 keys).
+- `index_setting_it_nc_to_spacegroups`: by `setting_it_nc`, including
+  `setting_it_nc_aliases` (530 keys).
+- `index_it_number_to_std_spacegroups`: the IT-standard setting of each IT
+  number (unique axis b, cell choice 1, origin choice 2, hexagonal axes).
+- `index_it_number_to_spglib_default_spacegroups`: the setting spglib uses by
+  default for each IT number.
+- `index_symop_key_to_spacegroups`: by a SHA-256 key of the operation set. The
+  keys follow the cross-repo httk contract recipe version v1: hash the sorted,
+  deduplicated serialization of every full `symops` operation using exact
+  integer matrices and exact translations reduced modulo 1.
+
+`spacegroups` record fields:
+
+- `hall_entry`: normalized Hall-table entry key (lower case, underscores),
+  the primary key of the record.
+- `hall`, `hall_markup`: ASCII Hall symbol and formatted variants.
+- `hall_aliases`, `hall_aliases_markup` (optional): alternate Hall symbols for
+  the same setting.
 - `it_number`: International Tables space-group number.
-- `it_number_enantiomorphic`: enantiomorphic partner IT number, when present.
-- `bravais_type`, `centring_type`, `crystal_system`, `point_group`,
-  `laue_class`: crystallographic classifications.
-- `hall_entry`: normalized Hall-table entry key.
-- `hall`: ASCII Hall symbol.
-- `hall_markup`: formatted Hall renderings with optional `html`, `latex`, and
-  `unicode` members.
-- `hm_short`, `hm_full`, `hm_extended`: setting-specific Hermann-Mauguin
-  symbols.
-- `hm_short_std`, `hm_full_std`: IT-standard Hermann-Mauguin symbols for the
+- `it_number_enantiomorphic`: IT number of the enantiomorphic partner, or
+  `null`.
+- `setting_it_nc`: International Tables setting key in `n:c` notation.
+- `setting_it_nc_aliases` (optional): further `n:c` keys for the same Hall
+  setting.
+- `it_coordinate_system_code`: the symCIF
+  `_space_group.IT_coordinate_system_code` value of the setting (`b1`, `-c2`,
+  `abc`, `ba-c`, `1abc`, `2cab`, `1`, `2`, `h`, `r`, ...), or an empty string
+  where the item does not apply. `setting_it_nc` keeps the label of table
+  A1.4.2.7, which abbreviates some of these codes (`b` for `b1`, `1` for
+  `1abc`, nothing for `abc`).
+- `setting_plaintext`: the setting in words, for example
+  `unique axis b, cell choice 2`.
+- `setting`: setting annotation taken from `hm_cctbx_universal`.
+- `is_reference_setting`: whether this is cctbx's reference setting of the
   space-group type.
-- `indicies.index_hall_entry_to_spacegroups`: Hall-entry lookup into the
-  `spacegroups` list.
-- `indicies.index_it_number_to_std_spacegroups`: IT-number lookup into the
-  `spacegroups` list for the standard setting of each IT number.
-- `indicies.index_it_number_to_spglib_default_spacegroups`: IT-number lookup
-  into the `spacegroups` list for the default spglib Hall setting.
-- `indicies.index_symop_key_to_spacegroups`: SHA-256 symmetry-operation-set
-  key lookup into the `spacegroups` list.
-
-The `index_symop_key_to_spacegroups` keys follow the cross-repo httk contract
-recipe version v1: hash the sorted, deduplicated serialization of every full
-`symops` operation using exact integer matrices and exact translations reduced
-modulo 1.
-- `*_markup`: formatted variants for symbol fields, using optional `html`,
-  `latex`, and `unicode` members. For alias lists, the markup field is a
-  parallel list aligned element-by-element with the plain alias list.
-- `schoenflies`, `schoenflies_markup`: Schoenflies symbol and formatted
-  variants.
+- `hm_entry`, `hm_entry_markup`: Hermann-Mauguin entry label of the setting
+  from table A1.4.2.7 of International Tables Volume B.
+- `hm_entry_aliases` (optional): further entry labels for the same Hall
+  setting.
+- `hm_short`, `hm_full`, `hm_extended` (each with `_markup`): setting-specific
+  short, full and extended Hermann-Mauguin symbols.
+- `hm_short_aliases`, `hm_full_aliases`, `hm_extended_aliases` (optional, each
+  with `_markup`): alternate spellings of the corresponding symbol.
+- `hm_short_std`, `hm_full_std` (each with `_markup`): short and full
+  Hermann-Mauguin symbols of the reference (IT-standard) setting of the
+  space-group type, e.g. `P 21/c` and `P 1 21/c 1` for every setting of
+  No. 14.
+- Conventions of the symbol fields: `hm_short` and `hm_full` are the tabulated
+  symbols of the setting itself and are identical in `symmetry_basics` and
+  `spacegroup_symbols`. Rhombohedral groups carry no `:H`/`:R` tag in these
+  fields; the axes are identified by `setting_it_nc` and
+  `it_coordinate_system_code`. Full symbols of the orthorhombic groups 47-74
+  in non-standard settings are derived from the standard full symbol by the
+  axis permutation of the setting. Groups 39, 41, 64, 67 and 68 use the
+  e-glide spelling; the symbols used before it was introduced are listed as
+  aliases and in `spacegroup_symbols` (`*_old`).
+- `hm_cctbx_universal`: the universal Hermann-Mauguin symbol cctbx uses for
+  the setting, with the current (e-glide) spelling; a diagnostic field, not an
+  International Tables symbol. The generator checks that cctbx parses each
+  string to exactly this setting. Its change-of-basis expression is cctbx's
+  own and need not equal the published setting transform.
+- `spglib_hall_numbers`: every spglib Hall number (1 to 530) whose setting is
+  this one.
+- `spglib_hall`: the Hall symbol as spelled by spglib.
+- `schoenflies`, `schoenflies_markup`: Schoenflies symbol.
+- `point_group`: Hermann-Mauguin symbol of the point group (the `hm_symbol` of
+  a `pointgroups` record).
+- `crystal_system`, `laue_class`, `bravais_type`, `centring_type`:
+  crystallographic classifications.
+- `is_centric`, `is_chiral`, `is_enantiomorphic`: whether the group contains
+  an inversion, whether it contains only proper operations (Sohncke group),
+  and whether its type belongs to one of the 11 enantiomorphic pairs.
 - `n_centering_translations`, `n_pointgroup_symops`, `n_symops`: operation
   counts.
-- `symops`, `symops_xyz`: full symmetry operations.
-- `symops_mod_centering`, `symops_mod_centering_xyz`: full symmetry operations
-  factorized modulo `centering_translations`, keeping one operation for each
-  pair of linear part and translation class modulo centring.
-- `symops_representative`, `symops_representative_xyz`: full-group representatives,
-  including inversion where present, one per coset of centring translations.
-- `symops_generators`, `symops_generators_xyz`: generator subset.
-- `asu`, `asu_str`, `asu_markup`: asymmetric-unit data and formatted
-  renderings of `asu_str`.
-- `centering_translations`, `centering_translations_xyz`: centring translations used to
-  factorize Wyckoff orbits, with `(0,0,0)` first.
-- `wyckoff`: Wyckoff positions. Each position keeps the full orbit in `orbit`
-  as affine transformations from Wyckoff parameters to coordinates and also
-  includes `orbit_mod_centering`, where centring-equivalent orbit members are
-  represented once and expanded by `centering_translations`.
-- `wyckoff_sets`: normalizer-related Wyckoff-position sets.
+- `symops`: all symmetry operations modulo lattice translations, centring
+  included. Each operation record has `rot_type`, `sense`, `axis`,
+  `screw_glide`, `origin_shift` and `affine_transformation` (with `xyz`, `det`
+  and `is_orthogonal`).
+- `centering_translations`: centring translations, `(0,0,0)` first.
+- `symops_mod_centering`: `symops` factorized modulo
+  `centering_translations`, one operation per pair of linear part and
+  translation class.
+- `symops_representative`: one representative operation per coset of the
+  centring translations, including inversion-related operations.
+- `symops_generators`: a subset of `symops` that generates the group together
+  with the lattice translations.
+- `asu`: asymmetric unit as a rule table (`planes`, `volume_cuts`,
+  `face_rules`, `edge_rules`, `vertex_rules`) that decides membership exactly,
+  boundaries included. The evaluation rules and the fields inside the tables
+  are specified in the httk-schemas definition `properties/spacegroups/asu`.
+- `asu_str`, `asu_markup`: rendering of the same asymmetric unit as text
+  (`asu_markup` has `latex` and `unicode`).
+- `asu_shape_only_str`, `asu_shape_only_markup`: the closed shape only,
+  without the boundary conditions.
+- `wyckoff`: Wyckoff positions, a list of records with `letter`,
+  `multiplicity` (in the cell of the setting, centring included), `sitesym`
+  (oriented site-symmetry symbol), `hasfreedom` (which of the parameter slots
+  x, y, z are free), `first_orbit` (the representative coordinate triplet,
+  equal to `orbit[0].xyz`), `first_orbit_ita` (the representative as given in
+  the source tables, kept for comparison), `orbit` (the full orbit as affine
+  maps from the Wyckoff parameters to coordinates, each with `matrix`,
+  `vector` and `xyz`) and `orbit_mod_centering` (the orbit with
+  centring-equivalent members listed once). The representative `orbit[0]`
+  can be placed inside the asymmetric unit, modulo lattice translations, by a
+  choice of its free parameters.
+  Letters of a non-reference setting are the International Tables letters
+  of the reference setting, transported through the conventional setting
+  transformation published in `spacegroup_setting_transforms` (its
+  `transform_convention` names the rule), so a position keeps its letter when
+  it is mapped between settings with the published transforms. The
+  International Tables do not tabulate letters for monoclinic cell choices 2
+  and 3 or for the reversed monoclinic settings; there the letters follow
+  cctbx's change of basis, and they differ from spglib's database by an
+  exchange of letters within a Wyckoff set in 16 settings of groups 12, 13
+  and 15.
+- `setting_alias_wyckoff_letters` (optional): only on the three space group
+  68 origin-choice-1 settings that carry two International Tables labels for
+  one Hall symbol. One record per alias label (`setting_it_nc`, `hm_entry`,
+  `transform_convention`) with `letters`, the list of `{letter, alias_letter}`
+  pairs giving the letter each position has under the alias label.
+- `wyckoff_sets`: partition of the Wyckoff letters into Wyckoff sets:
+  positions related by the Euclidean normalizer for a generic metric of the
+  lattice type, including the normalizer's translations (the permissible
+  origin shifts). Positions related only by a specialised metric or by the
+  affine normalizer are not merged.
+- `harker_planes`: Harker planes in Patterson coordinates (`algebraic`,
+  `normal`, `point`).
+- `structure_seminvariants`: structure-seminvariant vectors and moduli
+  (`vector`, `modulus`; modulus 0 marks a continuous direction).
+- `cctbx_fft_grid_factors`: FFT grid divisibility factors from cctbx
+  (`space_group`, `seminvariant`, `euclidean`).
 
-The `pointgroups` map is keyed by Hermann-Mauguin point-group symbol and
-contains point-group classification, operations, conjugacy classes, and
-character-table data generated from cctbx/spgrep. Polynomial basis functions
-use an orthonormal Cartesian frame (x along a and z along c for hexagonal
-axes), while the symmetry matrices retain crystallographic coordinates. The
-listed polynomials form independent bases for each isotypic component;
-repeated copies need not be separated into conventional textbook multiplets.
+`pointgroups` record fields:
+
+- `hm_symbol`: Hermann-Mauguin point-group symbol.
+- `schoenflies`, `schoenflies_markup`: Schoenflies symbol.
+- `crystal_system`, `laue_class`, `order`, `is_centrosymmetric`,
+  `n_conjugacy_classes`: classification and counts.
+- `symops`: the operations as records with `rot_type`, `axis`, `sense` and
+  `affine_transformation`. The matrices are in crystallographic coordinates.
+- `conjugacy_classes`: records with `label` (`ascii`, `unicode`, `latex`),
+  `size`, `members` and `representative` (positions in `symops`), `op_type`
+  and `op_axis`.
+- `character_table_complex`: irreducible representations over the complex
+  numbers, each with `label`, `label_markup` (`latex`, `unicode`),
+  `dimension`, `characters` (one `{re, im}` pair of exact values per conjugacy
+  class) and `frobenius_schur_indicator`.
+- `character_table_real`: physically irreducible (real) representations, each
+  with `label`, `label_markup`, `dimension`, integer `characters`, and where
+  present the basis functions `basis_linear`, `basis_rotation` and
+  `basis_quadratic`.
+
+The point-group data is generated from cctbx and spgrep. Polynomial basis
+functions use an orthonormal Cartesian frame (x along a and z along c for
+hexagonal axes), while the symmetry matrices retain crystallographic
+coordinates. The listed polynomials form independent bases for each isotypic
+component; repeated copies need not be separated into conventional textbook
+multiplets.
+
+Conventions of the point-group records:
+
+- Orientation. The matrices follow the orientation named by the symbol: `321`
+  for `32`, `3m1` for `3m`, `-3m1` for `-3m`, `-62m`, `-42m`, and unique axis
+  b for the monoclinic groups. Space groups of the other orientation (P312,
+  P31m, P-31m, P-6m2, P-4m2, ...) have a conjugate rotation set, not the
+  stored one. The records are joined to space groups by `hm_symbol`.
+- Class labels are unique within a group. `C_n^k` is a rotation by k/n of a
+  turn counter-clockwise about the positive axis; cyclic groups list the
+  generator first. Orthorhombic groups name their twofold axes and mirror
+  planes by axis (`C2(z)`, `sigma(xy)`). `C2'` are the twofold axes along a
+  (and its equivalents), `C2''` the ones between them; `sigma_v` planes
+  contain the `C2'` axes (the a axis in the `C_nv` groups) and `sigma_d`
+  planes bisect them. The cubic groups use `3C2` for the coordinate axes and
+  `6C2'` for the face diagonals.
+- Irreducible representations carry Mulliken labels assigned from the
+  characters alone (A/B from the principal rotation, or from S4 and S3 where
+  the principal operation is improper; subscripts 1/2 from `C2'`, or from
+  `sigma_v` where there is none; g/u and primes as usual), so they do not
+  depend on the order in which cctbx or spgrep list operations or
+  representations.
+- The two members of a complex-conjugate pair are labelled `_a` and `_b`:
+  `_a` has the character exp(-2*pi*i*m/n) on the generating rotation `C_n`
+  (the row of (x+iy)^m). The reference operation is S4 in `-4` and the
+  threefold rotation about [111] in `23` and `m-3`.
+- The point group `-3` has Schoenflies symbol `S6` here, while the space-group
+  records of Nos. 147 and 148 use `C3i`.
 
 ### `data/spacegroup_symbols.json.gz`
 
-Compact symbol table derived from the ITA symbol source data. The public list is
-under `data.spacegroup_symbols`, with
-`indicies.index_hall_entry_to_spacegroup_symbols` mapping Hall entries to row
-indices. Each item contains:
+Compact symbol table transcribed from the International Tables symbol listings
+(see [Bundled input tables](#bundled-input-tables)).
 
-- `setting_it_nc`
-- `hall_entry`
-- `hall`
-- `it_number`
-- `hm_short`
-- `hm_full`
-- `hm_extended`
-- optional `hm_short_old`, `hm_full_old`, `hm_extended_old`
+- Collection `spacegroup_symbols`: 527 records in the order of
+  `symmetry_basics.spacegroups`.
+- Indices: `index_hall_entry_to_spacegroup_symbols` (by `hall_entry`),
+  `index_hm_entry_to_spacegroup_symbols` (by `hm_entry`, including
+  `hm_entry_aliases`; 530 keys) and
+  `index_setting_it_nc_to_spacegroup_symbols` (by `setting_it_nc`, including
+  `setting_it_nc_aliases`; 530 keys).
 
-The generator input for this file is `src/data_generators/symbols_source.json`.
+Record fields: `setting_it_nc`, `hall_entry`, `hall`, `it_number`,
+`hm_entry`, `hm_short`, `hm_full`, `hm_extended`, and optionally
+`hm_entry_aliases`, `setting_it_nc_aliases`, `hm_short_old`, `hm_full_old` and `hm_extended_old` (the
+symbols used before the e-glide notation was introduced).
 
 ### `data/maximal_subgroup_relations.json.gz`
 
@@ -474,50 +668,77 @@ subgroup, normalizer and image transforms use the `basis_transform` shape.
 
 ### `data/transformations_std.json.gz`
 
-Std-setting projection and aggregation of transformation data. The public
-payload is `data.transformations_per_it_number`, a dictionary keyed by IT number
-as a string. Each IT-number record contains:
+Per-space-group-type aggregation in standard settings.
 
-- `baernighausen`
-- `backward_lift_criteria`
-- `isomorphic_subgroups`
-- `same_space_group_affine_images_std`
-- `continuous_normalizer`
-- `orthogonal_affine_normalizer`
-- `affine_normalizer`
+- Collection `transformations_per_it_number`: 230 records. Index
+  `index_it_number_to_transformations_per_it_number`.
 
-`isomorphic_subgroups` entries use an `items` list for the transforms.
+Record fields: `it_number`, then `baernighausen`, `backward_lift_criteria`,
+`isomorphic_subgroups` and `continuous_normalizer` (the content of the four
+standard-setting files above), `orthogonal_affine_normalizer` and
+`affine_normalizer` (as in `transformations_hm_entry`, for the standard
+setting), and `same_space_group_affine_images_std`: an object with
+`it_number`, `hall` and `affine_images`, a list of records with an
+`affine_transformation` each.
+An affine image is a transformation X with X⁻¹GX ⊆ G for the standard setting
+G: the products of the Euclidean-normalizer operations of
+`transformations_hm_entry` with the isomorphic-subgroup transformations. The
+entries are unique modulo the full translation lattice of G, centring
+translations included.
 
 ### Canonical and composed datasets
 
 | Role | Published files |
 | --- | --- |
 | Canonical | `symmetry_basics.json.gz`, `spacegroup_symbols.json.gz`, `maximal_subgroup_relations.json.gz`, `affine_normalizer_cosets.json.gz`, `spacegroup_setting_transforms.json.gz`, `baernighausen_std.json.gz`, `backward_lift_criteria_std.json.gz`, `isomorphic_subgroups_std.json.gz`, `continuous_euclidean_normalizer_std.json.gz` |
-| Composed | `transformations_std.json.gz` (per-IT aggregate of the four standard-setting concern datasets plus normalizer projections and `same_space_group_affine_images_std`); `transformations_hm_entry.json.gz` (standard-setting data transported to every tabulated Hall setting through the setting transforms, plus per-setting normalizer sections) |
+| Composed | `transformations_std.json.gz`, `transformations_hm_entry.json.gz` |
 
-The composed files contain no independent scientific content beyond the canonical files and the transport/conjugation relationships. They are retained because direct per-setting lookup, including high-memory lookup without matrix math, is a supported use case. Consumers wanting a minimal footprint can take the canonical files and apply the setting transforms.
+The composed files exist for direct per-setting and per-type lookup without
+matrix arithmetic on the consumer's side. Most of their content repeats or
+transports the canonical files: `transformations_std` repeats the four
+standard-setting files and the standard-setting normalizer cosets, and
+`transformations_hm_entry` repeats the setting transforms and normalizer
+cosets and carries the Bärnighausen data transported to every Hall setting.
 
-The canonical concern files are:
+The Hall-setting `isomorphic_subgroups` and `baernighausen` sections are exact
+transports of the standard-setting tables through the published setting
+transforms.
 
-#### `data/spacegroup_setting_transforms.json.gz`
+The composed files contain no independent content, with one exception of
+form: the `euclidean_normalizer` operation list in `transformations_hm_entry`
+is expanded from cctbx in the composed generator. Its content equals the space
+group plus the `is_orthogonal` cosets of the canonical
+`affine_normalizer_cosets` file, which the validators check.
+`same_space_group_affine_images_std` in `transformations_std` is derived from
+that list and the isomorphic-subgroup table.
 
-One exact Hall-setting to IT-standard Hall-setting transform per tabulated setting.
+The dependency order of the build is in the `Makefile`. The standard-setting
+and per-setting continuous-normalizer tables are both derived from the same
+intermediate per-Hall-setting file.
 
-#### `data/baernighausen_std.json.gz`
+### SQLite-archive twins
 
-Standard-setting Bärnighausen subgroup transforms keyed by IT number.
+`make data` writes, next to every `data/<name>.json.gz`, a twin
+`data/<name>.sqlar` in the standard SQLite Archive format. The archive has one
+member per record section, is extractable with `sqlite3 -A`, and is designed
+for lazy readers such as httk's `DatasetLoader`. The twins are built by
+httk-core (the `sqlar` extra); `make data-json` builds the JSON-LD files
+without them.
 
-#### `data/backward_lift_criteria_std.json.gz`
+### Files that are no longer generated
 
-Standard-setting criteria for lifting subgroup data back to a supergroup.
+The former standalone lookup files `std_to_hall_entry.json.gz`,
+`spglib_default_settings.json.gz`, `hall_to_it_std_transform.json.gz`,
+`same_space_group_affine_images_std.json.gz` and
+`transformations_hall.json.gz` are not produced any more; `make data-json`
+removes leftovers of them. Their content is in `symmetry_basics.json.gz`,
+`spacegroup_setting_transforms.json.gz`, `transformations_hm_entry.json.gz`
+and `transformations_std.json.gz`.
 
-#### `data/isomorphic_subgroups_std.json.gz`
-
-Standard-setting same-setting isomorphic subgroup transforms keyed by IT number.
-
-#### `data/continuous_euclidean_normalizer_std.json.gz`
-
-Standard-setting continuous normalizer subspaces keyed by IT number.
+`data/spgpinfo_sitesym_orbits_affine.json.gz` is a legacy table for one
+downstream consumer. It is not part of `make data`, is built on demand with
+`make data/spgpinfo_sitesym_orbits_affine.json.gz`, is a plain JSON document
+without JSON-LD header, and is skipped by the schema and SQLar checks.
 
 ## Bundled input tables
 
@@ -593,12 +814,14 @@ fingerprint written into every file. Intermediate generators write to
 
 JSON writes replace their destination only after serialization succeeds.
 Gzip output omits variable timestamps and filenames. Set `SOURCE_DATE_EPOCH`
-to a fixed Unix timestamp to reproduce the JSON-LD creation metadata as well.
-Headers record the source revision (including uncommitted source changes), a
-source/input fingerprint, installed scientific dependency versions, and input
-file checksums. Generated data changes do not mark the source revision dirty.
+to a fixed Unix timestamp to reproduce the JSON-LD creation metadata as well
+(an empty value counts as unset). Headers record the source revision
+(including uncommitted source changes), the source fingerprint, installed
+scientific dependency versions, and input file checksums. Generated data
+changes do not mark the source revision dirty.
 
-`make validate` checks schemas, current generation provenance and complete
-JSON/SQLar parity. Run it after regeneration in the generating environment;
-old tables cannot pass the provenance gate merely because their shape is valid.
-SQLar validation requires the optional httk-core implementation described above.
+`make validate` checks schemas, index integrity, current generation provenance
+and complete JSON/SQLar parity; `make validate-json` does the same without the
+SQLar twins (see [Validate and test](#validate-and-test)). Run it after
+regeneration in the generating environment; old tables cannot pass the
+provenance gate merely because their shape is valid.
