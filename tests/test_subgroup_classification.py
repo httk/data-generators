@@ -39,3 +39,25 @@ def test_maximal_relation_filter_retains_index(monkeypatch):
     work = generator._ordered_pair_work({'2': [{'it_number': 1, 'index': 2}]}, set())
     monkeypatch.setattr(generator, 'baernighausen_step', lambda *_, **__: [{'index': 2}, {'index': 4}])
     assert generator._process_from_it(work[0]) == (2, {'1': [{'index': 2}]})
+
+
+def test_k_subtype_follows_the_conventional_cell_volume_ratio():
+    from data_generators import generate_maximal_subgroup_relations as relations
+
+    loss, enlarged = 'loss_of_centering_translation', 'enlarged_unit_cell'
+    # I4/mmm -> P4/mmm, index 2: the centring is lost, the cell is kept.
+    assert relations._k_subtype(139, 123, 2) == loss
+    # Fm-3m -> Pm-3m, index 4.
+    assert relations._k_subtype(225, 221, 4) == loss
+    # P4/mmm -> P4/mmm, index 2: same centring, doubled cell.
+    assert relations._k_subtype(123, 123, 2) == enlarged
+    # Fewer centring translations in the subgroup do not decide the question:
+    # an index larger than the centring ratio means the cell grows as well.
+    assert relations._k_subtype(139, 123, 4) == enlarged
+    assert relations._k_subtype(225, 139, 4) == enlarged
+    # The published relations of Cmmm and Pmmm.
+    cmmm = {(r['it_number'], r['index']): r['k_subtype'] for r in relations.maximal_subgroup_relation_details(65)}
+    assert cmmm[(47, 2)] == loss
+    assert cmmm[(65, 2)] == enlarged
+    pmmm = {(r['it_number'], r['index']): r['k_subtype'] for r in relations.maximal_subgroup_relation_details(47)}
+    assert pmmm[(47, 2)] == enlarged and pmmm[(25, 2)] is None

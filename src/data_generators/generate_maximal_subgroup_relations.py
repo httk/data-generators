@@ -99,16 +99,17 @@ def _standard_lattice_translation_count(number):
     return int(sgtbx.space_group_info(number=number).group().n_ltr())
 
 
-def _k_subtype(parent_number, subgroup_number):
-    """Distinguish loss of centring translations from an enlarged conventional cell.
+def _k_subtype(parent_number, subgroup_number, index):
+    """Distinguish loss of centring translations (ITA IIa) from an enlarged conventional cell (IIb).
 
-    Both groups are compared in their standard settings: a klassengleiche
-    subgroup whose standard cell has fewer centring translations than the
-    parent's is reported as a loss of centring; all others as an enlarged cell.
+    Both groups are taken in their standard settings.  The point groups of a
+    klassengleiche pair agree, so the ratio of the conventional cell volumes is
+    ``index * n_ltr(H) / n_ltr(G)``: the subgroup keeps the conventional cell
+    and only loses centring translations exactly when that ratio is 1.
     """
-    if _standard_lattice_translation_count(int(subgroup_number)) < _standard_lattice_translation_count(
-        int(parent_number)
-    ):
+    parent_n_ltr = _standard_lattice_translation_count(int(parent_number))
+    subgroup_n_ltr = _standard_lattice_translation_count(int(subgroup_number))
+    if int(index) * subgroup_n_ltr == parent_n_ltr:
         return "loss_of_centering_translation"
     return "enlarged_unit_cell"
 
@@ -134,14 +135,8 @@ def maximal_subgroup_relation_details(parent_number):
         kind = subgroup_kind(parent.as_subgroup, subgroup)
         if kind not in ("t", "k"):
             raise RuntimeError(f"SG {parent_number}: maximal subgroup is neither translationengleich nor klassengleich")
-        found.add(
-            (
-                number,
-                int(subgroup_index(parent.as_subgroup, subgroup)),
-                kind,
-                _k_subtype(parent_number, number) if kind == "k" else None,
-            )
-        )
+        index = int(subgroup_index(parent.as_subgroup, subgroup))
+        found.add((number, index, kind, _k_subtype(parent_number, number, index) if kind == "k" else None))
     return [
         {"it_number": number, "index": index, "subgroup_type": kind, "k_subtype": k_subtype}
         for number, index, kind, k_subtype in sorted(found, key=lambda item: (item[0], item[1], item[2], item[3] or ""))
