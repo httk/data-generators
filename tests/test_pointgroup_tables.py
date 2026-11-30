@@ -621,3 +621,28 @@ for m, sub in ((1, "1"), (2, "2")):
             assert _mulliken_label([chi], 1, True, ctx) == "E" + sub + marker
 '''
     _run(['-c', code])
+
+
+def test_character_formatting_rejects_values_that_are_not_exact():
+    """An unrecognised character value is an error, never a rounded float in the table."""
+    code = r'''
+import math
+from data_generators.generate_point_group_basics import _format_irrational, _format_real
+assert _format_real(-0.5) == "-1/2" and _format_real(2.0) == 2 and _format_real(1 / 3) == "1/3"
+assert _format_irrational(-math.sqrt(3) / 2) == "-sqrt(3)/2"
+assert _format_irrational(math.sqrt(2) / 2) == "sqrt(2)/2"
+assert _format_irrational(0.5) == "1/2" and _format_irrational(-1.0) == "-1"
+for function, value in (
+    (_format_real, math.sqrt(3) / 2),
+    (_format_real, 0.123),
+    (_format_irrational, math.sqrt(5)),
+    (_format_irrational, (1 + math.sqrt(5)) / 4),
+):
+    try:
+        function(value)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError((function.__name__, value))
+'''
+    _run(['-c', code])

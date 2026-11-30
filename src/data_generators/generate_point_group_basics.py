@@ -893,38 +893,46 @@ def _format_characters(chars: list[complex]) -> list:
     return result
 
 
-def _format_real(x: float) -> int | str | float:
-    """Format a real number as int or fraction string."""
+def _exact_rational(x: float) -> Fraction | None:
+    """The integer or simple fraction (denominator 2, 3, 4 or 6) that ``x`` equals, if any."""
     rounded = round(x)
     if abs(x - rounded) < 1e-10:
-        return int(rounded)
+        return Fraction(int(rounded))
     for denom in [2, 3, 4, 6]:
         numer = x * denom
         if abs(numer - round(numer)) < 1e-8:
-            return str(Fraction(int(round(numer)), denom))
-    return round(x, 10)
+            return Fraction(int(round(numer)), denom)
+    return None
+
+
+def _format_real(x: float) -> int | str:
+    """Format a rational character value as int or fraction string.
+
+    Raises ValueError for any other value: the tables hold exact values only,
+    never a rounded float.
+    """
+    value = _exact_rational(x)
+    if value is None:
+        raise ValueError(f"Character value {x!r} is not a recognized exact rational")
+    return int(value) if value.denominator == 1 else str(value)
 
 
 _SQRT3_2 = math.sqrt(3) / 2
 _SQRT2_2 = math.sqrt(2) / 2
-_PHI_2 = (1 + math.sqrt(5)) / 4  # golden ratio / 2
 
 
 def _format_irrational(x: float) -> str:
-    """Format a potentially irrational number, recognizing sqrt(3)/2 etc."""
-    # Try integer or simple fraction first
-    result = _format_real(x)
-    if isinstance(result, int):
-        return str(result)
-    if isinstance(result, str) and "/" in result:
-        return result
+    """Format an exact character component: a rational, ±sqrt(3)/2 or ±sqrt(2)/2.
 
-    # Try sqrt(3)/2 and sqrt(2)/2
+    Raises ValueError for any other value instead of emitting a float.
+    """
+    value = _exact_rational(x)
+    if value is not None:
+        return str(value)
     for val, rep in [(_SQRT3_2, "sqrt(3)/2"), (_SQRT2_2, "sqrt(2)/2")]:
         if abs(abs(x) - val) < 1e-10:
             return rep if x > 0 else f"-{rep}"
-
-    return str(round(x, 10))
+    raise ValueError(f"Character value {x!r} is not a recognized exact value")
 
 
 # ---------------------------------------------------------------------------
