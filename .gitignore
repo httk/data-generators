@@ -1,8 +1,9 @@
 *~
 \#*\#
 .\#*
-data
-build-data
+# Generated outputs; anchored so that e.g. a tests/data/ directory is not ignored.
+/data/
+/build-data/
 /schemas
 
 # Byte-compiled / optimized / DLL files
