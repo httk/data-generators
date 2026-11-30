@@ -502,11 +502,17 @@ def _context_with_metadata_prefixes(context: dict | list | None):
         "adms": "http://www.w3.org/ns/adms#",
         "prov": "http://www.w3.org/ns/prov#",
         "schema": "https://schema.org/",
+        "xsd": "http://www.w3.org/2001/XMLSchema#",
         "creator": "dcterms:creator",
         "name": "schema:name",
         "version": "dcat:version",
         "versionNotes": "adms:versionNotes",
         "softwareVersion": "schema:softwareVersion",
+        # Typed header values: dates are xsd literals, the license is an IRI.
+        "dcterms:created": {"@id": "dcterms:created", "@type": "xsd:dateTime"},
+        "dcterms:issued": {"@id": "dcterms:issued", "@type": "xsd:date"},
+        "dcterms:license": {"@id": "dcterms:license", "@type": "@id"},
+        "prov:endedAtTime": {"@id": "prov:endedAtTime", "@type": "xsd:dateTime"},
     }
     if context is None:
         return meta_ctx
@@ -528,6 +534,7 @@ _SCOPED_COLLECTION_FIELDS = {
     "transformations_per_hm_entry": {
         "hm_entry",
         "hall_entry",
+        "centering_translations",
         "euclidean_normalizer",
         "hall_to_it_std_transform",
         "orthogonal_affine_normalizer",
@@ -607,6 +614,107 @@ def _provider_field_iri_for_scope(field: str, preferred_entrytype: str | None = 
     return _provider_field_iri(field)
 
 
+def _provider_field_term_for_scope(field: str, preferred_entrytype: str | None = None):
+    """Return a JSON-LD term definition (with nested scoped contexts) for a field."""
+    entrytype = preferred_entrytype
+    if entrytype is None or field not in _provider_fields(entrytype):
+        entrytype = _provider_entrytype_for_field(field)
+    if entrytype is None:
+        raise KeyError(f"No httk property definition for field: {field}")
+    return _provider_field_term(field, entrytype)
+
+
+@functools.cache
+def _property_definition(entrytype: str, field: str) -> dict:
+    path = _httk_defs_dir() / "properties" / entrytype / f"{field}.json"
+    with path.open("rt", encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def _schema_types(schema) -> set[str]:
+    declared = schema.get("type") if isinstance(schema, dict) else None
+    if isinstance(declared, str):
+        return {declared}
+    if isinstance(declared, list):
+        return {item for item in declared if isinstance(item, str)}
+    return set()
+
+
+def _nested_property_iri(name: str, subschema: dict, parent_iri: str) -> str:
+    """IRI of a property nested inside the definition identified by ``parent_iri``.
+
+    A nested definition that carries its own httk property ``$id`` named after
+    the field (``affine_transformation``, ``wyckoff_splitting``) is that
+    property. Everything else is addressed by a JSON pointer into the enclosing
+    definition; ``$id`` values that name a value *type* (``core/fraction``,
+    ``symmetry/op_xyz``) are not property identifiers.
+    """
+    own_id = subschema.get("$id")
+    if (
+        isinstance(own_id, str)
+        and own_id.startswith(f"{HTTK_DEFS_BASE}properties/")
+        and own_id.rsplit("/", 1)[-1] == name
+    ):
+        return own_id
+    separator = "/" if "#" in parent_iri else "#/"
+    return f"{parent_iri}{separator}properties/{name}"
+
+
+def _term_from_definition(iri: str, schema: dict):
+    """Build a JSON-LD term definition for ``iri`` from its JSON Schema definition.
+
+    * nested records get a scoped context, so their fields expand to IRIs
+      instead of being dropped;
+    * arrays are ordered (``@list``): row order carries meaning throughout
+      (operation indices, orbit order, matrix-free vectors);
+    * arrays of arrays (matrices, DNF rule tables) are kept verbatim as
+      ``@json`` literals, since a JSON-LD list of bare values cannot keep the
+      row structure and a set would even merge equal entries.
+    """
+    types = _schema_types(schema)
+    if "array" in types:
+        items = schema.get("items")
+        items = items if isinstance(items, dict) else {}
+        item_types = _schema_types(items)
+        if "array" in item_types:
+            return {"@id": iri, "@type": "@json"}
+        term: dict[str, Any] = {"@id": iri, "@container": "@list"}
+        if "object" in item_types and isinstance(items.get("properties"), dict):
+            item_iri = iri
+            items_id = items.get("$id")
+            if isinstance(items_id, str) and items_id.startswith(f"{HTTK_DEFS_BASE}properties/"):
+                item_iri = items_id
+            elif "#" in iri:
+                item_iri = f"{iri}/items"
+            else:
+                item_iri = f"{iri}#/items"
+            term["@context"] = _nested_context(item_iri, items)
+        return term
+    if "object" in types and isinstance(schema.get("properties"), dict):
+        return {"@id": iri, "@context": _nested_context(iri, schema)}
+    return iri
+
+
+def _nested_context(parent_iri: str, schema: dict) -> dict[str, Any]:
+    context: dict[str, Any] = {"@propagate": False}
+    for name, subschema in sorted(schema["properties"].items()):
+        if not isinstance(subschema, dict) or name.startswith("@"):
+            continue
+        context[name] = _term_from_definition(_nested_property_iri(name, subschema, parent_iri), subschema)
+    return context
+
+
+@functools.cache
+def _provider_field_term_cached(field: str, entrytype: str) -> str:
+    """JSON text of the term definition; cached as text so callers get fresh objects."""
+    iri = _provider_field_iri(field, entrytype)
+    return json.dumps(_term_from_definition(iri, _property_definition(entrytype, field)))
+
+
+def _provider_field_term(field: str, entrytype: str):
+    return json.loads(_provider_field_term_cached(field, entrytype))
+
+
 def _inject_collection_terms(
     context: dict | list,
     collections: dict[str, object],
@@ -650,10 +758,10 @@ def _inject_collection_terms(
                 term["@context"] = _entrytype_context(entrytype)
             else:
                 term["@context"] = {
-                    field: _provider_field_iri_for_scope(field, entrytype) for field in sorted(scoped_fields)
+                    field: _provider_field_term_for_scope(field, entrytype) for field in sorted(scoped_fields)
                 }
         else:
-            scoped_context = _collection_scoped_context(value, entrytype)
+            scoped_context = _collection_scoped_context(value, entrytype, collection=k)
             if scoped_context:
                 term["@context"] = scoped_context
         collection_terms[k] = term
@@ -687,15 +795,30 @@ def _collection_item_field_names(value) -> set[str]:
     return fields
 
 
-def _collection_scoped_context(value, entrytype: str | None = None) -> dict[str, str]:
-    """Build a scoped term map for fields emitted inside one collection."""
-    out: dict[str, str] = {}
+def _collection_scoped_context(value, entrytype: str | None = None, collection: str | None = None) -> dict[str, Any]:
+    """Build a scoped term map for fields emitted inside one collection.
+
+    A field is resolved through its own property definition when one exists.
+    Record fields that are only described inside the definition of the
+    collection itself (``properties/<entrytype>/<collection>.json``, e.g. the
+    ``relations`` of ``maximal_subgroup_relations``) are taken from there.
+    Fields without any definition are left out of the context; the test suite
+    keeps an explicit list of those.
+    """
+    record_terms: dict[str, Any] = {}
+    if collection is not None and entrytype is not None and collection in _provider_fields(entrytype):
+        record_term = _provider_field_term(collection, entrytype)
+        if isinstance(record_term, dict) and isinstance(record_term.get("@context"), dict):
+            record_terms = {name: term for name, term in record_term["@context"].items() if not name.startswith("@")}
+    out: dict[str, Any] = {}
     for field in sorted(_collection_item_field_names(value)):
         provider_entrytype = entrytype if entrytype is not None and field in _provider_fields(entrytype) else None
         if provider_entrytype is None:
             provider_entrytype = _provider_entrytype_for_field(field)
         if provider_entrytype is not None:
-            out[field] = _provider_field_iri(field, provider_entrytype)
+            out[field] = _provider_field_term(field, provider_entrytype)
+        elif field in record_terms:
+            out[field] = record_terms[field]
     return out
 
 
@@ -757,13 +880,13 @@ def _provider_field_iri(field: str, entrytype: str | None = None) -> str:
     raise KeyError(f"No httk property definition for field: {field}")
 
 
-def _entrytype_context(entrytype: str) -> dict[str, str]:
+def _entrytype_context(entrytype: str) -> dict[str, Any]:
     """Return a scoped context for all fields defined for one entry type."""
     fields = set(_provider_fields(entrytype))
     # ``asu_cut`` is a reusable inherited schema component, not an emitted
     # space-group field.
     fields.discard("asu_cut")
-    return {field: _provider_field_iri(field, entrytype) for field in sorted(fields)}
+    return {field: _provider_field_term(field, entrytype) for field in sorted(fields)}
 
 
 def httk_symmetry_context(*fields: str) -> dict[str, str]:
