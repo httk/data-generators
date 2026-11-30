@@ -242,8 +242,15 @@ Indices, all into `spacegroups`:
 - `schoenflies`, `schoenflies_markup`: Schoenflies symbol.
 - `point_group`: Hermann-Mauguin symbol of the point group (the `hm_symbol` of
   a `pointgroups` record).
-- `crystal_system`, `laue_class`, `bravais_type`, `centring_type`:
-  crystallographic classifications.
+- `crystal_system`, `laue_class`: crystallographic classifications.
+- `bravais_type`: Bravais type of the lattice (one of the 14: `aP`, `mP`,
+  `mS`, `oP`, `oS`, `oI`, `oF`, `tP`, `tI`, `hP`, `hR`, `cP`, `cI`, `cF`). It
+  does not depend on the setting.
+- `centring_type`: centring symbol of the setting's own cell (the Hall lattice
+  symbol). It does depend on the setting: an I-centred monoclinic setting has
+  `centring_type` `I` and `bravais_type` `mS`; a rhombohedral space group has
+  `centring_type` `R` on hexagonal axes and `P` on rhombohedral axes, where the
+  cell is primitive, with `bravais_type` `hR` in both.
 - `is_centric`, `is_chiral`, `is_enantiomorphic`: whether the group contains
   an inversion, whether it contains only proper operations (Sohncke group),
   and whether its type belongs to one of the 11 enantiomorphic pairs.

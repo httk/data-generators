@@ -88,6 +88,7 @@ MAT3X4: Schema = arr(arr(RATIONAL, n=4), n=3)
 CRYSTAL_SYSTEM: Schema = enum("triclinic", "monoclinic", "orthorhombic", "tetragonal", "trigonal", "hexagonal", "cubic")
 LAUE_CLASS: Schema = enum("-1", "2/m", "mmm", "4/m", "4/mmm", "-3", "-3m", "6/m", "6/mmm", "m-3", "m-3m")
 CENTRING_TYPE: Schema = enum("P", "A", "B", "C", "I", "F", "R")
+BRAVAIS_TYPE: Schema = enum("aP", "mP", "mS", "oP", "oS", "oI", "oF", "tP", "tI", "hP", "hR", "cP", "cI", "cF")
 ROT_TYPE: Schema = enum("1", "2", "3", "4", "6", "-1", "m", "-3", "-4", "-6")
 SENSE: Schema = enum(-1, 0, 1)
 DETERMINANT: Schema = enum(-1, 1)
@@ -331,7 +332,7 @@ SPACEGROUP: Schema = obj(
         "setting_plaintext": STRING,
         "it_number": IT_NUMBER,
         "it_number_enantiomorphic": nullable(IT_NUMBER),
-        "bravais_type": NONEMPTY,
+        "bravais_type": BRAVAIS_TYPE,
         "centring_type": CENTRING_TYPE,
         "hall_entry": NONEMPTY,
         "hall": NONEMPTY,

@@ -2957,6 +2957,14 @@ def _extract_setting_from_universal_hm(universal_hm: str) -> str:
 
 
 def _bravais_type(crystal_system: str, hall_key: str, it_number: int) -> str:
+    """Return the Bravais type of the lattice (``aP``, ``mS``, ``oF``, ``hR``, ...).
+
+    The Bravais type is a property of the lattice, not of the setting: every
+    centred monoclinic setting (A, B, C or I) is ``mS``, every one-face-centred
+    orthorhombic setting is ``oS``, and the seven rhombohedral space groups are
+    ``hR`` on hexagonal and on rhombohedral axes.  The centring of the setting's
+    own cell is published separately as ``centring_type``.
+    """
     if it_number in R_TRIGONAL:
         return "hR"
     cs = str(crystal_system or "").strip().lower()
@@ -2978,12 +2986,19 @@ def _bravais_type(crystal_system: str, hall_key: str, it_number: int) -> str:
     cent = first_token.lstrip("-").upper()[:1]
     if not cent:
         return ""
-    if sys_letter in {"m", "o"} and cent in {"A", "B", "C"}:
+    if (sys_letter == "m" and cent in {"A", "B", "C", "I"}) or (sys_letter == "o" and cent in {"A", "B", "C"}):
         cent = "S"
     return f"{sys_letter}{cent}"
 
 
 def _centring_type(hall_key: str) -> str:
+    """Return the lattice-centring symbol of the setting's own cell (the Hall lattice symbol).
+
+    It depends on the chosen axes: an I-centred monoclinic setting is ``I``
+    although its Bravais type is ``mS``, and a rhombohedral space group is ``R``
+    on hexagonal axes but ``P`` on rhombohedral axes, where the cell is
+    primitive (Bravais type ``hR`` in both cases).
+    """
     first_token = str(hall_key or "").strip().split("_", 1)[0]
     cent = first_token.lstrip("-").upper()
     if cent.startswith("RREV"):
