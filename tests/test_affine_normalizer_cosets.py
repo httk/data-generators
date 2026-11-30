@@ -8,7 +8,9 @@ import pytest
 from data_generators.generate_affine_normalizer_cosets import (
     _DATA_DIR,
     _SIGNED_PERMS,
+    _compute_cosets_for_hall,
     _conjugation_check,
+    _coset_key_function,
     _find_all_normalizer_elements,
     _frac_matmul,
     _frac_mod1,
@@ -75,3 +77,66 @@ def test_signed_permutation_translation_solutions_include_quarter_gauge(
         for rotation, translation in elements
     )
     assert any(_conjugation_check(rotation, quarter, ops, by_rotation) for rotation in _SIGNED_PERMS)
+
+
+def _listed(row, key="affine_normalizer_cosets"):
+    return [record["affine_transformation"] for record in row[key]]
+
+
+def _as_ops(row, key="affine_normalizer_cosets"):
+    ops = []
+    for record in _listed(row, key):
+        rotation = np.array([[int(value) for value in line] for line in record["matrix"]], dtype=int)
+        translation = np.array([Fraction(value) for value in record["vector"]])
+        ops.append((rotation, translation))
+    return ops
+
+
+def test_coset_key_ignores_continuous_and_lattice_translations() -> None:
+    ops = _sg_ops_from_cctbx("P_2yb")
+    key = _coset_key_function(ops, _ops_by_rotation(ops))
+    identity = np.eye(3, dtype=int)
+    zero = (Fraction(0), Fraction(0), Fraction(0))
+    # b is the continuous direction of P 1 21 1; a/2 is a genuine normalizer translation.
+    assert key(identity, (Fraction(0), Fraction(3, 7), Fraction(0))) == key(identity, zero)
+    assert key(identity, (Fraction(1), Fraction(0), Fraction(2))) == key(identity, zero)
+    assert key(identity, (Fraction(1, 2), Fraction(0), Fraction(0))) != key(identity, zero)
+
+
+def test_screw_axis_along_polar_direction_adds_no_cosets() -> None:
+    """P 1 21 1 must list what P 1 2 1 lists: the pure twofold is the screw times a shift along b."""
+    p2 = _compute_cosets_for_hall("P_2y", {})
+    p21 = _compute_cosets_for_hall("P_2yb", {})
+    assert p2["n_cosets"] == p21["n_cosets"] == 31
+    assert p2["n_orthogonal_cosets"] == p21["n_orthogonal_cosets"] == 31
+    assert len(p21["affine_normalizer_cosets"]) == p21["n_cosets"]
+    assert "-x,y,-z" not in {record["xyz"] for record in _listed(p21)}
+    assert {tuple(record["compatible_systems"]) for record in p21["affine_normalizer_cosets"]} == {
+        tuple(record["compatible_systems"]) for record in p2["affine_normalizer_cosets"]
+    }
+
+
+def test_p41_lists_three_cosets() -> None:
+    row = _compute_cosets_for_hall("P_4w", {})
+    assert row["n_cosets"] == row["n_orthogonal_cosets"] == 3
+    # None of the pure point operations of 4 may appear: each is a screw operation times a shift along c.
+    assert not {"-x,-y,z", "-y,x,z", "y,-x,z"} & {record["xyz"] for record in _listed(row)}
+
+
+def test_listed_cosets_are_inequivalent_modulo_group_and_continuous_shifts() -> None:
+    for hall in ("P_2yb", "P_4w", "P_31", "I_4bw"):
+        ops = _sg_ops_from_cctbx(hall)
+        by_rotation = _ops_by_rotation(ops)
+        key = _coset_key_function(ops, by_rotation)
+        row = _compute_cosets_for_hall(hall, {})
+        seen = {key(rotation, translation) for rotation, translation in ops}
+        for rotation, translation in _as_ops(row):
+            assert _conjugation_check(rotation, translation, ops, by_rotation)
+            coset = {
+                key(rotation @ group_rotation, [a + b for a, b in zip(rotation @ group_translation, translation)])
+                for group_rotation, group_translation in ops
+            }
+            assert not coset & seen
+            seen |= coset
+
+

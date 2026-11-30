@@ -648,52 +648,99 @@ def _find_all_normalizer_elements(
     return normalizer_elements
 
 
+def _hermite_rows(generators: list[tuple[Fraction, ...]], dimension: int) -> tuple[tuple[Fraction, ...], ...]:
+    """Row Hermite basis (upper triangular, positive pivots) of a full-rank rational lattice."""
+    if dimension == 0:
+        return ()
+    scale = 1
+    for vector in generators:
+        for value in vector:
+            scale = _lcm(scale, value.denominator)
+    rows = [[int(value * scale) for value in vector] for vector in generators]
+    for column in range(dimension):
+        pivot = next((index for index in range(column, len(rows)) if rows[index][column]), None)
+        if pivot is None:
+            raise ValueError("projected translation lattice does not have full rank")
+        rows[column], rows[pivot] = rows[pivot], rows[column]
+        for index in range(column + 1, len(rows)):
+            while rows[index][column]:
+                factor = rows[column][column] // rows[index][column]
+                rows[column] = [a - factor * b for a, b in zip(rows[column], rows[index], strict=True)]
+                rows[column], rows[index] = rows[index], rows[column]
+        if rows[column][column] < 0:
+            rows[column] = [-value for value in rows[column]]
+    return tuple(tuple(Fraction(value, scale) for value in row) for row in rows[:dimension])
+
+
+def _coset_key_function(
+    ops: list[tuple[np.ndarray, np.ndarray]],
+    by_rot: dict[tuple[int, ...], list[np.ndarray]],
+):
+    """Return ``key(R, t)`` identifying an affine map modulo ``T_G`` and continuous translations.
+
+    The continuous translations of the normalizer are the common fixed space
+    ``V`` of the point group.  Translations are compared after projecting out
+    ``V`` and reducing modulo the projected translation lattice of ``G``
+    (centring translations included), so that ``(R, t)`` and ``(R, t')`` get
+    the same key exactly when ``t - t'`` lies in ``T_G + V``.
+    """
+    identity = np.eye(3, dtype=int)
+    seen: set[tuple[int, ...]] = set()
+    rows: list[tuple[int, ...]] = []
+    for rotation, _translation in ops:
+        rotation_key = tuple(int(value) for value in rotation.ravel())
+        if rotation_key in seen:
+            continue
+        seen.add(rotation_key)
+        rows.extend(tuple(int(value) for value in row) for row in identity - rotation)
+    diagonal, transform = _integer_diagonalize(tuple(rows))
+    inverse = _fraction_matrix_inverse(tuple(tuple(Fraction(value) for value in row) for row in transform))
+    projection = tuple(inverse[index] for index in range(3) if diagonal[index])
+    dimension = len(projection)
+    lattice = _translation_lattice(by_rot)
+    generators = [
+        tuple(sum((row[k] * lattice[k][column] for k in range(3)), Fraction(0)) for row in projection)
+        for column in range(3)
+    ]
+    basis = _hermite_rows(generators, dimension)
+
+    def key(rotation: np.ndarray, translation) -> tuple:
+        projected = [sum((row[k] * translation[k] for k in range(3)), Fraction(0)) for row in projection]
+        for index in range(dimension):
+            quotient = projected[index] // basis[index][index]
+            if quotient:
+                projected = [value - quotient * step for value, step in zip(projected, basis[index], strict=True)]
+        return (tuple(int(value) for value in rotation.ravel()), tuple(projected))
+
+    return key
+
+
 def _select_coset_representatives(
     normalizer_elements: list[tuple[np.ndarray, np.ndarray]],
     ops: list[tuple[np.ndarray, np.ndarray]],
     by_rot: dict[tuple[int, ...], list[np.ndarray]],
 ) -> list[tuple[np.ndarray, np.ndarray]]:
-    """From the full normalizer, select one representative per non-trivial
-    coset of G.
+    """Select one representative per non-trivial coset of ``G * T_cont``.
 
-    Two elements n1, n2 are in the same left coset of G iff n1^{-1} . n2 in G.
+    ``T_cont`` is the group of continuous normalizer translations.  Two
+    normalizer elements belong to the same coset when they differ by an
+    operation of ``G`` and a continuous translation.  Comparing only modulo
+    ``G`` (and ``Z^3``) would list, for polar groups with a screw axis or
+    glide plane along the polar direction, the pure rotation or mirror as a
+    separate "non-trivial" element although it is a group operation followed
+    by a continuous shift.
     """
-
-    # Build a set of all normalizer element signatures for quick lookup
-    def sig(R, t):
-        t_mod = tuple(_frac_mod1(c) for c in t)
-        return (tuple(R.ravel()), t_mod)
-
-    taken: set[tuple] = set()
+    key = _coset_key_function(ops, by_rot)
+    # The identity coset is G * T_cont itself.
+    taken: set[tuple] = {key(rotation, translation) for rotation, translation in ops}
     representatives = []
-
     for R_n, t_n in normalizer_elements:
-        s = sig(R_n, t_n)
-        if s in taken:
+        if key(R_n, t_n) in taken:
             continue
-
-        # Skip if this is a group element (identity coset)
-        if _is_in_group(R_n, t_n, by_rot):
-            # Mark all elements in the identity coset as taken
-            for R_g, t_g in ops:
-                R_prod, t_prod = _affine_compose(R_n, t_n, R_g, t_g)
-                # Actually for identity coset: n . g where n is in G
-                # But we want to mark all normalizer elements in the same
-                # coset.  The identity coset = G itself.
-                pass
-            # Just mark group elements individually
-            taken.add(s)
-            continue
-
-        # This is a non-trivial coset representative
         representatives.append((R_n, t_n))
-
-        # Mark all elements in this coset as taken:
-        # coset = {n . g : g in G}
         for R_g, t_g in ops:
             R_prod, t_prod = _affine_compose(R_n, t_n, R_g, t_g)
-            taken.add(sig(R_prod, t_prod))
-
+            taken.add(key(R_prod, t_prod))
     return representatives
 
 
