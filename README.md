@@ -913,13 +913,16 @@ script must be changed together.
 Where a source table is wrong, the correction is recorded together with its
 reason next to the transcription in the validation repository and is applied
 when `symbols_source.json` is generated. The bundled file therefore differs
-from the printed tables in two symbols, both of which follow from the symmetry
-operations:
+from the printed tables in three symbols, all of which follow from the
+symmetry operations:
 
 - No. 193 (`P 63/m c m`): the second line of the extended symbol is
   `21/n 21/a`; the printed table has `21/b 21/a`. The planes normal to [100]
   are c and n glides (compare `21/n 21/n` for No. 192 and `21/b 21/n` for
   No. 194).
+- No. 109 (`I 41 m d`): the second line of the extended symbol is `43 n d`;
+  the printed table has `41 n d`. The I-centring turns each 4_1 axis into a
+  parallel 4_3 axis (compare `43 b d` for No. 110 and `43` for No. 80).
 - No. 64, setting `a-cb` (`B m e b`): the second line of the pre-e-glide
   extended symbol `B m a b` is `c c n`; the printed table has `c n n`.
 

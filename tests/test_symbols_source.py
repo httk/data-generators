@@ -38,6 +38,32 @@ def test_extended_symbols_of_the_6_mmm_groups_name_the_additional_glide_planes()
         assert lines[1].split() == second_line
 
 
+def test_extended_symbols_of_the_body_centred_4_1_groups_name_the_4_3_axes() -> None:
+    """Additional fourfold axes of the I-centred tetragonal groups.
+
+    The centring translation (1/2,1/2,1/2) turns a 4 axis into a parallel 4_2
+    axis and a 4_1 axis into a parallel 4_3 axis.  The printed table repeats
+    ``4_1`` on the second line for I 4_1 m d (No. 109), where it is ``4_3``.
+    """
+    expected = {
+        "79": ("4", "42"),
+        "80": ("41", "43"),
+        "97": ("4", "42"),
+        "98": ("41", "43"),
+        "107": ("4", "42"),
+        "108": ("4", "42"),
+        "109": ("41", "43"),
+        "110": ("41", "43"),
+        "141:2": ("41/a", "43/b"),
+        "142:2": ("41/a", "43/b"),
+    }
+    rows = _rows_by_setting()
+    for setting, (first, second) in expected.items():
+        lines = rows[setting]["hm_symbol_extended"].splitlines()
+        assert (lines[0].split()[1], lines[1].split()[0]) == (first, second), setting
+    assert rows["109"]["hm_symbol_extended"] == "I 41 m d\n 43 n d"
+
+
 def test_inferred_flag_is_published_for_the_synthesized_settings() -> None:
     """``spacegroup_symbols`` rows say whether their symbols were synthesized."""
     from data_generators import dataset_shapes

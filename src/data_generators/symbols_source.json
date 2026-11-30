@@ -3867,7 +3867,7 @@
     "hm_symbol_short_std": "I 41 m d",
     "hm_symbol_full": "I 41 m d",
     "hm_symbol_full_std": "I 41 m d",
-    "hm_symbol_extended": "I 41 m d\n 41 n d",
+    "hm_symbol_extended": "I 41 m d\n 43 n d",
     "inferred": false,
     "hm_entry": "I 41 m d"
   },
