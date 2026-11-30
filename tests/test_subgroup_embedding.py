@@ -93,26 +93,22 @@ def test_pnma_has_two_classes_of_p21c_subgroups():
     assert len(subgroups) == 2
     generators = parent.conjugation_generators()
     assert se.conjugation_orbits(subgroups, generators) == [0, 1]
-    # The affine normalizer of Pnma (Pmmm with halved axes) does not merge them either.
-    halves = [(IDENTITY, (F(1, 2), 0, 0)), (IDENTITY, (0, F(1, 2), 0)), (IDENTITY, (0, 0, F(1, 2)))]
-    assert se.conjugation_orbits(subgroups, generators + halves) == [0, 1]
 
 
-def test_baernighausen_step_lists_every_class(monkeypatch):
-    halves = ((IDENTITY, (F(1, 2), 0, 0)), (IDENTITY, (0, F(1, 2), 0)), (IDENTITY, (0, 0, F(1, 2))))
-    bh.set_affine_normalizer_generators({62: halves})
-    try:
-        records = bh.baernighausen_step(62, 14, indices=[2])
-        assert records == [r for r in bh.baernighausen_step(62, 14) if r['index'] == 2]
-    finally:
-        bh.set_affine_normalizer_generators(None)
-    assert [r['conjugacy_class'] for r in records] == [1, 2]
-    assert [r['n_conjugate_subgroups'] for r in records] == [1, 1]
-    assert [r['n_equivalent_subgroups'] for r in records] == [1, 1]
-    embedded = [
-        se.subgroup_from_transform(14, [[F(v) for v in row] for row in r['pmat']], [F(v) for v in r['pvec']])
+def _embedded(to_sg, records):
+    return [
+        se.subgroup_from_transform(to_sg, [[F(v) for v in row] for row in r['pmat']], [F(v) for v in r['pvec']])
         for r in records
     ]
+
+
+def test_baernighausen_step_lists_every_conjugacy_class():
+    records = bh.baernighausen_step(62, 14, indices=[2])
+    assert records == [r for r in bh.baernighausen_step(62, 14) if r['index'] == 2]
+    assert [r['conjugacy_class'] for r in records] == [1, 2]
+    assert [r['n_conjugate_subgroups'] for r in records] == [1, 1]
+    assert all('n_equivalent_subgroups' not in r for r in records)
+    embedded = _embedded(14, records)
     assert embedded[0] != embedded[1]
     parent = se.ParentGroup.from_it_number(62)
     assert all(se.is_subgroup(parent.as_subgroup, subgroup) for subgroup in embedded)
@@ -120,6 +116,40 @@ def test_baernighausen_step_lists_every_class(monkeypatch):
     assert records[0]['pmat'] == [['0', '1', '0'], ['-1', '0', '1'], ['0', '0', '1']]
     # Both splittings are complete: every parent position is accounted for.
     assert all(set(r['wyckoff_splitting']) == {'a', 'b', 'c', 'd'} for r in records)
+
+
+@pytest.mark.parametrize(
+    'from_sg,to_sg,index,sizes',
+    [
+        # Pmm2, Pm2m and P2mm are not conjugate under Pmmm; only an axis
+        # permutation in the affine normalizer relates them.
+        (47, 25, 2, [1, 1, 1]),
+        # Two Pmma subgroups of Cmmm that differ by an exchange of a and b.
+        (65, 51, 2, None),
+    ],
+)
+def test_classes_are_conjugacy_classes_under_the_supergroup(from_sg, to_sg, index, sizes):
+    records = bh.baernighausen_step(from_sg, to_sg, indices=[index])
+    parent = se.ParentGroup.from_it_number(from_sg)
+    generators = parent.conjugation_generators()
+    of_type = [
+        subgroup
+        for subgroup in parent.maximal_subgroups()
+        if se.subgroup_index(parent.as_subgroup, subgroup) == index and se.classify_subgroup(subgroup) == to_sg
+    ]
+    labels = se.conjugation_orbits(of_type, generators)
+    assert [r['conjugacy_class'] for r in records] == list(range(1, len(set(labels)) + 1))
+    assert len(records) > 1
+    if sizes is not None:
+        assert [r['n_conjugate_subgroups'] for r in records] == sizes
+    # One record per class: the embedded subgroups lie in pairwise different classes,
+    # and the class sizes add up to the number of subgroups.
+    embedded = _embedded(to_sg, records)
+    label_of = dict(zip(of_type, labels))
+    assert len({label_of[subgroup] for subgroup in embedded}) == len(records)
+    assert sum(r['n_conjugate_subgroups'] for r in records) == len(of_type)
+    for record, subgroup in zip(records, embedded):
+        assert record['n_conjugate_subgroups'] == labels.count(label_of[subgroup])
 
 
 def test_editorial_choices_are_explicit_and_order_independent():

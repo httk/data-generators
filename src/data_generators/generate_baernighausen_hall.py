@@ -43,7 +43,6 @@ Output format
             "k_subtype": null | "loss_of_centering_translation" | "enlarged_unit_cell",
             "conjugacy_class": <int>,
             "n_conjugate_subgroups": <int>,
-            "n_equivalent_subgroups": <int>,
             "affine_transformation": {
               "matrix": [["<frac>", ...], ...],
               "vector": ["<frac>", ...]
@@ -72,9 +71,7 @@ from pathlib import Path
 
 import data_generators.baernighausen_hall as _bnh_mod
 from data_generators.affine_transformation import normalize_affine_tree
-from data_generators.baernighausen import affine_normalizer_generators_from_cosets
 from data_generators.baernighausen import baernighausen_step as _orig_std_step
-from data_generators.baernighausen import set_affine_normalizer_generators
 from data_generators.baernighausen_hall import baernighausen_step_hall
 from data_generators.json_io import (
     load_json,
@@ -155,17 +152,11 @@ _G_to_halls_by_ita: dict = {}  # used by Hall-phase workers
 _G_valid_to_itas_by_from_ita: dict = {}  # used by Hall-phase workers
 
 
-def _worker_init(sg_data, ita_for, from_halls, to_halls, to_itas, indices, normalizer_generators=None):
-    """Initialize every worker explicitly under fork, spawn and forkserver.
-
-    ``normalizer_generators`` are the affine-normalizer generators that define
-    the subgroup classes; when omitted the engine loads them from the default
-    data location on first use.
-    """
+def _worker_init(sg_data, ita_for, from_halls, to_halls, to_itas, indices):
+    """Initialize every worker explicitly under fork, spawn and forkserver."""
     global _G_ita_for, _G_from_halls_by_ita, _G_to_halls_by_ita
     global _G_valid_to_itas_by_from_ita, _G_valid_ita_indices
     _bnh_mod._SG_DATA = sg_data
-    set_affine_normalizer_generators(normalizer_generators)
     _G_ita_for = ita_for
     _G_from_halls_by_ita = from_halls
     _G_to_halls_by_ita = to_halls
@@ -248,15 +239,6 @@ def main():
         help=("Path to maximal_subgroup_relations.json.gz " "(falls back to .json if present)"),
     )
     parser.add_argument(
-        "--affine-normalizer-cosets",
-        type=Path,
-        default=Path("affine_normalizer_cosets.json.gz"),
-        help=(
-            "Path to affine_normalizer_cosets.json.gz; its coset representatives define "
-            "which maximal subgroups are listed as separate classes"
-        ),
-    )
-    parser.add_argument(
         "--from-it",
         action="append",
         type=int,
@@ -328,9 +310,6 @@ def main():
     for from_ita, to_ita in sorted(valid_ita_pairs):
         valid_to_itas_by_from_ita.setdefault(from_ita, []).append(to_ita)
 
-    print(f"Loading {args.affine_normalizer_cosets} ...", flush=True)
-    normalizer_generators = affine_normalizer_generators_from_cosets(load_json(args.affine_normalizer_cosets))
-    set_affine_normalizer_generators(normalizer_generators)
     print(
         f"  {len(valid_ita_pairs)} valid ITA pairs from maximal subgroup relations",
         flush=True,
@@ -369,7 +348,6 @@ def main():
             to_halls_by_ita,
             valid_to_itas_by_from_ita,
             _G_valid_ita_indices,
-            normalizer_generators,
         ),
     ) as pool:
         for i, (_from_ita, rows) in enumerate(

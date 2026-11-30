@@ -5,10 +5,6 @@ Simple demonstration of baernighausen_step().
 Usage:
     source .venv/bin/activate
     PYTHONPATH=src python baernighausen_examples.py
-
-The subgroup classes are formed with the affine-normalizer cosets in
-``data/affine_normalizer_cosets.json.gz``, so that file has to be built first
-(``make data/affine_normalizer_cosets.json.gz``).
 """
 
 from data_generators.baernighausen import baernighausen_step
@@ -49,7 +45,7 @@ def show(from_sg, to_sg, label=""):
         print(f"    index            : {r['index']}")
         print(f"    subgroup type    : {describe_subgroup_type(r)}")
         if 'conjugacy_class' in r:
-            print(f"    subgroup class   : {r['conjugacy_class']}  ({r['n_conjugate_subgroups']} conjugate subgroups)")
+            print(f"    conjugacy class  : {r['conjugacy_class']}  ({r['n_conjugate_subgroups']} conjugate subgroups)")
         print(f"    transformation P : {r['pmat']}")
         print(f"    origin shift p   : {[str(v) for v in r['pvec']]}")
         print("    Wyckoff splitting:")

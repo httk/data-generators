@@ -6,10 +6,10 @@ it expands maximal subgroup IT-number relations and stores the transform list
 returned by ``baernighausen_step(from_it, to_it)``.
 
 For every maximal relation ``(from_it, to_it, index)`` the output holds one
-record per class of maximal subgroups (see ``baernighausen.md``).  The first
-record of an index (``conjugacy_class`` 1) is the representative chosen to
-follow the International Tables; further classes follow in ascending
-``conjugacy_class``.  A relation for which no record can be produced is an
+record per conjugacy class of maximal subgroups under the supergroup (see
+``baernighausen.md``).  The first record of an index (``conjugacy_class`` 1)
+is the representative chosen to follow the International Tables; further
+classes follow in ascending ``conjugacy_class``.  A relation for which no record can be produced is an
 error, never a silent omission.
 
 Unlike ``generate_baernighausen_std_all.py``, this writes only the normal output,
@@ -29,8 +29,7 @@ Output format
         "subgroup_type": "t" | "k",
         "k_subtype": null | "loss_of_centering_translation" | "enlarged_unit_cell",
         "conjugacy_class": <int, 1-based within (from_it, to_it, index)>,
-        "n_conjugate_subgroups": <int, subgroups conjugate under G to the listed one>,
-        "n_equivalent_subgroups": <int, subgroups in the whole class>,
+        "n_conjugate_subgroups": <int, number of subgroups in that conjugacy class under G>,
         "affine_transformation": {
           "matrix": [["<frac>", ...], ...],
           "vector": ["<frac>", ...]
@@ -58,11 +57,7 @@ from fractions import Fraction
 from pathlib import Path
 
 from data_generators.affine_transformation import normalize_affine_tree
-from data_generators.baernighausen import (
-    affine_normalizer_generators_from_cosets,
-    baernighausen_step,
-    set_affine_normalizer_generators,
-)
+from data_generators.baernighausen import baernighausen_step
 from data_generators.json_io import load_json, resolve_output_path, write_jsonld_entries
 
 _GEN_DIR = Path(__file__).resolve().parent
@@ -82,15 +77,6 @@ def _parse_args():
         type=Path,
         default=_DATA_DIR / "maximal_subgroup_relations.json.gz",
         help=("Path to maximal_subgroup_relations.json.gz " "(falls back to .json if present)"),
-    )
-    parser.add_argument(
-        "--affine-normalizer-cosets",
-        type=Path,
-        default=_DATA_DIR / "affine_normalizer_cosets.json.gz",
-        help=(
-            "Path to affine_normalizer_cosets.json.gz; its coset representatives define "
-            "which maximal subgroups are listed as separate classes"
-        ),
     )
     parser.add_argument(
         "--output",
@@ -170,10 +156,6 @@ def main():
     print(f"Loading {args.relations} ...", flush=True)
     relations = load_json(args.relations)
 
-    print(f"Loading {args.affine_normalizer_cosets} ...", flush=True)
-    normalizer_generators = affine_normalizer_generators_from_cosets(load_json(args.affine_normalizer_cosets))
-    set_affine_normalizer_generators(normalizer_generators)
-
     from_filter = set(args.from_it)
     work = _ordered_pair_work(relations, from_filter)
     total = len(work)
@@ -191,11 +173,7 @@ def main():
         iterator = map(_process_from_it, work)
         pool = None
     else:
-        pool = mp.Pool(
-            processes=workers,
-            initializer=set_affine_normalizer_generators,
-            initargs=(normalizer_generators,),
-        )
+        pool = mp.Pool(processes=workers)
         iterator = pool.imap_unordered(_process_from_it, work)
 
     try:

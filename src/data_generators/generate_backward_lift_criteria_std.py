@@ -39,7 +39,7 @@ All Fraction values are serialized as exact strings.
 
 There is one criteria record per ``baernighausen_std`` record, in the same
 order within each ``(from_it, to_it)`` list.  Several records may share
-``(from_it, to_it, index)`` (one per class of maximal subgroups); nothing here
+``(from_it, to_it, index)`` (one per conjugacy class of maximal subgroups); nothing here
 depends on that triple being unique.  A ``conjugacy_class`` ordinal on the
 source record is copied so that the two tables can be joined on it.
 

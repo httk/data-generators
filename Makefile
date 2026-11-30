@@ -126,10 +126,10 @@ data/spacegroup_symbols.json.gz: src/data_generators/symbols_source.json
 data/maximal_subgroup_relations.json.gz: data/symmetry_basics.json.gz
 	cd data && $(RUN_MODULE) data_generators.generate_maximal_subgroup_relations
 
-$(BUILD_DATA_DIR)/baernighausen_std.json.gz: $(IT_EDITORIAL_TARGET) data/maximal_subgroup_relations.json.gz data/affine_normalizer_cosets.json.gz | $(BUILD_DATA_DIR)
+$(BUILD_DATA_DIR)/baernighausen_std.json.gz: $(IT_EDITORIAL_TARGET) data/maximal_subgroup_relations.json.gz | $(BUILD_DATA_DIR)
 	cd data && $(RUN_MODULE) data_generators.generate_baernighausen_std --output ../$(BUILD_DATA_DIR)/baernighausen_std.json.gz
 
-$(BUILD_DATA_DIR)/baernighausen_hall.json.gz: $(IT_EDITORIAL_TARGET) data/maximal_subgroup_relations.json.gz data/symmetry_basics.json.gz data/affine_normalizer_cosets.json.gz | $(BUILD_DATA_DIR)
+$(BUILD_DATA_DIR)/baernighausen_hall.json.gz: $(IT_EDITORIAL_TARGET) data/maximal_subgroup_relations.json.gz data/symmetry_basics.json.gz | $(BUILD_DATA_DIR)
 	cd data && $(RUN_MODULE) data_generators.generate_baernighausen_hall --output ../$(BUILD_DATA_DIR)/baernighausen_hall.json.gz
 
 $(BUILD_DATA_DIR)/backward_lift_criteria_std.json.gz: $(BUILD_DATA_DIR)/baernighausen_std.json.gz data/symmetry_basics.json.gz | $(BUILD_DATA_DIR)

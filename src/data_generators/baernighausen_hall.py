@@ -49,10 +49,10 @@ from .baernighausen import (
 from .json_io import load_symmetry_basics
 from .setting_conventions import conventional_cb_op_matrices
 
-# Subgroup-class metadata carried over unchanged from the standard-setting
+# Conjugacy-class metadata carried over unchanged from the standard-setting
 # record: a change of setting of G and H conjugates the whole configuration, so
 # class membership and class sizes are setting independent.
-_CLASS_FIELDS = ('conjugacy_class', 'n_conjugate_subgroups', 'n_equivalent_subgroups')
+_CLASS_FIELDS = ('conjugacy_class', 'n_conjugate_subgroups')
 
 # ---------------------------------------------------------------------------
 # Lazy-loaded symmetry_basics.json
@@ -190,11 +190,11 @@ def baernighausen_step_hall(from_hall_key, to_hall_key, indices=None):
 
     Returns
     -------
-    list of dict, one per standard-setting record (so one per class of
-    maximal subgroups and index), each with:
+    list of dict, one per standard-setting record (so one per conjugacy
+    class of maximal subgroups and index), each with:
         index                 : int
-        conjugacy_class, n_conjugate_subgroups, n_equivalent_subgroups
-                              : subgroup-class metadata, copied from the
+        conjugacy_class, n_conjugate_subgroups
+                              : conjugacy-class metadata, copied from the
                                 standard-setting record when present
         P                     : list[list[Fraction]]  — may be non-integer for
                                 non-standard settings; use float() to display

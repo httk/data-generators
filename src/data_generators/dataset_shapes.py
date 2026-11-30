@@ -154,25 +154,23 @@ BAERNIGHAUSEN_TRANSFORM: Schema = obj(
         "index": POSITIVE,
         "subgroup_type": SUBGROUP_TYPE,
         "k_subtype": K_SUBTYPE,
+        # Ordinal of the conjugacy class (under G) within (G, H, index); 1 is the ITA representative.
+        "conjugacy_class": POSITIVE,
+        # Number of subgroups in that conjugacy class.
+        "n_conjugate_subgroups": POSITIVE,
         "wyckoff_splitting": WYCKOFF_SPLITTING,
         "affine_transformation": AFFINE_PLAIN,
-    },
-    {
-        # Ordinal of the subgroup class within (G, H, index); 1 is the ITA representative.
-        "conjugacy_class": POSITIVE,
-        # Subgroups conjugate under G to the listed one, and size of the whole class.
-        "n_conjugate_subgroups": POSITIVE,
-        "n_equivalent_subgroups": POSITIVE,
-    },
+    }
 )
 
 CRITERIA_TRANSFORM: Schema = obj(
     {
         "index": POSITIVE,
+        # Joins the record to the Bärnighausen record of the same (G, H, index).
+        "conjugacy_class": POSITIVE,
         "criteria": CRITERIA,
         "affine_transformation": AFFINE_PLAIN,
-    },
-    {"conjugacy_class": POSITIVE},
+    }
 )
 
 

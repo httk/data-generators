@@ -47,7 +47,6 @@ FIELDS_WITHOUT_HTTK_DEFINITION: dict[str, set[str]] = {
     "baernighausen_std": {
         "baernighausen.transforms.conjugacy_class",
         "baernighausen.transforms.n_conjugate_subgroups",
-        "baernighausen.transforms.n_equivalent_subgroups",
     },
     "spacegroup_setting_transforms": {
         "aliases",
@@ -65,7 +64,6 @@ FIELDS_WITHOUT_HTTK_DEFINITION: dict[str, set[str]] = {
         "affine_normalizer.symops.coset_id",
         "baernighausen.transforms.conjugacy_class",
         "baernighausen.transforms.n_conjugate_subgroups",
-        "baernighausen.transforms.n_equivalent_subgroups",
         "euclidean_normalizer.index_in_normalizer",
         "euclidean_normalizer.n_space_group_centering_translations",
         "euclidean_normalizer.normalizer_translations",
@@ -87,7 +85,6 @@ FIELDS_WITHOUT_HTTK_DEFINITION: dict[str, set[str]] = {
         "backward_lift_criteria.transforms.conjugacy_class",
         "baernighausen.transforms.conjugacy_class",
         "baernighausen.transforms.n_conjugate_subgroups",
-        "baernighausen.transforms.n_equivalent_subgroups",
         "orthogonal_affine_normalizer.bounds.basis",
         "orthogonal_affine_normalizer.metric_filter",
         "orthogonal_affine_normalizer.n_coset_representatives_before_metric_filter",
