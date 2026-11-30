@@ -24,6 +24,7 @@ It also contains ``data.pointgroups`` as an ordered list.
 
 import argparse
 import hashlib
+import math
 import re
 from collections import defaultdict
 from fractions import Fraction
@@ -2707,9 +2708,6 @@ def _extract_symops_representative(sg):
     return _factorize_symops_by_offsets(_extract_symops(sg), _centering_offsets(sg))
 
 
-_GENERATOR_DEN = 12
-
-
 def _compute_generator_indices(sorted_ops) -> list[int]:
     """Return indices of a generating subset of *sorted_ops*.
 
@@ -2718,20 +2716,23 @@ def _compute_generator_indices(sorted_ops) -> list[int]:
     greedily in list order (an operation is added if the ones chosen so far
     do not generate it), so it generates the group but is not guaranteed to be
     of minimal size.
-    Uses exact integer arithmetic (rotations are integers, translations have
-    denominator 12) to avoid floating-point closure issues.
+    Uses exact integer arithmetic to avoid floating-point closure issues:
+    rotations are integer matrices and translations are taken over the common
+    denominator of the operations given (12 for cctbx's default, but nothing
+    here depends on that value).
     """
     n = len(sorted_ops)
     if n <= 1:
         return []
 
-    DEN = _GENERATOR_DEN
+    DEN = math.lcm(*(int(s.t().den()) for s in sorted_ops))
 
     def _to_int(s):
-        if s.r().den() != 1 or s.t().den() != DEN:
-            raise ValueError(f"Unexpected operation denominators {s.r().den()}, {s.t().den()} for {s.as_xyz()!r}")
+        if s.r().den() != 1:
+            raise ValueError(f"Unexpected rotation denominator {s.r().den()} for {s.as_xyz()!r}")
+        scale = DEN // int(s.t().den())
         r_int = tuple(s.r().num())
-        t_int = tuple(int(v) % DEN for v in s.t().num())
+        t_int = tuple(int(v) * scale % DEN for v in s.t().num())
         return r_int, t_int
 
     def _compose(a, b):
