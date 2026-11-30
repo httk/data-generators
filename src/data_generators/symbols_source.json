@@ -4877,7 +4877,7 @@
     "hm_symbol_short_std": "P 63/m c m",
     "hm_symbol_full": "P 63/m 2/c 2/m",
     "hm_symbol_full_std": "P 63/m 2/c 2/m",
-    "hm_symbol_extended": "P 63/m 2/c 2/m\n  21/b 21/a",
+    "hm_symbol_extended": "P 63/m 2/c 2/m\n  21/n 21/a",
     "inferred": false,
     "hm_entry": "P 63/m c m"
   },
