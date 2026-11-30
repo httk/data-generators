@@ -13,6 +13,8 @@ HTTK_SCHEMA_SOURCES := $(wildcard $(HTTK_SCHEMA_DEFS)/datasets/*.json \
 	$(HTTK_SCHEMA_DEFS)/properties/pointgroups/*.json \
 	$(HTTK_SCHEMA_DEFS)/properties/transformations/*.json \
 	$(HTTK_SCHEMA_DEFS)/properties/symmetry/*.json)
+# Not a JSON-LD dataset and not part of the published interface (see below).
+LEGACY_DATA_STEM := spgpinfo_sitesym_orbits_affine
 JSON_ARTIFACTS := \
 	data/symmetry_basics.json.gz \
 	data/spacegroup_symbols.json.gz \
@@ -66,6 +68,10 @@ schemas: check-submodule
 		name=$$(basename "$$f"); \
 		stem=$${name%.json.gz}; \
 		stem=$${stem%.json}; \
+		if [ "$$stem" = "$(LEGACY_DATA_STEM)" ]; then \
+			echo "Skipping legacy file without a schema: $$f"; \
+			continue; \
+		fi; \
 		$(RUN_MODULE) data_generators.jsonld_to_schema "$$f" \
 			--output "$(SCHEMA_DIR)/$$stem.schema.json" \
 			--schema-base https://schemas.httk.org/defs/v0.1; \

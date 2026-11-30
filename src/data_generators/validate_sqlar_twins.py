@@ -9,6 +9,8 @@ import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+from data_generators.dataset_shapes import LEGACY_UNVALIDATED_STEMS
+
 
 def _json_header(document: dict):
     return {key: value for key, value in document.items() if key not in {"data", "indicies"}}
@@ -94,7 +96,11 @@ def _parse_args():
 
 
 def _expected_pairs(data_dir: Path):
-    json_paths = {path.name.removesuffix(".json.gz"): path for path in data_dir.glob("*.json.gz")}
+    json_paths = {
+        path.name.removesuffix(".json.gz"): path
+        for path in data_dir.glob("*.json.gz")
+        if path.name.removesuffix(".json.gz") not in LEGACY_UNVALIDATED_STEMS
+    }
     sqlar_paths = {path.name.removesuffix(".sqlar"): path for path in data_dir.glob("*.sqlar")}
     if not json_paths:
         raise ValueError(f"No .json.gz datasets found in {data_dir}")

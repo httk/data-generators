@@ -1,21 +1,24 @@
 """
-Generate a JSON Schema for a JSON-LD tagged dataset file.
+Generate the JSON Schema for a published JSON-LD dataset file.
 
-The input file is expected to have:
+The schema has two layers, combined with ``allOf``:
 
-  - top-level JSON-LD/DCAT metadata fields
-  - a top-level "data" object containing domain payload fields
-  - JSON-LD @context entries that map payload fields to schema IRIs
+  - the strict, hand-written structural description of the dataset from
+    ``data_generators.dataset_shapes`` (closed records, required fields, exact
+    matrix shapes, closed vocabularies, collection sizes). This layer does not
+    depend on the file's content: the file only selects *which* registered
+    dataset is described, through its name.
+  - ``$ref``s to the httk-schemas definitions that the file's JSON-LD
+    ``@context`` maps its collections and fields to, so that the data also
+    agrees with the published property definitions.
+
+A file whose name is not registered in ``dataset_shapes.DATASET_SHAPES`` is
+rejected, because no strict description exists for it.
 
 Example:
 
-    python generate_dataset_schema.py symmetry_basics.json
-
-    python generate_dataset_schema.py symmetry_basics.json \
+    python -m data_generators.jsonld_to_schema data/symmetry_basics.json.gz \
         --output schemas/symmetry_basics.schema.json
-
-    python generate_dataset_schema.py symmetry_basics.json \
-        --schema-id https://schemas.example.com/v0.1/datasets/symmetry_basics.schema.json
 """
 
 from __future__ import annotations
@@ -28,8 +31,11 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from data_generators import dataset_shapes
+
 SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"
 DEFAULT_SCHEMA_BASE = "https://schemas.httk.org/defs/v0.1"
+DEFAULT_DEFS_DIR = Path(__file__).resolve().parents[2] / "dependencies" / "schemas" / "httk-schemas" / "defs" / "v0.1"
 
 REQUIRED_METADATA_FIELDS = [
     "@context",
@@ -45,6 +51,18 @@ REQUIRED_METADATA_FIELDS = [
     "prov:wasGeneratedBy",
     "data",
 ]
+
+
+class UnregisteredDatasetError(ValueError):
+    """The dataset has no strict description in ``dataset_shapes``."""
+
+
+def dataset_stem(path: Path | str) -> str:
+    name = Path(path).name
+    for suffix in (".json.gz", ".json"):
+        if name.endswith(suffix):
+            return name.removesuffix(suffix)
+    return Path(name).stem
 
 
 def is_iri(value: Any, schema_base: str) -> bool:
@@ -353,6 +371,7 @@ def metadata_properties() -> dict[str, Any]:
         },
         "prov:wasDerivedFrom": {
             "type": "array",
+            "minItems": 1,
             "items": {
                 "type": "object",
                 "required": ["@id", "schema:name"],
@@ -366,13 +385,52 @@ def metadata_properties() -> dict[str, Any]:
     }
 
 
+def collection_definition_refs(
+    data_context: Mapping[str, Any],
+    collections: tuple[str, ...],
+    schema_base: str,
+    defs_dir: Path | None,
+) -> dict[str, Any]:
+    """``$ref``s from each collection to the httk-schemas definitions that describe it.
+
+    Two definitions can apply to a collection: the dataset (entry-type)
+    definition its JSON-LD term points at, and a property definition named
+    after the collection itself (for example
+    ``properties/transformations/maximal_subgroup_relations``).
+    """
+    base = schema_base.rstrip("/")
+    properties: dict[str, Any] = {}
+    for name in collections:
+        refs: list[dict[str, Any]] = []
+        entry = context_entry(data_context, name, schema_base)
+        iri = entry.get("@id") if isinstance(entry, Mapping) else None
+        if isinstance(iri, str) and is_iri(iri, schema_base):
+            refs.append({"$ref": iri_to_schema_ref(iri)})
+            entrytype = iri.rstrip("/").rsplit("/", 1)[-1]
+            if defs_dir is not None and (defs_dir / "properties" / entrytype / f"{name}.json").is_file():
+                refs.append({"$ref": f"{base}/properties/{entrytype}/{name}.json"})
+        if refs:
+            properties[name] = {"allOf": refs} if len(refs) > 1 else refs[0]
+    return {"type": "object", "properties": properties}
+
+
 def build_schema_with_data_wrapper(
     dataset: Mapping[str, Any],
     schema_id: str,
     schema_base: str,
     allow_unknown_top_level_properties: bool,
     allow_unknown_payload_properties: bool,
+    stem: str | None = None,
+    defs_dir: Path | None = DEFAULT_DEFS_DIR,
 ) -> dict[str, Any]:
+    """Build the dataset schema.
+
+    With ``stem`` naming a dataset registered in ``dataset_shapes``, ``data`` and
+    ``indicies`` are described by the strict hand-written shapes and the header
+    must carry full provenance. Without ``stem`` only the header and whatever
+    the JSON-LD context implies are described; that mode exists for header
+    checks of ad-hoc documents and is not a release gate.
+    """
     root_context = dataset.get("@context")
     payload = dataset.get("data")
     indicies = dataset.get("indicies")
@@ -385,23 +443,39 @@ def build_schema_with_data_wrapper(
 
     properties = metadata_properties()
     data_context = payload_context(root_context)
-    properties["data"] = build_data_schema(
-        root_context=data_context,
-        payload=payload,
-        schema_base=schema_base,
-        allow_unknown_payload_properties=allow_unknown_payload_properties,
-    )
     required_fields = list(REQUIRED_METADATA_FIELDS)
-    if indicies is not None:
-        if not isinstance(indicies, Mapping):
-            raise ValueError("Top-level 'indicies' must be an object when present.")
-        properties["indicies"] = build_indicies_schema(
-            root_context=root_context,
-            indicies=indicies,
+    if stem is not None:
+        if stem not in dataset_shapes.DATASET_SHAPES:
+            raise UnregisteredDatasetError(
+                f"dataset {stem!r} has no strict description; register it in "
+                "data_generators/dataset_shapes.py (DATASET_SHAPES and COLLECTION_SHAPES)"
+            )
+        collections, _ = dataset_shapes.DATASET_SHAPES[stem]
+        properties["data"] = {
+            "allOf": [
+                dataset_shapes.data_schema(stem),
+                collection_definition_refs(data_context, collections, schema_base, defs_dir),
+            ]
+        }
+        properties["indicies"] = dataset_shapes.indicies_schema(stem)
+        required_fields += ["indicies", "prov:wasDerivedFrom"]
+    else:
+        properties["data"] = build_data_schema(
+            root_context=data_context,
+            payload=payload,
             schema_base=schema_base,
             allow_unknown_payload_properties=allow_unknown_payload_properties,
         )
-        required_fields.append("indicies")
+        if indicies is not None:
+            if not isinstance(indicies, Mapping):
+                raise ValueError("Top-level 'indicies' must be an object when present.")
+            properties["indicies"] = build_indicies_schema(
+                root_context=root_context,
+                indicies=indicies,
+                schema_base=schema_base,
+                allow_unknown_payload_properties=allow_unknown_payload_properties,
+            )
+            required_fields.append("indicies")
 
     schema: dict[str, Any] = {
         "$schema": SCHEMA_DIALECT,
@@ -422,21 +496,25 @@ def build_schema_with_data_wrapper(
             },
             "softwareAgent": {
                 "type": "object",
+                # ``softwareVersion`` (git describe) is absent when the data is
+                # generated outside a git checkout; the source fingerprint in
+                # ``schema:identifier`` is always present.
                 "required": [
                     "@type",
                     "@id",
                     "name",
                     "version",
-                    "softwareVersion",
+                    "schema:identifier",
+                    "schema:softwareRequirements",
                 ],
                 "properties": {
                     "@type": {"const": "prov:SoftwareAgent"},
                     "@id": {"type": "string", "format": "uri"},
-                    "name": {"type": "string"},
-                    "version": {"type": "string"},
-                    "softwareVersion": {"type": "string"},
+                    "name": {"type": "string", "minLength": 1},
+                    "version": {"type": "string", "minLength": 1},
+                    "softwareVersion": {"type": "string", "minLength": 1},
                     "schema:identifier": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
-                    "schema:softwareRequirements": {"type": "string"},
+                    "schema:softwareRequirements": {"type": "string", "minLength": 1},
                 },
                 "unevaluatedProperties": False,
             },
@@ -507,7 +585,7 @@ def write_json(path: Path, value: Any, *, indent: int) -> None:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        prog="generate-dataset-schema",
+        prog="python -m data_generators.jsonld_to_schema",
         description=(
             "Generate a JSON Schema for a JSON-LD dataset file " "with top-level metadata and a top-level data object."
         ),
@@ -555,6 +633,22 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
 
     parser.add_argument(
+        "--defs-dir",
+        type=Path,
+        default=DEFAULT_DEFS_DIR,
+        help="Checked-out httk-schemas definitions (defs/v0.1), used to find per-collection property definitions.",
+    )
+
+    parser.add_argument(
+        "--allow-unregistered-dataset",
+        action="store_true",
+        help=(
+            "Describe a dataset that is not registered in dataset_shapes from its JSON-LD context only. "
+            "Such a schema is not a release gate."
+        ),
+    )
+
+    parser.add_argument(
         "--indent",
         type=int,
         default=2,
@@ -585,12 +679,17 @@ def main(argv: list[str] | None = None) -> int:
         if not isinstance(dataset, Mapping):
             raise TypeError("Input JSON root must be an object.")
 
+        stem: str | None = dataset_stem(input_path)
+        if stem not in dataset_shapes.DATASET_SHAPES and args.allow_unregistered_dataset:
+            stem = None
         schema = build_schema_with_data_wrapper(
             dataset=dataset,
             schema_id=schema_id,
             schema_base=schema_base,
             allow_unknown_top_level_properties=args.allow_unknown_top_level_properties,
             allow_unknown_payload_properties=args.allow_unknown_payload_properties,
+            stem=stem,
+            defs_dir=args.defs_dir,
         )
 
         if args.dry_run:
@@ -601,8 +700,8 @@ def main(argv: list[str] | None = None) -> int:
 
         return 0
 
-    except ValueError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+    except (TypeError, ValueError) as exc:
+        print(f"error: {input_path}: {exc}", file=sys.stderr)
         return 1
 
 
