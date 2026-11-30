@@ -322,8 +322,10 @@ def main():
             pair = (int(from_ita), int(relation["it_number"]))
             _G_valid_ita_indices.setdefault(pair, set()).add(int(relation["index"]))
     valid_ita_pairs = frozenset(_G_valid_ita_indices)
+    # Sorted, so that the order of subgroup settings inside each row does not
+    # depend on set iteration order.
     valid_to_itas_by_from_ita = {}
-    for from_ita, to_ita in valid_ita_pairs:
+    for from_ita, to_ita in sorted(valid_ita_pairs):
         valid_to_itas_by_from_ita.setdefault(from_ita, []).append(to_ita)
 
     print(f"Loading {args.affine_normalizer_cosets} ...", flush=True)
@@ -387,6 +389,10 @@ def main():
                 f"  [{processed_halls:3d}/{n}]  ITA-group {i:3d}/{n_ita:3d}" f"  stored={stored}  ETA {eta:.0f}s",
                 flush=True,
             )
+
+    # Workers finish in an arbitrary order; store rows in the order of the
+    # Hall settings in symmetry_basics so the file is reproducible.
+    output = {hall_key: output[hall_key] for hall_key in hall_keys if hall_key in output}
 
     print(f"\nWriting {out_path} ...", flush=True)
     write_jsonld_entries(
