@@ -36,3 +36,37 @@ def test_extended_symbols_of_the_6_mmm_groups_name_the_additional_glide_planes()
         lines = rows[setting]["hm_symbol_extended"].splitlines()
         assert lines[0] == first_line
         assert lines[1].split() == second_line
+
+
+def test_inferred_flag_is_published_for_the_synthesized_settings() -> None:
+    """``spacegroup_symbols`` rows say whether their symbols were synthesized."""
+    from data_generators import dataset_shapes
+    from data_generators.generate_symbols import _build_items
+
+    rows = json.loads(SYMBOLS_SOURCE.read_text(encoding="utf-8"))
+    items = _build_items(rows)
+    assert all(isinstance(item["inferred"], bool) for item in items)
+    inferred = sorted(str(item["setting_it_nc"]) for item in items if item["inferred"])
+    assert len(items) == 527
+    assert len(inferred) == 40
+    origin_choice_1 = [label for label in inferred if label.split(":")[1].startswith("1")]
+    rhombohedral_axes = [label for label in inferred if label.endswith(":R")]
+    collapsed = [label for label in inferred if label in {"68:2-cba", "68:2a-cb", "68:2ba-c"}]
+    assert (len(origin_choice_1), len(rhombohedral_axes), len(collapsed)) == (30, 7, 3)
+    # Standard settings are never synthesized.
+    by_label = {str(item["setting_it_nc"]): item for item in items}
+    for label in ("14:b1", "62", "68:2", "141:2", "146:H", "227:2"):
+        assert by_label[label]["inferred"] is False
+    shape, _count = dataset_shapes.COLLECTION_SHAPES["spacegroup_symbols"]
+    assert "inferred" in shape["required"]
+
+
+def test_inferred_flag_must_be_a_boolean() -> None:
+    import pytest
+
+    from data_generators.generate_symbols import _build_items
+
+    rows = json.loads(SYMBOLS_SOURCE.read_text(encoding="utf-8"))
+    del rows[0]["inferred"]
+    with pytest.raises(TypeError):
+        _build_items(rows)

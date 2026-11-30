@@ -496,6 +496,7 @@ SPACEGROUP_SYMBOLS: Schema = obj(
         "hm_short": NONEMPTY,
         "hm_full": NONEMPTY,
         "hm_extended": NONEMPTY,
+        "inferred": BOOLEAN,
     },
     {
         "hm_extended_old": NONEMPTY,

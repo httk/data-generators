@@ -55,6 +55,9 @@ FIELDS_WITHOUT_HTTK_DEFINITION: dict[str, set[str]] = {
         "aliases",
         "transform_convention",
     },
+    "spacegroup_symbols": {
+        "inferred",
+    },
     "spacegroups": {
         "setting_alias_wyckoff_letters",
     },

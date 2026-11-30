@@ -1,4 +1,13 @@
-"""generate_symbols.py"""
+"""Generate ``spacegroup_symbols.json.gz`` from ``symbols_source.json``.
+
+Each public row describes one cctbx/ITA Hall setting.  Besides the Hall and
+Hermann-Mauguin fields, a row carries ``inferred``: true when the symbol
+table (ITA Table 1.5.4.4) has no row of its own for this exact setting, so
+that the symbols were synthesized from a sibling setting of the same
+space-group type: origin choice 1 where the standard setting uses origin
+choice 2, rhombohedral axes, and Hall settings that the table collapses into
+one row.
+"""
 
 from __future__ import annotations
 
@@ -99,6 +108,14 @@ def _optional_raw_hm_value(row: dict, new_key: str, legacy_key: str) -> str | No
     return text or None
 
 
+def _raw_inferred(row: dict) -> bool:
+    """The ``inferred`` flag of a ``symbols_source.json`` row (every row has one)."""
+    value = row.get("inferred")
+    if not isinstance(value, bool):
+        raise TypeError(f"inferred must be a boolean in raw row: {row!r}")
+    return value
+
+
 def _first_nonempty_line(text: str | None) -> str | None:
     if not text:
         return None
@@ -129,6 +146,7 @@ def _build_items(raw_rows: list[dict]) -> list[dict[str, object]]:
             "hm_short": _raw_hm_value(row, "hm_symbol_short", "hm_short"),
             "hm_full": _raw_hm_value(row, "hm_symbol_full", "hm_full"),
             "hm_extended": _raw_hm_value(row, "hm_symbol_extended", "hm_extended"),
+            "inferred": _raw_inferred(row),
         }
         hm_entry_aliases = row.get("hm_entry_aliases")
         if hm_entry_aliases is not None:

@@ -478,9 +478,16 @@ Compact symbol table transcribed from the International Tables symbol listings
   `setting_it_nc_aliases`; 530 keys).
 
 Record fields: `setting_it_nc`, `hall_entry`, `hall`, `it_number`,
-`hm_entry`, `hm_short`, `hm_full`, `hm_extended`, and optionally
+`hm_entry`, `hm_short`, `hm_full`, `hm_extended`, `inferred`, and optionally
 `hm_entry_aliases`, `setting_it_nc_aliases`, `hm_short_old`, `hm_full_old` and `hm_extended_old` (the
 symbols used before the e-glide notation was introduced).
+
+`inferred` is true for the 40 settings that have no row of their own in the
+symbol table, so that their symbols were synthesized from a sibling setting of
+the same space-group type rather than transcribed: origin choice 1 of the
+groups whose standard setting is origin choice 2, the rhombohedral-axes
+settings, and settings that the table collapses into one row (three settings
+of No. 68).
 
 ### `data/maximal_subgroup_relations.json.gz`
 
