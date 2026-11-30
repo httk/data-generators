@@ -347,6 +347,45 @@ The transformation of class 1 is taken from
 derived from or verified against an explicitly constructed subgroup. Details
 are in `src/data_generators/baernighausen.md`.
 
+### `data/backward_lift_criteria_std.json.gz`
+
+Linear conditions for lifting occupied Wyckoff positions of a subgroup back to
+the supergroup along a `baernighausen_std` transform.
+
+- Collection `backward_lift_criteria_std`: 230 records. Index
+  `index_it_number_to_backward_lift_criteria_std`.
+
+Record fields: `it_number` and `backward_lift_criteria`, a list of target
+groups (`target_it_number`, `transforms`). Each transform has `index`,
+`affine_transformation` (the `baernighausen_std` transform the criteria belong
+to) and `criteria`: one record per parent Wyckoff position (`parent`) with
+`constraints`. A constraint is a congruence `Σ_i c_i·q_i ≡ t (mod 1)` over the
+representative coordinates `q_i` of child orbits: `roles` names the child
+orbits (by `letter` and by `index`, the 0-based ordinal among the splits with
+that letter in the corresponding `wyckoff_splitting` entry), `coeffs` holds
+one row vector `c_i` per role, and `target` holds `t`. An empty `constraints` list means that
+membership of the child branches is the only condition.
+
+How to use the constraints. The rows are equations on particular points of the
+subgroup orbits (the images of the parent representative under the split
+maps), not on arbitrary representatives. To test whether a set of orbits of H
+is the split of one orbit of G at parent letter L:
+
+1. Take the ordered roles of L from the `wyckoff_splitting` of the same
+   transform; role (letter, k) is the k-th split with that child letter.
+2. For each orbit, form its branch representatives: every point g·x, with g
+   running over all symmetry operations of H including centring translations,
+   that lies on the `first_orbit` manifold of the child letter modulo integer
+   translations.
+3. Accept if and only if some assignment of the orbits to the roles (any
+   bijection among orbits and roles of the same letter) and some choice of one
+   branch representative per role satisfies every row modulo 1.
+
+Evaluating the rows on one arbitrary representative per orbit rejects true
+lifts. A reference implementation is in
+`data_generators.backward_lift_criteria` (`branch_representatives`,
+`find_lift_assignment`).
+
 ### `data/isomorphic_subgroups_std.json.gz`
 
 Isomorphic subgroups (same space-group type) of bounded index, in standard

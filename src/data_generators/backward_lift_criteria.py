@@ -11,14 +11,48 @@ where ``x_i`` is the full 3D representative coordinate for one subgroup role.
 Elimination uses the saturated integer annihilator of the full coordinate
 image. Only integer coefficients define equations on coordinates modulo the
 lattice. Equations intrinsic to the subgroup representative manifolds are
-omitted after elimination; representative conventions must agree exactly.
+omitted after elimination.
+
+Consumer contract
+-----------------
+The rows are exact, but they are equations on *particular* points of the
+subgroup orbits, namely the images of the parent representative under the
+split maps of the corresponding ``baernighausen`` record.  An orbit of the
+subgroup H usually has several points on the published ``first_orbit`` branch
+of its Wyckoff position (images under site-symmetry-normalizing operations and
+under centring translations), and nothing but the rows themselves tells which
+of them the split map produces.  No linear rule can: the set of acceptable
+representative tuples is a finite union of cosets, not a single coset.
+
+A consumer that holds a set of H orbits and wants to know whether they are the
+split of one G orbit at parent Wyckoff letter L must therefore:
+
+1. take the ordered roles of L from the ``wyckoff_splitting`` of the same
+   transform: role ``(letter, k)`` is the k-th piece with that child letter;
+2. for every orbit compute its *branch representatives*: all points ``g x``
+   (``g`` running over every symmetry operation of H, centring translations
+   included) that lie on the child letter's ``first_orbit`` manifold modulo
+   integer translations (:func:`branch_representatives`);
+3. accept if and only if some assignment of the orbits to the roles (any
+   bijection between the orbits of one letter and the roles of that letter)
+   and some choice of one branch representative per role satisfies every row
+   (:func:`find_lift_assignment`).
+
+An empty row list means that the split is unconstrained: every set of orbits
+with the right letters is a lift.  With this procedure the criteria are both
+necessary and sufficient for generic and special parameter values alike;
+evaluating the rows on one arbitrary representative per orbit rejects true
+lifts.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from fractions import Fraction
+from itertools import product
+from math import lcm
 from typing import Any, cast
 
 from data_generators.integer_lattice import integer_kernel
@@ -533,6 +567,159 @@ def generate_backward_criteria_for_transform(
         )
 
     return criteria
+
+
+Point = tuple[Fraction, Fraction, Fraction]
+ExactOp = tuple[Sequence[Sequence[Fraction]], Sequence[Fraction]]
+
+
+def _branch_projector(orbit: ParametricOrbit) -> list[list[Fraction]]:
+    """Return the projector ``A D`` onto the direction space of a representative manifold."""
+    return [
+        [
+            sum((orbit.matrix[i][k] * orbit.decode_matrix[k][j] for k in range(orbit.n_params)), start=Fraction(0))
+            for j in range(3)
+        ]
+        for i in range(3)
+    ]
+
+
+def is_on_branch(point: Sequence[Fraction], first_orbit: str) -> bool:
+    """Whether ``point`` lies on the ``first_orbit`` manifold modulo integer translations.
+
+    The manifold is ``{A u + d}``.  With the projector ``Pi = A D`` the point
+    ``x + z`` is on it exactly when ``(I - Pi)(x + z - d) = 0``; this condition
+    is periodic in the integer shift ``z`` with the denominator of ``Pi``.
+    """
+    orbit = build_parametric_orbit(first_orbit)
+    projector = _branch_projector(orbit)
+    residual = [[Fraction(int(i == j)) - projector[i][j] for j in range(3)] for i in range(3)]
+    period = lcm(*(value.denominator for row in residual for value in row))
+    base = [Fraction(point[i]) - orbit.offset[i] for i in range(3)]
+    for shift in product(range(period), repeat=3):
+        moved = [base[i] + shift[i] for i in range(3)]
+        delta = [sum((residual[i][j] * moved[j] for j in range(3)), start=Fraction(0)) for i in range(3)]
+        if all(value.denominator == 1 for value in delta):
+            return True
+    return False
+
+
+def branch_representatives(point: Sequence[Fraction], first_orbit: str, symops: Iterable[ExactOp]) -> list[Point]:
+    """Return the points of the orbit of ``point`` that lie on the ``first_orbit`` branch.
+
+    ``symops`` must hold every operation of the space group modulo integer
+    translations, centring translations included, as exact ``(matrix, vector)``
+    pairs.  The result is reduced modulo 1 and sorted; it is what step 2 of the
+    consumer contract in the module docstring asks for.
+    """
+    found: set[Point] = set()
+    for matrix, vector in symops:
+        image = cast(
+            Point,
+            tuple(
+                (sum((Fraction(matrix[i][j]) * Fraction(point[j]) for j in range(3)), start=Fraction(0)) + vector[i])
+                % 1
+                for i in range(3)
+            ),
+        )
+        if image not in found and is_on_branch(image, first_orbit):
+            found.add(image)
+    return sorted(found)
+
+
+def criteria_row_holds(row: dict, role_points: dict[tuple[str, int], Sequence[Fraction]]) -> bool:
+    """Evaluate one stored row on a concrete representative per role."""
+    total = Fraction(0)
+    for (label, role_id), coeff in zip(row["roles"], row["coeffs"]):
+        point = role_points[(label, int(role_id))]
+        total += sum((Fraction(coeff[0][j]) * Fraction(point[j]) for j in range(3)), start=Fraction(0))
+    return (total - Fraction(row["target"][0])) % 1 == 0
+
+
+def find_lift_assignment(
+    rows: Sequence[dict],
+    roles: Sequence[tuple[str, int]],
+    orbit_representatives: dict[str, Sequence[Sequence[Sequence[Fraction]]]],
+) -> dict[tuple[str, int], tuple[int, Point]] | None:
+    """Search for a role assignment and representative choice satisfying every row.
+
+    Parameters
+    ----------
+    rows:
+        The stored criteria of one parent Wyckoff letter.
+    roles:
+        The ordered roles ``(child_letter, role_id)`` of that parent letter.
+    orbit_representatives:
+        For every child letter, one entry per candidate orbit, each entry being
+        the list returned by :func:`branch_representatives` for that orbit.
+        The number of orbits per letter must equal the number of roles with
+        that letter.
+
+    Returns a map ``role -> (orbit index within its letter, representative)``
+    for the first solution found, or ``None`` if the orbits are not a lift.
+    """
+    roles = [(label, int(role_id)) for label, role_id in roles]
+    needed: dict[str, int] = {}
+    for label, _role_id in roles:
+        needed[label] = needed.get(label, 0) + 1
+    if {label: len(orbits) for label, orbits in orbit_representatives.items() if orbits} != needed:
+        return None
+
+    row_roles = [{(label, int(role_id)) for label, role_id in row["roles"]} for row in rows]
+    for members in row_roles:
+        if not members <= set(roles):
+            raise ValueError(f"Criteria row refers to roles {sorted(members - set(roles))!r} absent from the splitting")
+    # Assign the roles in an order that makes rows testable as early as
+    # possible; a row is checked as soon as its last role has been assigned.
+    ordered: list[tuple[str, int]] = []
+    remaining = list(roles)
+    while remaining:
+        done = set(ordered)
+        best = max(remaining, key=lambda role: sum(1 for m in row_roles if role in m and m - {role} <= done))
+        ordered.append(best)
+        remaining.remove(best)
+    roles = ordered
+    position = {role: index for index, role in enumerate(roles)}
+    rows_by_last: list[list[dict]] = [[] for _ in roles]
+    for row, members in zip(rows, row_roles):
+        rows_by_last[max(position[role] for role in members)].append(row)
+
+    chosen: dict[tuple[str, int], tuple[int, Point]] = {}
+    points: dict[tuple[str, int], Sequence[Fraction]] = {}
+    used: dict[str, set[int]] = {label: set() for label in needed}
+
+    def assign(index: int) -> bool:
+        if index == len(roles):
+            return True
+        role = roles[index]
+        label = role[0]
+        for orbit_index, representatives in enumerate(orbit_representatives[label]):
+            if orbit_index in used[label]:
+                continue
+            used[label].add(orbit_index)
+            for representative in representatives:
+                points[role] = representative
+                if all(criteria_row_holds(row, points) for row in rows_by_last[index]):
+                    chosen[role] = (orbit_index, cast(Point, tuple(Fraction(v) for v in representative)))
+                    if assign(index + 1):
+                        return True
+            points.pop(role, None)
+            chosen.pop(role, None)
+            used[label].discard(orbit_index)
+        return False
+
+    return dict(chosen) if assign(0) else None
+
+
+def splitting_roles(split_pieces: Sequence[Sequence[Any]]) -> list[tuple[str, int]]:
+    """Return the ordered roles ``(child_letter, role_id)`` of one parent's split pieces."""
+    counts: dict[str, int] = {}
+    roles = []
+    for piece in split_pieces:
+        label = piece[0]
+        roles.append((label, counts.get(label, 0)))
+        counts[label] = counts.get(label, 0) + 1
+    return roles
 
 
 def convert_for_json(obj):
