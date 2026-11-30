@@ -303,7 +303,9 @@ def _add_inequality(state, alpha, beta, sense, periods):
         row, bound = tuple(-a for a in alpha), beta
     else:
         row, bound = tuple(alpha), -beta
-    out = state + [(row, bound, sense in ("gt", "lt"))]
+    # A cut varying along the branch must admit an open set of parameters.
+    # A cut containing the whole branch retains its original boundary rule.
+    out = state + [(row, bound, sense in ("gt", "lt") or any(alpha))]
     return out if _feasible(out, periods) else None
 
 
@@ -345,7 +347,7 @@ def _branch_states(expr, desired_truth, state, matrix, offset, periods):
 def first_orbit_can_hit_asu(first_orbit: str, direct_space_asu: dict, tol: float = 1e-9) -> bool:
     """Test exact branch feasibility; ``tol`` is retained for caller compatibility.
 
-    :return: Whether a lattice translate of the branch intersects the ASU.
+    :return: Whether a lattice translate intersects the ASU on an open set of branch parameters.
     """
     direct_space_asu = asu_as_cctbx_recursive_data(direct_space_asu)
     matrix, offset = _first_orbit_linear_forms(first_orbit)
@@ -363,7 +365,7 @@ def first_orbit_can_hit_asu(first_orbit: str, direct_space_asu: dict, tol: float
 
 
 def first_orbit_index_hitting_asu(orbit_xyz: list[str], direct_space_asu: dict, tol: float = 1e-9) -> int | None:
-    """Return the first orbit branch with a nonempty exact ASU intersection."""
+    """Return the first orbit branch with a generic exact ASU intersection."""
     for idx, first_orbit in enumerate(orbit_xyz):
         if first_orbit_can_hit_asu(first_orbit, direct_space_asu, tol=tol):
             return idx

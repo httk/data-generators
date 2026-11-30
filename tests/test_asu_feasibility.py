@@ -162,3 +162,42 @@ def test_every_wyckoff_orbit_reaches_asus_outside_the_unit_cube():
             )
             positions += 1
     assert positions > 1000
+
+
+def test_body_centred_cubic_48i_requires_a_generic_point():
+    info = sgtbx.space_group_info(number=229)
+    asu = cctbx_recursive_asu_data(info)
+    assert not first_orbit_can_hit_asu('1/4,y,1/2-y', asu)
+    assert first_orbit_can_hit_asu('1/2-y,1/4,y', asu)
+    assert info.direct_space_asu().is_inside((3 / 8, 1 / 4, 1 / 8))
+
+
+def test_branch_lying_wholly_on_a_face_follows_the_boundary_rule_of_that_face():
+    # 0 <= x <= 1/2 (both faces included), 0 <= y < 1/2 (upper face excluded), 0 <= z <= 1/2.
+    data = {
+        'shape_only_cuts': [],
+        'cuts': [
+            cut([1, 0, 0]),
+            cut([-1, 0, 0], Fraction(1, 2)),
+            cut([0, 1, 0]),
+            cut([0, -1, 0], Fraction(1, 2), inclusive=False),
+            cut([0, 0, 1]),
+            cut([0, 0, -1], Fraction(1, 2)),
+        ],
+    }
+    # Wholly inside an included face: generic within that face.
+    assert first_orbit_can_hit_asu('0,y,z', data)
+    assert first_orbit_can_hit_asu('x,0,0', data)
+    assert first_orbit_can_hit_asu('0,0,0', data)
+    assert first_orbit_can_hit_asu('1/2,y,1/2', data)
+    # Wholly inside an excluded face.
+    assert not first_orbit_can_hit_asu('x,1/2,z', data)
+    assert not first_orbit_can_hit_asu('0,1/2,0', data)
+    # Meeting the box in single points only: x = -y >= 0 and y >= 0 leave y = 0 (and lattice translates of it).
+    assert not first_orbit_can_hit_asu('-y,y,0', data)
+    assert first_orbit_can_hit_asu('y,y,0', data)
+    # The mmm ASU has only included faces; axes and planes of Pmmm lie wholly on them.
+    info = sgtbx.space_group_info(number=47)
+    asu = cctbx_recursive_asu_data(info)
+    for branch in ('0,0,0', 'x,0,0', '1/2,y,1/2', 'x,y,0', 'x,1/2,z'):
+        assert first_orbit_can_hit_asu(branch, asu), branch
