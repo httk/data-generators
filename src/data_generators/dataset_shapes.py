@@ -9,8 +9,11 @@ happens to contain.
 
 ``jsonld_to_schema`` turns these descriptions into the JSON Schemas under
 ``schemas/``, ``validate_dataset_schemas`` runs :func:`check_index_integrity`
-on top of them, and ``tests/test_jsonld_context.py`` uses the same descriptions
-to check which emitted fields have httk property definitions.
+on top of them, and ``json_io`` derives the JSON-LD context of every file from
+them (a field declared here gets its term, and the form that keeps its value
+through JSON-LD expansion and compaction, without further work).
+``tests/test_jsonld_context.py`` uses the same descriptions to check the round
+trip and to list the fields that have no httk property definition yet.
 
 Adding a field to a generator
 -----------------------------

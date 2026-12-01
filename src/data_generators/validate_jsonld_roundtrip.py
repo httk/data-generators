@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+"""Check that generated JSON-LD files survive expansion and compaction.
+
+A file passes when expanding it and compacting the result with the file's own
+context gives the file back::
+
+    pyld.jsonld.compact(pyld.jsonld.expand(document), document["@context"]) == document
+
+"Equal" is meant strictly: the same keys with the same values at every level,
+arrays of the same length in the same order, ``null`` and empty arrays kept,
+and no change of type (``1`` is not ``true`` and not ``"1"``). The one thing
+not compared is the order of the keys of an object, which carries no meaning
+in JSON and which a JSON-LD processor is free to change.
+
+A file that passes loses nothing when it is read as JSON-LD: every value has a
+term in the context, and every array, record and ``null`` has a form that a
+processor keeps. Row order inside a collection is kept by the processor too,
+but note that RDF itself has no order for the members of a collection; the
+positions stored under ``indicies`` refer to the order in the file.
+
+By default a deterministic sample is checked, because a complete pass over the
+large files takes many minutes (pyld needs about a millisecond per value). The
+header, the context and ``indicies`` are always checked in full. Of every
+collection a number of records is taken (``--records``), and inside a record
+every array longer than that is cut down in the same way; the keyed maps of
+the intermediate ``build-data`` files are cut down to a selection of their
+keys. A selection holds evenly spaced entries, the first and the last one, and
+the first entry of every distinct combination of fields, so each shape that
+occurs is exercised, including empty and single-entry arrays. The contexts are
+derived from the declared shapes and not from the values, which is why a
+sample is a meaningful check. ``--full`` checks every value.
+"""
+
+from __future__ import annotations
+
+import argparse
+import gzip
+import json
+import sys
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+from typing import Any
+
+from pyld import jsonld
+
+from data_generators import dataset_shapes
+
+ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_DIRECTORIES = (ROOT / "data", ROOT / "build-data")
+DEFAULT_RECORDS = 12
+# No record has this many fields; a larger object is a map keyed by identifiers.
+MAX_KEYS = 100
+
+
+def differences(original: Any, other: Any, path: str = "$", limit: int = 10) -> list[str]:
+    """Describe where ``other`` differs from ``original`` (at most ``limit`` places)."""
+    found: list[str] = []
+    _differences(original, other, path, found, limit)
+    return found
+
+
+def _brief(value: Any) -> str:
+    text = json.dumps(value, ensure_ascii=False)
+    return text if len(text) <= 70 else text[:67] + "..."
+
+
+def _differences(original: Any, other: Any, path: str, found: list[str], limit: int) -> None:
+    if len(found) >= limit:
+        return
+    if isinstance(original, dict) and isinstance(other, dict):
+        for key, value in original.items():
+            if key not in other:
+                found.append(f"{path}.{key}: lost (was {_brief(value)})")
+            else:
+                _differences(value, other[key], f"{path}.{key}", found, limit)
+            if len(found) >= limit:
+                return
+        for key, value in other.items():
+            if key not in original:
+                found.append(f"{path}.{key}: appeared ({_brief(value)})")
+                if len(found) >= limit:
+                    return
+    elif isinstance(original, list) and isinstance(other, list):
+        if len(original) != len(other):
+            found.append(f"{path}: array of {len(original)} became array of {len(other)}")
+            return
+        for position, (left, right) in enumerate(zip(original, other, strict=True)):
+            _differences(left, right, f"{path}[{position}]", found, limit)
+            if len(found) >= limit:
+                return
+    elif type(original) is not type(other) or original != other:
+        found.append(f"{path}: {_brief(original)} became {_brief(other)}")
+
+
+def roundtrip(document: dict) -> Any:
+    """Expand ``document`` and compact it again with its own context."""
+    return jsonld.compact(jsonld.expand(document), document["@context"])
+
+
+def sample_positions(rows: list, count: int) -> list[int]:
+    """Deterministic sample of row positions: spread evenly, plus one row per field combination."""
+    if count <= 0 or len(rows) <= count:
+        return list(range(len(rows)))
+    chosen = {round(step * (len(rows) - 1) / (count - 1)) for step in range(count)} if count > 1 else {0}
+    seen: set[frozenset[str]] = set()
+    for position, row in enumerate(rows):
+        fields = frozenset(row) if isinstance(row, dict) else frozenset()
+        if fields not in seen:
+            seen.add(fields)
+            chosen.add(position)
+    return sorted(chosen)
+
+
+def thinned(value: Any, count: int) -> Any:
+    """Copy of ``value`` in which every array or keyed map longer than allowed is cut to a sample."""
+    if isinstance(value, list):
+        if len(value) > count:
+            value = [value[position] for position in sample_positions(value, count)]
+        return [thinned(item, count) for item in value]
+    if isinstance(value, dict):
+        keys = list(value)
+        if len(keys) > MAX_KEYS:
+            # More keys than any record has fields: a map keyed by identifiers.
+            keys = [keys[position] for position in sample_positions(keys, count)]
+        return {key: thinned(value[key], count) for key in keys}
+    return value
+
+
+def sampled(document: dict, count: int) -> dict:
+    """Copy of ``document`` whose ``data`` is cut down to a sample (``count`` <= 0: unchanged)."""
+    data = document.get("data")
+    if count <= 0 or not isinstance(data, dict):
+        return document
+    return {**document, "data": {name: thinned(rows, count) for name, rows in data.items()}}
+
+
+def check_document(document: Any, records: int = 0) -> list[str]:
+    """Return the round-trip differences of ``document``; ``records`` > 0 checks a sample of ``data``."""
+    if not isinstance(document, dict) or "@context" not in document:
+        return ["not a JSON-LD document (no '@context')"]
+    subject = sampled(document, records)
+    try:
+        return differences(subject, roundtrip(subject))
+    except jsonld.JsonLdError as exc:
+        return [f"JSON-LD processing failed: {exc}"]
+
+
+def _load(path: Path) -> Any:
+    opener = gzip.open if path.name.endswith(".gz") else open
+    with opener(path, "rt", encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def _stem(path: Path) -> str:
+    return path.name.removesuffix(".gz").removesuffix(".json")
+
+
+def _check_path(job: tuple[str, int]) -> tuple[str, list[str]]:
+    path_text, records = job
+    return path_text, check_document(_load(Path(path_text)), records)
+
+
+def _parse_args():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("paths", nargs="*", type=Path, help="JSON-LD files (default: data/ and build-data/)")
+    parser.add_argument("--directory", action="append", type=Path, help="Check every *.json(.gz) file in here")
+    parser.add_argument(
+        "--records",
+        type=int,
+        default=DEFAULT_RECORDS,
+        help=f"Records checked per collection and entries per long array (default {DEFAULT_RECORDS})",
+    )
+    parser.add_argument("--full", action="store_true", help="Check every value of every file")
+    parser.add_argument("--workers", type=int, default=4, help="Files checked in parallel (default 4)")
+    return parser.parse_args()
+
+
+def main() -> int:
+    args = _parse_args()
+    paths = list(args.paths)
+    directories = args.directory if args.directory is not None else ([] if paths else list(DEFAULT_DIRECTORIES))
+    for directory in directories:
+        paths.extend(sorted(p for p in directory.glob("*.json*") if p.name.endswith((".json", ".json.gz"))))
+    paths = [path for path in paths if _stem(path) not in dataset_shapes.LEGACY_UNVALIDATED_STEMS]
+    if not paths:
+        print("No JSON-LD files to check.", file=sys.stderr)
+        return 1
+    records = 0 if args.full else args.records
+    jobs = [(str(path), records) for path in paths]
+    failed = 0
+    with ProcessPoolExecutor(max_workers=max(1, min(args.workers, len(jobs)))) as pool:
+        for path_text, problems in pool.map(_check_path, jobs):
+            if problems:
+                failed += 1
+                print(f"FAIL {path_text}")
+                for line in problems:
+                    print(f"  {line}")
+            else:
+                print(f"OK   {path_text}")
+    scope = "every value" if args.full else f"a sample of {args.records} records per collection and entries per array"
+    print(f"JSON-LD round trip ({scope}): {len(jobs) - failed} of {len(jobs)} files pass.")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -79,9 +79,12 @@ schemas: check-submodule
 	done
 
 # Release gate for the JSON-LD files: strict dataset schemas, index integrity,
-# and provenance (current sources, dependency versions and input checksums).
+# provenance (current sources, dependency versions and input checksums), and
+# the JSON-LD round trip (expansion followed by compaction returns the file;
+# a deterministic sample of each file, `--full` checks every value).
 validate-json: schemas
 	$(RUN_MODULE) data_generators.validate_dataset_schemas --check-provenance
+	$(RUN_MODULE) data_generators.validate_jsonld_roundtrip --directory data --directory $(BUILD_DATA_DIR)
 
 # Full release gate: `validate-json` plus the SQLite-archive twins written by
 # `make data`. Fails if the twins or the `sqlar` extra are missing.

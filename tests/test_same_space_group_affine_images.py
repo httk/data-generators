@@ -208,7 +208,8 @@ def test_generated_files_hold_disjoint_complete_it_ranges():
 def test_the_composed_std_file_no_longer_carries_the_images():
     shape, _ = dataset_shapes.COLLECTION_SHAPES["transformations_per_it_number"]
     assert generator.FIELD not in shape["properties"]
-    assert generator.FIELD not in json_io._SCOPED_COLLECTION_FIELDS["transformations_per_it_number"]
+    context = json_io._inject_collection_terms({}, {"transformations_per_it_number": []})
+    assert generator.FIELD not in context["data"]["@context"]["transformations_per_it_number"]["@context"]
     composed = load_generated("data/transformations_std.json.gz")
     for row in composed["data"]["transformations_per_it_number"]:
         assert generator.FIELD not in row

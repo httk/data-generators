@@ -56,7 +56,7 @@ to those makes all files stale, both for `make` and for `make validate`.
 ## Validate and test
 
 ```bash
-make validate-json   # schemas, index integrity and provenance of the JSON-LD files
+make validate-json   # schemas, index integrity, provenance and JSON-LD round trip of the files
 make validate        # the same, plus JSON/SQLar parity (needs the sqlar extra and the twins)
 make test            # unit tests
 ```
@@ -74,6 +74,9 @@ checks every file in `data/`:
   that carries the key, and no row is missing from an index;
 - for provenance: the file was generated from the current sources, dependency
   versions and inputs.
+- for the JSON-LD round trip: expanding the file and compacting it again with
+  its own context gives the file back (a sample of each file; see
+  [File layout](#file-layout) for what is compared).
 
 A generator that starts to emit a new field fails this check, with a message
 naming the field and its location, until the field is added to
@@ -148,13 +151,48 @@ JSON-LD 1.1: `data` is an `rdfs:member` type map with the container
 `[@type, @set]`, so each collection name is the RDF class of its records (one
 of the httk dataset IRIs `datasets/spacegroups`, `datasets/pointgroups`,
 `datasets/transformations`). The collection term carries a scoped context for
-the record fields, and nested records have nested scoped contexts, so nested
-fields expand to IRIs as well. Arrays are ordered lists (`@list`); matrices and
-other arrays of arrays are kept verbatim as `@json` literals. A nested field
-without an httk property IRI of its own is identified by a JSON pointer into
-the enclosing definition, for example
-`.../properties/symmetry/affine_transformation#/properties/matrix`. The lookup
-objects under `indicies` are deliberately outside the semantic payload.
+the record fields, and nested records have nested scoped contexts.
+
+The contexts are built from the record descriptions in
+`src/data_generators/dataset_shapes.py`, so that reading a file as JSON-LD
+loses nothing: expanding a file and compacting the result with the file's own
+context gives the file back (same values, same array lengths and order,
+`null` and empty arrays kept; only the order of object keys is free). The
+form of a value follows from its declared shape:
+
+| Declared shape | JSON-LD form | Consequence |
+| --- | --- | --- |
+| string, integer, boolean | plain value | an RDF literal |
+| record (operation, Wyckoff position, transform, ...) | node with its own scoped context | its fields are individually addressable |
+| array of values or of records | `@list` | order, repeated entries, a single entry and an empty array are kept |
+| array of arrays (matrix, list of vectors, rule table) | nested `@list` | a list of lists; rows keep their length |
+| value that may be `null` (`it_number_enantiomorphic`, `k_subtype`) | `@json` literal | `null` is kept; RDF itself has no null |
+
+The lookup tables under `indicies` are one `@json` literal: their keys are
+arbitrary strings (Hall entries, H-M entries) and their values are row
+positions in the file. Rows keep their order when a JSON-LD processor
+round-trips a file, but RDF does not order the members of a collection, so a
+consumer that goes through RDF should select rows by their key fields
+(`hall_entry`, `it_number`, ...) and not by position.
+
+Term IRIs: a field with an httk-schemas property definition has that IRI. A
+nested field without a definition of its own is identified by a JSON pointer
+into the enclosing definition, for example
+`.../properties/symmetry/affine_transformation#/properties/matrix`. A field
+that httk-schemas does not define yet has an IRI of the same layout under
+`urn:data-generators:provisional-term:`; `tests/terms_without_httk_definition.txt`
+lists these, and they move to the httk IRI when the definition is added.
+
+The intermediate files under `build-data/` hold maps keyed by Hall entry or
+IT number rather than lists of records. Their `data` is one `@json` literal:
+lossless, but not addressable as RDF. They are build inputs, not part of the
+published interface.
+
+`python -m data_generators.validate_jsonld_roundtrip` checks the round trip
+with pyld. `make validate-json` runs it on a deterministic sample of every
+file in `data/` and `build-data/` (about 20 s in total). `--full` checks
+every value: one to two minutes for each of the canonical files, and about a
+quarter of an hour and more than 12 GB of memory for each composed file.
 
 The package's own `data_generators.json_io.load_json` converts the public list
 layout into keyed lookup maps (Hall entry, IT number, Wyckoff letter, ...) for

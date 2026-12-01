@@ -9,7 +9,6 @@ import io
 import json
 import os
 import platform
-import re
 import subprocess
 import tempfile
 import tomllib
@@ -17,6 +16,8 @@ from datetime import UTC, datetime
 from importlib import metadata
 from pathlib import Path
 from typing import Any
+
+from data_generators import dataset_shapes
 
 
 def resolve_input_path(path: Path | str) -> Path:
@@ -529,6 +530,12 @@ def _context_with_metadata_prefixes(context: dict | list | None):
         "dcterms:issued": {"@id": "dcterms:issued", "@type": "xsd:date"},
         "dcterms:license": {"@id": "dcterms:license", "@type": "@id"},
         "prov:endedAtTime": {"@id": "prov:endedAtTime", "@type": "xsd:dateTime"},
+        # Always an array, also with a single input. Inside it the alias
+        # ``name`` is switched off, so the entries keep their ``schema:name`` key
+        # when a JSON-LD processor compacts the document.
+        "prov:wasDerivedFrom": {"@id": "prov:wasDerivedFrom", "@container": "@set", "@context": {"name": None}},
+        # Lookup tables from arbitrary key strings to row positions: one JSON literal.
+        "indicies": {"@id": f"{PROVISIONAL_TERM_BASE}indicies", "@type": "@json"},
     }
     if context is None:
         return meta_ctx
@@ -538,37 +545,6 @@ def _context_with_metadata_prefixes(context: dict | list | None):
         return {**context, **meta_ctx}
     return context
 
-
-_SCOPED_COLLECTION_ENTRYTYPES = {
-    "spacegroups": "spacegroups",
-    "pointgroups": "pointgroups",
-    "transformations_per_hm_entry": "transformations",
-    "transformations_per_it_number": "transformations",
-}
-
-_SCOPED_COLLECTION_FIELDS = {
-    "transformations_per_hm_entry": {
-        "hm_entry",
-        "hall_entry",
-        "centering_translations",
-        "euclidean_normalizer",
-        "hall_to_it_std_transform",
-        "orthogonal_affine_normalizer",
-        "affine_normalizer",
-        "continuous_normalizer",
-        "isomorphic_subgroups",
-        "baernighausen",
-    },
-    "transformations_per_it_number": {
-        "it_number",
-        "baernighausen",
-        "backward_lift_criteria",
-        "isomorphic_subgroups",
-        "continuous_normalizer",
-        "orthogonal_affine_normalizer",
-        "affine_normalizer",
-    },
-}
 
 HTTK_DEFS_BASE = "https://schemas.httk.org/defs/v0.1/"
 HTTK_DATASET_BASE = f"{HTTK_DEFS_BASE}datasets/"
@@ -624,23 +600,6 @@ def _provider_entrytype_for_field(field: str) -> str | None:
     return None
 
 
-def _provider_field_iri_for_scope(field: str, preferred_entrytype: str | None = None) -> str:
-    """Return a provider IRI, preferring one scoped entry type when available."""
-    if preferred_entrytype is not None and field in _provider_fields(preferred_entrytype):
-        return _provider_field_iri(field, preferred_entrytype)
-    return _provider_field_iri(field)
-
-
-def _provider_field_term_for_scope(field: str, preferred_entrytype: str | None = None):
-    """Return a JSON-LD term definition (with nested scoped contexts) for a field."""
-    entrytype = preferred_entrytype
-    if entrytype is None or field not in _provider_fields(entrytype):
-        entrytype = _provider_entrytype_for_field(field)
-    if entrytype is None:
-        raise KeyError(f"No httk property definition for field: {field}")
-    return _provider_field_term(field, entrytype)
-
-
 @functools.cache
 def _property_definition(entrytype: str, field: str) -> dict:
     path = _httk_defs_dir() / "properties" / entrytype / f"{field}.json"
@@ -655,6 +614,75 @@ def _schema_types(schema) -> set[str]:
     if isinstance(declared, list):
         return {item for item in declared if isinstance(item, str)}
     return set()
+
+
+# ---------------------------------------------------------------------------
+# JSON-LD term definitions
+#
+# The *form* of every term (plain value, node, ordered list, JSON literal) is
+# derived from the declared record shapes in ``dataset_shapes``, so a field
+# that is added there needs no JSON-LD-specific work. The *IRI* of a term is
+# the httk-schemas property definition of the field where one exists.
+#
+# Rules (``_value_form``), chosen so that expanding a document and compacting
+# the result with the document's own context returns the document:
+#
+# * a string, integer or boolean is a plain value;
+# * a record is a node with its own scoped context, so its fields stay
+#   individually addressable (operations, Wyckoff positions, transforms, ...);
+# * an array is an RDF list (``@list``), also when nested (vectors, matrices,
+#   lists of vectors, rule tables) and when its entries are records: order,
+#   repeated entries, a single entry and an empty array all survive;
+# * a value that may be ``null`` is a JSON literal (``@json``), because
+#   JSON-LD drops null-valued properties; so is a value without a fixed record
+#   shape.
+#
+# Scoped contexts are complete (every declared field of a record is defined in
+# the context of that record), which is what keeps a field name from picking
+# up the meaning it has in an enclosing record.
+# ---------------------------------------------------------------------------
+
+# Namespace for fields that httk-schemas does not define yet. The IRI mirrors
+# the place the definition would have under ``HTTK_DEFS_BASE``; once the
+# definition exists there, the httk IRI is used automatically.
+PROVISIONAL_TERM_BASE = "urn:data-generators:provisional-term:"
+
+
+def _array_leaf(shape: dict) -> tuple[dict, int]:
+    """Return the innermost item shape of a (nested) array shape and the nesting depth."""
+    depth = 0
+    while shape.get("type") == "array" and "anyOf" not in shape and "enum" not in shape:
+        items = shape.get("items")
+        shape = items if isinstance(items, dict) else {}
+        depth += 1
+    return shape, depth
+
+
+def _value_form(shape: dict) -> str:
+    """Return how a declared value is carried: plain, node, list, node-list, json or json-set."""
+    if "anyOf" in shape:
+        return "json"
+    if "enum" in shape:
+        return "json" if any(value is None for value in shape["enum"]) else "plain"
+    kind = shape.get("type")
+    if kind == "object":
+        closed_record = isinstance(shape.get("properties"), dict) and shape.get("additionalProperties") is False
+        return "node" if closed_record else "json"
+    if kind == "array":
+        leaf, depth = _array_leaf(shape)
+        leaf_form = _value_form(leaf)
+        if leaf_form == "plain":
+            return "list"
+        if leaf_form == "node":
+            return "node-list"
+        if depth == 1:
+            return "json-set"
+        # A JSON literal holding nested arrays does not survive compaction in
+        # pyld (the arrays are flattened), so there is no lossless form.
+        raise ValueError("nested arrays whose entries may be null or shapeless have no lossless JSON-LD form")
+    if kind in ("string", "integer", "boolean"):
+        return "plain"
+    return "json"
 
 
 def _nested_property_iri(name: str, subschema: dict, parent_iri: str) -> str:
@@ -677,59 +705,112 @@ def _nested_property_iri(name: str, subschema: dict, parent_iri: str) -> str:
     return f"{parent_iri}{separator}properties/{name}"
 
 
-def _term_from_definition(iri: str, schema: dict):
-    """Build a JSON-LD term definition for ``iri`` from its JSON Schema definition.
+def _provisional_property_iri(name: str, parent_iri: str) -> str:
+    """IRI for a field without httk-schemas definition, mirroring ``_nested_property_iri``."""
+    if not parent_iri.startswith(PROVISIONAL_TERM_BASE):
+        parent_iri = PROVISIONAL_TERM_BASE + parent_iri.removeprefix(HTTK_DEFS_BASE)
+    separator = "/" if "#" in parent_iri else "#/"
+    return f"{parent_iri}{separator}properties/{name}"
 
-    * nested records get a scoped context, so their fields expand to IRIs
-      instead of being dropped;
-    * arrays are ordered (``@list``): row order carries meaning throughout
-      (operation indices, orbit order, matrix-free vectors);
-    * arrays of arrays (matrices, DNF rule tables) are kept verbatim as
-      ``@json`` literals, since a JSON-LD list of bare values cannot keep the
-      row structure and a set would even merge equal entries.
+
+def _item_iri_and_definition(iri: str, definition: dict | None) -> tuple[str, dict | None]:
+    """IRI and httk definition of the items of the array property ``iri``."""
+    items = definition.get("items") if isinstance(definition, dict) else None
+    if not isinstance(items, dict):
+        items = None
+    items_id = items.get("$id") if items is not None else None
+    if isinstance(items_id, str) and items_id.startswith(f"{HTTK_DEFS_BASE}properties/"):
+        return items_id, items
+    return (f"{iri}/items" if "#" in iri else f"{iri}#/items"), items
+
+
+def _record_context(shape: dict, parent_iri: str, definition: dict | None) -> dict[str, Any]:
+    """Scoped context for the fields of a declared record.
+
+    A field takes its IRI from the httk definition of the enclosing record. In
+    a record that httk-schemas does not describe at all, a field named like an
+    httk property (``affine_transformation``, ``hm_entry``) is that property.
     """
-    types = _schema_types(schema)
-    if "array" in types:
-        items = schema.get("items")
-        items = items if isinstance(items, dict) else {}
-        item_types = _schema_types(items)
-        if "array" in item_types:
-            return {"@id": iri, "@type": "@json"}
-        term: dict[str, Any] = {"@id": iri, "@container": "@list"}
-        if "object" in item_types and isinstance(items.get("properties"), dict):
-            item_iri = iri
-            items_id = items.get("$id")
-            if isinstance(items_id, str) and items_id.startswith(f"{HTTK_DEFS_BASE}properties/"):
-                item_iri = items_id
-            elif "#" in iri:
-                item_iri = f"{iri}/items"
-            else:
-                item_iri = f"{iri}#/items"
-            term["@context"] = _nested_context(item_iri, items)
-        return term
-    if "object" in types and isinstance(schema.get("properties"), dict):
-        return {"@id": iri, "@context": _nested_context(iri, schema)}
-    return iri
+    defined = definition.get("properties") if isinstance(definition, dict) else None
+    context: dict[str, Any] = {}
+    for name, subshape in sorted(shape["properties"].items()):
+        subdefinition = defined.get(name) if isinstance(defined, dict) else None
+        provider = _provider_entrytype_for_field(name) if definition is None else None
+        if isinstance(subdefinition, dict):
+            iri = _nested_property_iri(name, subdefinition, parent_iri)
+        elif provider is not None:
+            iri = _provider_field_iri(name, provider)
+            subdefinition = _property_definition(provider, name)
+        else:
+            subdefinition = None
+            iri = _provisional_property_iri(name, parent_iri)
+        context[name] = _term_for_shape(iri, subshape, subdefinition)
+    return context
 
 
-def _nested_context(parent_iri: str, schema: dict) -> dict[str, Any]:
-    context: dict[str, Any] = {"@propagate": False}
-    for name, subschema in sorted(schema["properties"].items()):
-        if not isinstance(subschema, dict) or name.startswith("@"):
-            continue
-        context[name] = _term_from_definition(_nested_property_iri(name, subschema, parent_iri), subschema)
+def _term_for_shape(iri: str, shape: dict, definition: dict | None):
+    """JSON-LD term definition for a declared field with IRI ``iri``."""
+    form = _value_form(shape)
+    if form == "plain":
+        return iri
+    if form == "json":
+        return {"@id": iri, "@type": "@json"}
+    if form == "json-set":
+        # One literal holding the whole array; ``@set`` keeps a single entry an array.
+        return {"@id": iri, "@type": "@json", "@container": "@set"}
+    if form == "node":
+        return {"@id": iri, "@context": _record_context(shape, iri, definition)}
+    term: dict[str, Any] = {"@id": iri, "@container": "@list"}
+    if form == "node-list":
+        record_shape, depth = _array_leaf(shape)
+        item_iri = iri
+        item_definition = definition
+        for _ in range(depth):
+            item_iri, item_definition = _item_iri_and_definition(item_iri, item_definition)
+        term["@context"] = _record_context(record_shape, item_iri, item_definition)
+    return term
+
+
+def _collection_record_context(collection: str, entrytype: str) -> dict[str, Any]:
+    """Scoped context for the records of one declared collection.
+
+    A record field is resolved through its own httk property definition when
+    one exists. Fields that are only described inside the definition of the
+    collection itself (``properties/<entrytype>/<collection>.json``, e.g. the
+    ``relations`` of ``maximal_subgroup_relations``) are taken from there.
+    The remaining fields get an IRI under ``PROVISIONAL_TERM_BASE``; the test
+    suite keeps the list of those.
+    """
+    shape, _ = dataset_shapes.COLLECTION_SHAPES[collection]
+    own_iri: str | None = None
+    own_definition: dict | None = None
+    if collection in _provider_fields(entrytype):
+        own_iri = _provider_field_iri(collection, entrytype)
+        own_definition = _property_definition(entrytype, collection)
+        if "array" in _schema_types(own_definition):
+            own_iri, own_definition = _item_iri_and_definition(own_iri, own_definition)
+    own_fields = own_definition.get("properties") if isinstance(own_definition, dict) else None
+    context: dict[str, Any] = {}
+    for name, subshape in sorted(shape["properties"].items()):
+        provider = entrytype if name in _provider_fields(entrytype) else _provider_entrytype_for_field(name)
+        definition: dict | None
+        if provider is not None:
+            iri = _provider_field_iri(name, provider)
+            definition = _property_definition(provider, name)
+        elif own_iri is not None and isinstance(own_fields, dict) and isinstance(own_fields.get(name), dict):
+            definition = own_fields[name]
+            iri = _nested_property_iri(name, definition, own_iri)
+        else:
+            definition = None
+            iri = f"{PROVISIONAL_TERM_BASE}properties/{entrytype}/{name}"
+        context[name] = _term_for_shape(iri, subshape, definition)
     return context
 
 
 @functools.cache
-def _provider_field_term_cached(field: str, entrytype: str) -> str:
-    """JSON text of the term definition; cached as text so callers get fresh objects."""
-    iri = _provider_field_iri(field, entrytype)
-    return json.dumps(_term_from_definition(iri, _property_definition(entrytype, field)))
-
-
-def _provider_field_term(field: str, entrytype: str):
-    return json.loads(_provider_field_term_cached(field, entrytype))
+def _collection_record_context_cached(collection: str, entrytype: str) -> str:
+    """JSON text of the scoped context; cached as text so callers get fresh objects."""
+    return json.dumps(_collection_record_context(collection, entrytype))
 
 
 def _inject_collection_terms(
@@ -738,15 +819,21 @@ def _inject_collection_terms(
     *,
     dataset_types: dict[str, str] | None = None,
 ):
-    """Add payload collections as an RDF type map scoped to ``data``.
+    """Add the term for the payload below ``data``.
 
-    The ``data`` term is an ``rdfs:member`` property with an
-    ``["@type", "@set"]`` container. Consequently, each key directly below
-    ``data`` identifies the RDF class of the corresponding collection items,
-    while the key's scoped context defines the item fields.
+    Declared collections (lists of records, ``dataset_shapes.COLLECTION_SHAPES``)
+    make ``data`` an RDF type map: an ``rdfs:member`` property with an
+    ``["@type", "@set"]`` container. Each key directly below ``data`` then
+    identifies the RDF class of the corresponding records, and the key's scoped
+    context defines the record fields.
+
+    A payload that is not a declared list of records (the id-keyed maps of the
+    intermediate ``build-data`` files) has no declared record shape. It is
+    carried whole as one JSON literal, which is lossless but opaque to RDF.
     """
     dataset_types = dataset_types or {}
     collection_terms = {}
+    literal_payload = []
     for k, value in collections.items():
         # An explicit type equal to the collection's own name only restates the
         # collection; the type then comes from HTTK_COLLECTION_ENTRYTYPES.
@@ -764,79 +851,43 @@ def _inject_collection_terms(
                 f"httk-schemas has no dataset definition {entrytype!r} (collection {k!r}); "
                 f"known dataset types: {sorted(_httk_dataset_types())}"
             )
-        dataset_iri = f"{HTTK_DATASET_BASE}{entrytype}"
-        term: dict[str, Any] = {
-            "@id": dataset_iri,
+        if not isinstance(value, list) or k not in dataset_shapes.COLLECTION_SHAPES:
+            literal_payload.append(k)
+            continue
+        collection_terms[k] = {
+            "@id": f"{HTTK_DATASET_BASE}{entrytype}",
+            # A context selected by the type of a node does not reach the nodes
+            # nested in it unless it says so. The nested records bring their own
+            # complete contexts either way; propagation is switched on because
+            # pyld (3.0.0) mis-compacts sibling fields that share a scoped
+            # context below a non-propagated one (it caches the scoped context
+            # while the enclosing one is still being built).
+            "@context": {"@propagate": True, **json.loads(_collection_record_context_cached(k, entrytype))},
         }
-        if k in _SCOPED_COLLECTION_ENTRYTYPES:
-            entrytype = _SCOPED_COLLECTION_ENTRYTYPES[k]
-            scoped_fields = _SCOPED_COLLECTION_FIELDS.get(k)
-            if scoped_fields is None:
-                term["@context"] = _entrytype_context(entrytype)
-            else:
-                term["@context"] = {
-                    field: _provider_field_term_for_scope(field, entrytype) for field in sorted(scoped_fields)
-                }
-        else:
-            scoped_context = _collection_scoped_context(value, entrytype, collection=k)
-            if scoped_context:
-                term["@context"] = scoped_context
-        collection_terms[k] = term
 
-    data_term = {
-        "@id": "rdfs:member",
-        "@container": ["@type", "@set"],
-        "@context": collection_terms,
-    }
+    data_term: dict[str, Any]
+    if literal_payload:
+        if collection_terms:
+            raise ValueError(
+                "a document cannot mix declared record collections "
+                f"({sorted(collection_terms)}) with undeclared payloads ({sorted(literal_payload)})"
+            )
+        data_term = {"@id": "rdfs:member", "@type": "@json"}
+    else:
+        classes = [term["@id"] for term in collection_terms.values()]
+        if len(set(classes)) != len(classes):
+            # Two collections of one class could not be told apart after expansion.
+            raise ValueError(f"collections of one document must have distinct dataset types: {classes}")
+        data_term = {
+            "@id": "rdfs:member",
+            "@container": ["@type", "@set"],
+            "@context": collection_terms,
+        }
     if isinstance(context, list):
         return [*context, {"data": data_term}]
     if isinstance(context, dict):
         return {**context, "data": data_term}
     return context
-
-
-def _collection_item_field_names(value) -> set[str]:
-    """Return first-level object fields in a list or id-map collection."""
-    fields: set[str] = set()
-    if isinstance(value, list):
-        iterable = value
-    elif isinstance(value, dict):
-        iterable = list(value.values())
-    else:
-        return fields
-    for item in iterable:
-        if isinstance(item, dict):
-            fields.update(
-                key for key in item if isinstance(key, str) and not key.startswith("@") and _looks_like_field_name(key)
-            )
-    return fields
-
-
-def _collection_scoped_context(value, entrytype: str | None = None, collection: str | None = None) -> dict[str, Any]:
-    """Build a scoped term map for fields emitted inside one collection.
-
-    A field is resolved through its own property definition when one exists.
-    Record fields that are only described inside the definition of the
-    collection itself (``properties/<entrytype>/<collection>.json``, e.g. the
-    ``relations`` of ``maximal_subgroup_relations``) are taken from there.
-    Fields without any definition are left out of the context; the test suite
-    keeps an explicit list of those.
-    """
-    record_terms: dict[str, Any] = {}
-    if collection is not None and entrytype is not None and collection in _provider_fields(entrytype):
-        record_term = _provider_field_term(collection, entrytype)
-        if isinstance(record_term, dict) and isinstance(record_term.get("@context"), dict):
-            record_terms = {name: term for name, term in record_term["@context"].items() if not name.startswith("@")}
-    out: dict[str, Any] = {}
-    for field in sorted(_collection_item_field_names(value)):
-        provider_entrytype = entrytype if entrytype is not None and field in _provider_fields(entrytype) else None
-        if provider_entrytype is None:
-            provider_entrytype = _provider_entrytype_for_field(field)
-        if provider_entrytype is not None:
-            out[field] = _provider_field_term(field, provider_entrytype)
-        elif field in record_terms:
-            out[field] = record_terms[field]
-    return out
 
 
 HTTK_PROPERTY_BASES = {
@@ -897,15 +948,6 @@ def _provider_field_iri(field: str, entrytype: str | None = None) -> str:
     raise KeyError(f"No httk property definition for field: {field}")
 
 
-def _entrytype_context(entrytype: str) -> dict[str, Any]:
-    """Return a scoped context for all fields defined for one entry type."""
-    fields = set(_provider_fields(entrytype))
-    # ``asu_cut`` is a reusable inherited schema component, not an emitted
-    # space-group field.
-    fields.discard("asu_cut")
-    return {field: _provider_field_term(field, entrytype) for field in sorted(fields)}
-
-
 def httk_symmetry_context(*fields: str) -> dict[str, str]:
     """Build a JSON-LD term map for httk-defined symmetry fields."""
     known = _provider_symmetry_fields()
@@ -914,9 +956,6 @@ def httk_symmetry_context(*fields: str) -> dict[str, str]:
         raise KeyError("No httk symmetry property definitions for fields: " + ", ".join(missing))
     return {field: _provider_field_iri(field) for field in fields}
 
-
-_FIELD_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-_HALL_KEY_RE = re.compile(r"^-?[pabcifr](?:_|$).*[0-9-]", re.IGNORECASE)
 
 _INDEX_COLLECTION_FIELDS = {
     "index_hall_entry_to_spacegroups",
@@ -941,17 +980,6 @@ _INDEX_COLLECTION_FIELDS = {
     "index_it_number_to_same_space_group_affine_images_per_it_number",
     "index_it_number_to_same_space_group_affine_images_triclinic_per_it_number",
 }
-
-
-def _looks_like_field_name(key) -> bool:
-    if not isinstance(key, str) or not _FIELD_NAME_RE.match(key):
-        return False
-    if key.isdigit() or key.startswith("-"):
-        return False
-    if _HALL_KEY_RE.match(key):
-        return False
-    # Single-letter dictionary keys are usually Wyckoff letters or symbolic variables.
-    return len(key) != 1
 
 
 def _build_jsonld_header(

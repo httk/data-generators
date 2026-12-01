@@ -1,0 +1,48 @@
+# Terms that the generated files use but the checked-out httk-schemas does not define.
+#
+# One term per line: the IRI the writer assigns, without its base
+# "urn:data-generators:provisional-term:". The rest of the IRI mirrors where the
+# definition would live below https://schemas.httk.org/defs/v0.1/ (a property
+# document, then a JSON pointer into it). Values of these fields are kept when a
+# file is read as JSON-LD; the fields are only not described by the vocabulary yet.
+# Each line is a definition still to be added to httk-schemas; once it exists
+# there, the writer uses the httk IRI and the line must be removed.
+# tests/test_jsonld_context.py::test_provisional_terms_are_the_listed_ones keeps
+# this file in step with data_generators/dataset_shapes.py.
+indicies
+properties/spacegroups/asu#/properties/vertex_rules/items/properties/dnf/items/items/properties/on_zero/properties/rule_id
+properties/spacegroups/inferred
+properties/spacegroups/setting_alias_wyckoff_letters
+properties/spacegroups/setting_alias_wyckoff_letters#/items/properties/letters
+properties/spacegroups/setting_alias_wyckoff_letters#/items/properties/letters/items/properties/alias_letter
+properties/spacegroups/setting_alias_wyckoff_letters#/items/properties/letters/items/properties/letter
+properties/spacegroups/setting_alias_wyckoff_letters#/items/properties/transform_convention
+properties/symmetry/basis_transform#/properties/conjugacy_class
+properties/symmetry/basis_transform#/properties/coset_id
+properties/symmetry/basis_transform#/properties/is_maximal
+properties/symmetry/basis_transform#/properties/n_conjugate_subgroups
+properties/transformations/affine_normalizer#/properties/bounds/properties/basis
+properties/transformations/affine_normalizer#/properties/metric_filter
+properties/transformations/affine_normalizer#/properties/n_coset_representatives_before_metric_filter
+properties/transformations/affine_normalizer#/properties/n_distinct_cosets
+properties/transformations/affine_normalizer#/properties/search_hall_entry
+properties/transformations/affine_normalizer_coset_data#/items/properties/candidate_sets/properties/affine_normalizer_cosets/properties/bounds/properties/basis
+properties/transformations/affine_normalizer_coset_data#/items/properties/candidate_sets/properties/affine_normalizer_cosets/properties/metric_filter
+properties/transformations/affine_normalizer_coset_data#/items/properties/candidate_sets/properties/affine_normalizer_cosets/properties/search_hall_entry
+properties/transformations/affine_normalizer_coset_data#/items/properties/candidate_sets/properties/orthogonal_affine_normalizer_cosets/properties/metric_filter
+properties/transformations/affine_normalizer_coset_data#/items/properties/candidate_sets/properties/orthogonal_affine_normalizer_cosets/properties/search_hall_entry
+properties/transformations/aliases
+properties/transformations/aliases#/items/properties/transform_convention
+properties/transformations/euclidean_normalizer#/properties/index_in_normalizer
+properties/transformations/euclidean_normalizer#/properties/n_space_group_centering_translations
+properties/transformations/euclidean_normalizer#/properties/normalizer_translations
+properties/transformations/hall_to_it_std_transform#/properties/transform_convention
+properties/transformations/maximal_subgroup_relations#/items/properties/relations/items/properties/n_subgroup_conjugacy_classes
+properties/transformations/n_distinct_cosets
+properties/transformations/n_distinct_orthogonal_cosets
+properties/transformations/orthogonal_affine_normalizer#/properties/bounds/properties/basis
+properties/transformations/orthogonal_affine_normalizer#/properties/metric_filter
+properties/transformations/orthogonal_affine_normalizer#/properties/n_coset_representatives_before_metric_filter
+properties/transformations/orthogonal_affine_normalizer#/properties/n_distinct_cosets
+properties/transformations/orthogonal_affine_normalizer#/properties/search_hall_entry
+properties/transformations/transform_convention
