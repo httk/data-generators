@@ -655,6 +655,7 @@ declare_counts(
 declare_counts(SPACEGROUP, n_symops=("product", "n_centering_translations", "n_pointgroup_symops"))
 declare_counts(SPACEGROUP["properties"]["wyckoff"]["items"], multiplicity="orbit")
 declare_counts(POINTGROUP, order="symops", n_conjugacy_classes="conjugacy_classes")
+declare_counts(POINTGROUP["properties"]["conjugacy_classes"]["items"], size="members")
 declare_counts(CONTINUOUS_NORMALIZER, dimension="basis_vectors")
 for _normalizer in (ORTHOGONAL_AFFINE_NORMALIZER, AFFINE_NORMALIZER):
     declare_counts(_normalizer, n_symops="symops", n_distinct_cosets=("distinct", "symops", "coset_id"))
@@ -1026,7 +1027,10 @@ def check_value_integrity(document: Mapping[str, Any], stem: str) -> list[str]:
       spelling, see :func:`canonical_rational` (``"2/4"`` and ``"3/1"`` match
       the pattern but are not what the generators write);
     * every count field with a declared relation (:func:`declare_counts`)
-      agrees with what it counts.
+      agrees with what it counts;
+    * every integer is written as an integer: JSON Schema accepts ``3.0`` for
+      ``"type": "integer"``, the generators never write it, and a count
+      written that way would escape the comparison above.
 
     At most five places are reported per field of a collection.
     """
@@ -1048,7 +1052,10 @@ def check_value_integrity(document: Mapping[str, Any], stem: str) -> list[str]:
                     visit(value, option, path, collection, field)
             return
         kind = shape.get("type")
-        if kind == "string":
+        if kind == "integer":
+            if isinstance(value, float):
+                report(collection, f"integer {field}", path, f"integer written as the real number {value!r}")
+        elif kind == "string":
             if shape.get("pattern") == RATIONAL["pattern"] and isinstance(value, str):
                 try:
                     canonical = canonical_rational(value)

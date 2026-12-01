@@ -312,6 +312,9 @@ def test_value_integrity_reports_unreduced_rationals_and_wrong_counts():
     ]
     # Missing or mistyped fields are the schema's business, not reported twice here.
     assert problems(n_symops="2", symops=None) == []
+    # JSON Schema accepts 9999.0 as an integer; it must not slip past the count comparison.
+    assert problems(n_symops=9999.0) == ["data.spacegroups[0].n_symops: integer written as the real number 9999.0"]
+    assert problems(n_symops=2.0) == ["data.spacegroups[0].n_symops: integer written as the real number 2.0"]
 
     # At most five places per field of a collection.
     many = [["2/4", "0", "0"]] * 40
@@ -320,6 +323,25 @@ def test_value_integrity_reports_unreduced_rationals_and_wrong_counts():
     )
     reported = problems(centering_translations=many, n_centering_translations=40)
     assert sum("rational" in line for line in reported) == 5
+
+
+def test_value_integrity_compares_class_sizes_with_their_members():
+    def problems(size, members):
+        group = {
+            "order": 2,
+            "symops": [{}, {}],
+            "n_conjugacy_classes": 1,
+            "conjugacy_classes": [{"size": size, "members": members, "representative": 0}],
+        }
+        return dataset_shapes.check_value_integrity(
+            {"data": {"spacegroups": [], "pointgroups": [group]}}, "symmetry_basics"
+        )
+
+    assert problems(2, [0, 1]) == []
+    assert problems(2, [0]) == ["data.pointgroups[0].conjugacy_classes[0].size: states 2, but members has 1 entries"]
+    assert problems(1.0, [0]) == [
+        "data.pointgroups[0].conjugacy_classes[0].size: integer written as the real number 1.0"
+    ]
 
 
 def test_count_declarations_are_checked_when_made():
