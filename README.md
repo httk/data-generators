@@ -73,9 +73,10 @@ checks every file in `data/`:
 - for index integrity: every entry of `indicies` points at an existing row
   that carries the key, and no row is missing from an index;
 - for value integrity: every exact rational is written in lowest terms
-  (`"1/2"`, never `"2/4"` or `"3/1"`), and every count field whose meaning is
-  declared in `dataset_shapes.py` agrees with what it counts (for example
-  `n_symops` with the number of entries of `symops`);
+  (`"1/2"`, never `"2/4"` or `"3/1"`), every integer is written as an integer
+  (`3`, never `3.0`), and every count field whose meaning is declared in
+  `dataset_shapes.py` agrees with what it counts (for example `n_symops` with
+  the number of entries of `symops`);
 - for provenance: the file was generated from the current sources, dependency
   versions and inputs.
 - for the JSON-LD round trip: expanding the file and compacting it again with
