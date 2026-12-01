@@ -7,10 +7,12 @@ import pytest
 
 from data_generators.backward_lift_criteria import (
     branch_representatives,
+    build_parametric_orbit,
     build_role_images_for_parent,
     criteria_row_holds,
     derive_constraints_from_split_images,
     find_lift_assignment,
+    generate_backward_criteria_for_transform,
     is_on_branch,
     splitting_roles,
 )
@@ -60,6 +62,33 @@ def test_intrinsic_subgroup_equations_are_removed_after_integral_elimination():
 def test_inconsistent_representative_branch_is_rejected():
     with pytest.raises(ValueError, match='subgroup representative'):
         constraints((2, 0, 1), subgroup='x,1/2,z')
+
+
+def test_a_coordinate_depending_on_two_parameters_is_not_a_third_parameter():
+    # x,y,-x-y is a plane: two parameters, and the third coordinate is their combination.
+    orbit = build_parametric_orbit('x,y,-x-y')
+    assert orbit.n_params == 2
+    assert orbit.matrix == [[F(1), F(0)], [F(0), F(1)], [F(-1), F(-1)]]
+    assert orbit.offset == [F(0), F(0), F(0)]
+    shifted = build_parametric_orbit('x+1/4,y,-x-y+1/2')
+    assert shifted.n_params == 2
+    assert shifted.offset == [F(0), F(0), F(3, 4)]
+    # Proportional forms are parameterized as before.
+    assert build_parametric_orbit('x,2x,z').matrix == [[F(1), F(0)], [F(2), F(0)], [F(0), F(1)]]
+    assert build_parametric_orbit('x,-x+1/2,z').offset == [F(0), F(1, 2), F(0)]
+
+    assert is_on_branch((F(1, 5), F(1, 3), F(-8, 15)), 'x,y,-x-y')
+    assert is_on_branch((F(1, 5), F(1, 3), F(7, 15)), 'x,y,-x-y')
+    assert not is_on_branch((F(0), F(0), F(1, 2)), 'x,y,-x-y')
+
+    # Identity split onto a general child: the coordinate sum is the lift criterion.
+    identity = [['1', '0', '0', '0'], ['0', '1', '0', '0'], ['0', '0', '1', '0']]
+    criteria = generate_backward_criteria_for_transform(
+        {'wyckoff': {'p': {'first_orbit': 'x,y,-x-y'}}},
+        {'wyckoff': {'c': {'first_orbit': 'x,y,z'}}},
+        {'wyckoff_splitting': {'p': [['c', 'x,y,z', identity]]}},
+    )
+    assert criteria == {'p': [{'roles': [['c', 0]], 'coeffs': [[[F(1), F(1), F(1)]]], 'target': [F(0)]}]}
 
 
 def test_constraints_couple_distinct_occurrences():

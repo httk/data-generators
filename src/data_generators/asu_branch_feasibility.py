@@ -12,6 +12,7 @@ from typing import Any, cast
 import numpy as np
 
 from data_generators.asu import asu_as_cctbx_recursive_data
+from data_generators.integer_lattice import rational_combination
 
 VARS = ("x", "y", "z")
 
@@ -95,41 +96,32 @@ def _parse_linear_expr(expr: str) -> tuple[dict[str, Fraction], Fraction]:
     return coeffs, const
 
 
-def _proportional_ratio(v1: tuple[Fraction, ...], v2: tuple[Fraction, ...]) -> Fraction | None:
-    ratio = None
-    for a, b in zip(v1, v2):
-        if b == 0:
-            if a != 0:
-                return None
-            continue
-        current = a / b
-        if ratio is None:
-            ratio = current
-        elif current != ratio:
-            return None
-    return ratio
-
-
 def build_first_orbit_parameterization(first_orbit: str) -> dict:
+    """Degrees of freedom of a ``first_orbit`` expression.
+
+    ``forms`` are the independent coordinate forms that serve as parameters (a
+    coordinate that is a rational combination of earlier forms adds none, so
+    ``x,y,-x-y`` has two).  Each entry of ``components`` gives one coordinate
+    as ``sum(ratio * dof[form_idx] for form_idx, ratio in terms) + const``.
+    """
     parsed = [_parse_linear_expr(component) for component in first_orbit.split(",")]
     forms: list[tuple[tuple[Fraction, Fraction, Fraction], Fraction]] = []
     components: list[dict[str, Any]] = []
 
     for coeffs, const in parsed:
         if not coeffs:
-            components.append({"form_idx": None, "ratio": None, "const": const})
+            components.append({"terms": [], "const": const})
             continue
 
         cvec = cast(tuple[Fraction, Fraction, Fraction], tuple(coeffs.get(var, Fraction(0)) for var in VARS))
-        for form_idx, (fvec, fconst) in enumerate(forms):
-            ratio = _proportional_ratio(cvec, fvec)
-            if ratio is not None:
-                components.append({"form_idx": form_idx, "ratio": ratio, "const": const - ratio * fconst})
-                break
-        else:
-            form_idx = len(forms)
+        combination = rational_combination(cvec, [fvec for fvec, _fconst in forms])
+        if combination is None:
             forms.append((cvec, const))
-            components.append({"form_idx": form_idx, "ratio": Fraction(1), "const": Fraction(0)})
+            components.append({"terms": [(len(forms) - 1, Fraction(1))], "const": Fraction(0)})
+            continue
+        terms = [(form_idx, ratio) for form_idx, ratio in enumerate(combination) if ratio]
+        shift = sum((ratio * forms[form_idx][1] for form_idx, ratio in terms), start=Fraction(0))
+        components.append({"terms": terms, "const": const - shift})
 
     return {"forms": forms, "components": components}
 
@@ -143,11 +135,10 @@ def build_full_coord_from_wyckoff(first_orbit: str, dof_values) -> np.ndarray:
     dofs = [Fraction(str(value)) for value in dof_values]
     out = []
     for component in param["components"]:
-        form_idx = component["form_idx"]
-        if form_idx is None:
+        if not component["terms"]:
             out.append(float(component["const"]))
         else:
-            value = component["ratio"] * dofs[form_idx] + component["const"]
+            value = sum((ratio * dofs[form_idx] for form_idx, ratio in component["terms"]), start=component["const"])
             out.append(float(value % 1))
     return np.array(out, dtype=float)
 

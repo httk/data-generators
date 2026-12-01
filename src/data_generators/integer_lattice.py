@@ -145,3 +145,34 @@ def reduce_mod_lattice(vector, basis):
         quotient = reduced[row] // basis[row][row]
         reduced = [reduced[k] - quotient * basis[row][k] for k in range(3)]
     return tuple(reduced)
+
+
+def rational_combination(vector, basis):
+    """Coefficients ``c`` with ``vector = sum_k c[k] * basis[k]``, or ``None``.
+
+    ``basis`` must be linearly independent (the result is then unique). Exact
+    rational arithmetic; an empty basis represents only the zero vector.
+    """
+    from fractions import Fraction
+
+    target = [Fraction(value) for value in vector]
+    rows = [[Fraction(value) for value in row] for row in basis]
+    n = len(rows)
+    # Solve sum_k c[k] rows[k][j] = target[j]: one equation per component j.
+    augmented = [[rows[k][j] for k in range(n)] + [target[j]] for j in range(len(target))]
+    rank = 0
+    for col in range(n):
+        pivot = next((i for i in range(rank, len(augmented)) if augmented[i][col] != 0), None)
+        if pivot is None:
+            raise ValueError("basis vectors are linearly dependent")
+        augmented[rank], augmented[pivot] = augmented[pivot], augmented[rank]
+        lead = augmented[rank][col]
+        augmented[rank] = [value / lead for value in augmented[rank]]
+        for i in range(len(augmented)):
+            if i != rank and augmented[i][col] != 0:
+                factor = augmented[i][col]
+                augmented[i] = [u - factor * v for u, v in zip(augmented[i], augmented[rank])]
+        rank += 1
+    if any(row[n] != 0 for row in augmented[rank:]):
+        return None
+    return [augmented[k][n] for k in range(n)]

@@ -234,3 +234,22 @@ def test_coordinates_depending_on_two_variables_are_not_a_third_parameter():
         for number in (47, 225, 229):
             data = cctbx_recursive_asu_data(sgtbx.space_group_info(number=number))
             assert first_orbit_can_hit_asu(line, data) == first_orbit_can_hit_asu(same_line, data), (line, number)
+
+
+def test_dependent_coordinates_need_only_the_independent_degrees_of_freedom():
+    import pytest
+
+    from data_generators.asu_branch_feasibility import (
+        build_first_orbit_parameterization,
+        build_full_coord_from_wyckoff,
+    )
+
+    assert len(build_first_orbit_parameterization('x,y,-x-y')['forms']) == 2
+    assert build_full_coord_from_wyckoff('x,y,-x-y', ['1/5', '1/3']).tolist() == pytest.approx([1 / 5, 1 / 3, 7 / 15])
+    assert build_full_coord_from_wyckoff('x+1/4,y,-x-y+1/2', ['1/2', '1/8']).tolist() == pytest.approx(
+        [1 / 2, 1 / 8, 1 / 8]
+    )
+    with pytest.raises(ValueError, match='Expected 2 dof values'):
+        build_full_coord_from_wyckoff('x,y,-x-y', ['1/5', '1/3', '1/7'])
+    # Proportional forms keep their single parameter.
+    assert build_full_coord_from_wyckoff('x,2x,1/4', ['3/8']).tolist() == pytest.approx([3 / 8, 3 / 4, 1 / 4])

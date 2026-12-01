@@ -90,7 +90,11 @@ from itertools import product
 from math import gcd, lcm
 from typing import Any, cast
 
-from data_generators.integer_lattice import extended_gcd, integer_kernel
+from data_generators.integer_lattice import (
+    extended_gcd,
+    integer_kernel,
+    rational_combination,
+)
 
 VARS = ("x", "y", "z")
 
@@ -183,21 +187,6 @@ def _parse_linear_expr(expr: str) -> tuple[dict[str, Fraction], Fraction]:
 
     coeffs = {var: coeff for var, coeff in coeffs.items() if coeff}
     return coeffs, const
-
-
-def _proportional_ratio(v1: tuple[Fraction, ...], v2: tuple[Fraction, ...]) -> Fraction | None:
-    ratio = None
-    for a, b in zip(v1, v2):
-        if b == 0:
-            if a != 0:
-                return None
-            continue
-        current = a / b
-        if ratio is None:
-            ratio = current
-        elif current != ratio:
-            return None
-    return ratio
 
 
 def _zeros(rows: int, cols: int) -> list[list[Fraction]]:
@@ -307,11 +296,20 @@ def _constraint_sort_key(constraint: dict) -> tuple:
 
 
 def build_parametric_orbit(first_orbit: str) -> ParametricOrbit:
-    """Convert one ``first_orbit`` string into an exact local parameterization."""
+    """Convert one ``first_orbit`` string into an exact local parameterization.
+
+    The parameters are a maximal set of linearly independent coordinate forms,
+    taken in coordinate order: the first coordinate that is not a rational
+    combination of the parameters found so far defines the next one (its
+    constant included).  Every other coordinate is written as its combination
+    of the parameters, so ``x,y,-x-y`` has two parameters and the third
+    coordinate is ``-u0 - u1``; ``x,2x,z`` and ``x,-x+1/2,z`` have the
+    proportional forms they always had.
+    """
     parsed = [_parse_linear_expr(component) for component in first_orbit.split(",")]
 
     forms: list[tuple[tuple[Fraction, Fraction, Fraction], Fraction]] = []
-    component_map: list[tuple[int, Fraction] | None] = []
+    component_map: list[list[Fraction] | None] = []
 
     for coeffs, const in parsed:
         if not coeffs:
@@ -319,28 +317,25 @@ def build_parametric_orbit(first_orbit: str) -> ParametricOrbit:
             continue
 
         cvec = cast(tuple[Fraction, Fraction, Fraction], tuple(coeffs.get(var, Fraction(0)) for var in VARS))
-        for form_idx, (fvec, _fconst) in enumerate(forms):
-            ratio = _proportional_ratio(cvec, fvec)
-            if ratio is not None:
-                component_map.append((form_idx, ratio))
-                break
-        else:
-            form_idx = len(forms)
+        combination = rational_combination(cvec, [fvec for fvec, _fconst in forms])
+        if combination is None:
             forms.append((cvec, const))
-            component_map.append((form_idx, Fraction(1)))
+            combination = [Fraction(0)] * (len(forms) - 1) + [Fraction(1)]
+        component_map.append(combination)
 
     n_forms = len(forms)
     matrix = _zeros(3, n_forms)
     offset = [Fraction(0), Fraction(0), Fraction(0)]
 
-    for row_idx, ((_, const), mapping) in enumerate(zip(parsed, component_map)):
-        if mapping is None:
+    for row_idx, ((_, const), combination) in enumerate(zip(parsed, component_map)):
+        if combination is None:
             offset[row_idx] = const
             continue
-        form_idx, ratio = mapping
-        _fvec, fconst = forms[form_idx]
-        matrix[row_idx][form_idx] = ratio
-        offset[row_idx] = const - ratio * fconst
+        for form_idx, ratio in enumerate(combination):
+            matrix[row_idx][form_idx] = ratio
+        offset[row_idx] = const - sum(
+            (ratio * forms[form_idx][1] for form_idx, ratio in enumerate(combination)), start=Fraction(0)
+        )
 
     decode_matrix, decode_offset = _build_decoder(matrix, offset)
     return ParametricOrbit(
