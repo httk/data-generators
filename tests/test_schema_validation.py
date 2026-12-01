@@ -247,6 +247,43 @@ def test_gate_requires_the_identifier_of_the_file(tmp_path):
     assert len(gate.identifier_problems(json.loads(build.read_text(encoding="utf-8")), public)) == 1
 
 
+def test_the_identifier_follows_the_declared_version_and_provenance_the_project_version(tmp_path, monkeypatch):
+    # A file written at the current version stays valid after a version bump:
+    # its @id agrees with the version it declares.  Only the current-build
+    # provenance check (--check-provenance) asks for the project version.
+    from data_generators import validate_jsonld_roundtrip as roundtrip_gate
+
+    row = {"it_number": 1, "continuous_normalizer": {"dimension": 0, "coordinate_system": "fractional"}}
+    row["continuous_normalizer"]["basis_vectors"] = []
+    path = tmp_path / "data" / "continuous_euclidean_normalizer_std.json"
+    path.parent.mkdir()
+    json_io.write_jsonld_collections(path, {"continuous_euclidean_normalizer_std": [row]}, pretty=False)
+    document = json.loads(path.read_text(encoding="utf-8"))
+    written = document["version"]
+    assert document["@id"] == json_io.dataset_identifier(path, version=written)
+    assert gate.identifier_problems(document, path, current_version=True) == []
+
+    metadata = json_io._load_project_metadata()
+    monkeypatch.setattr(json_io, "_load_project_metadata", lambda: {**metadata, "version": written + ".post1"})
+    assert gate.identifier_problems(document, path) == []
+    assert roundtrip_gate.identifier_problems(document, path) == []
+    (problem,) = gate.identifier_problems(document, path, current_version=True)
+    assert (
+        problem
+        == f"$.version: the document declares version {written!r}, the checked-out project is {written + '.post1'!r}"
+    )
+
+    # The declared version and the identifier must agree with each other.
+    relabelled = dict(document, version=written + ".post1")
+    (problem,) = gate.identifier_problems(relabelled, path)
+    assert problem.startswith("$.@id:") and f"at version {written + '.post1'!r}" in problem
+    assert len(roundtrip_gate.identifier_problems(relabelled, path)) == 1
+    assert gate.identifier_problems(relabelled, path, current_version=True)[0].startswith("$.@id:")
+    without = {key: value for key, value in document.items() if key != "version"}
+    (problem,) = gate.identifier_problems(without, path)
+    assert problem.startswith("$.version: declared version is None")
+
+
 def test_unknown_field_message_points_at_the_shape_registry(rewrapped, registry):
     _, document, schema = rewrapped(_M)
     damaged = copy.deepcopy(document)

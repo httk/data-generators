@@ -25,10 +25,14 @@ in full, with the context that the writer derives from the declared record
 shapes and the checked-out vocabulary (``json_io.expected_context``).
 
 A round trip also keeps whatever ``@id`` a document has. Every dataset
-document must therefore carry the identifier of the file it is stored in
-(``json_io.dataset_identifier``), and no two checked files may share one;
-otherwise an RDF consumer loading both would attach their members to a single
-dataset. A file named more than once (through a symbolic link, another
+document must therefore carry the identifier of the file it is stored in at
+the version the document declares (``json_io.dataset_identifier_problems``),
+and no two checked files may share one; otherwise an RDF consumer loading both
+would attach their members to a single dataset. The declared version is not
+compared with the version of the checked-out project: a file written by an
+earlier release keeps its identifier and passes. Whether a file is the output
+of the current sources is checked by ``validate_dataset_schemas
+--check-provenance``. A file named more than once (through a symbolic link, another
 relative path or twice in the arguments) is one file: inputs are told apart
 by filesystem identity (device and inode), and every file is checked once.
 
@@ -198,15 +202,13 @@ def identifier_problems(document: Any, path: Path) -> list[str]:
     """Check that a dataset document carries the ``@id`` of the file it is stored in.
 
     Expansion and compaction keep whatever identifier a document has, so a
-    round trip cannot see two files that claim to be the same dataset.
+    round trip cannot see two files that claim to be the same dataset. The
+    identifier is derived from the file and the version the document
+    declares (``json_io.dataset_identifier_problems``, identity only).
     """
     if not isinstance(document, dict) or not isinstance(document.get("data"), dict):
         return []
-    expected = json_io.dataset_identifier(path)
-    found = document.get("@id")
-    if found != expected:
-        return [f"$.@id: dataset identifier is {found!r}, but this file is {expected!r}"]
-    return []
+    return json_io.dataset_identifier_problems(document, path)
 
 
 def duplicate_identifier_problems(identifiers: dict[str, Any]) -> dict[str, list[str]]:

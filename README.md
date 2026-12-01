@@ -77,12 +77,14 @@ checks every file in `data/`:
   (`3`, never `3.0`), and every count field whose meaning is declared in
   `dataset_shapes.py` agrees with what it counts (for example `n_symops` with
   the number of entries of `symops`);
-- for provenance: the file was generated from the current sources, dependency
-  versions and inputs;
-- for identity: the `@id` of the file is the identifier of that file
-  (`urn:data-generators:<dataset>/<version>`, with `build:` before the dataset
-  name for a file in `build-data/`), so no two files claim to be the same
-  dataset;
+- for provenance (`--check-provenance`): the file was generated from the
+  current sources, dependency versions and inputs, and declares the version of
+  the checked-out project;
+- for identity: the `@id` of the file is the identifier of that file at the
+  `version` the file declares (`urn:data-generators:<dataset>/<version>`, with
+  `build:` before the dataset name for a file in `build-data/`), so no two
+  files claim to be the same dataset; a file written by an earlier release
+  keeps passing after the project version changes;
 - for JSON-LD: the `@context` of the file is exactly the one derived from the
   record shapes and the checked-out httk-schemas vocabulary (every class and
   property IRI; a wrong IRI would survive a round trip unnoticed), and

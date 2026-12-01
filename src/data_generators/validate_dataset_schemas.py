@@ -12,8 +12,15 @@ These checks are made per file:
 3. value integrity (``dataset_shapes.check_value_integrity``): every exact
    rational is in lowest terms, and every count field with a declared relation
    agrees with what it counts (``n_symops`` with the length of ``symops``);
-4. with ``--check-provenance``, that the file was generated from the current
-   sources, dependency versions and inputs.
+4. dataset identity: the document declares a ``version`` and its ``@id`` is
+   the identifier of its own file at that version
+   (``json_io.dataset_identifier_problems``), so no two files of one build
+   share an identifier. The declared version is not compared with the
+   project version here: a file written by an earlier release passes;
+5. with ``--check-provenance``, that the file is the output of the current
+   build: generated from the current sources, dependency versions and inputs,
+   and declaring the version of the checked-out project, so that its ``@id``
+   is the one the writer gives the file now.
 """
 
 from __future__ import annotations
@@ -176,26 +183,27 @@ def validate_file(
             validate_generation_provenance(data)
         except (ValueError, KeyError, TypeError) as exc:
             failures.append(f"{name}: {exc}")
-    failures.extend(f"{name} {problem}" for problem in identifier_problems(data, data_file))
+    failures.extend(
+        f"{name} {problem}" for problem in identifier_problems(data, data_file, current_version=check_provenance)
+    )
     registry = build_registry(build_ref_store(defs_dir, schema_base))
     failures.extend(validate_document(name, data, schema, registry, data_stem(data_file), max_errors))
     return failures[:max_errors]
 
 
-def identifier_problems(data: Any, data_file: Path) -> list[str]:
+def identifier_problems(data: Any, data_file: Path, *, current_version: bool = False) -> list[str]:
     """Check that a dataset document carries the identifier of its own file.
 
     The ``@id`` is what an RDF consumer attaches the members to. Each file has
-    its own (``json_io.dataset_identifier``), so a document that passes cannot
-    share its identifier with another file of the same build.
+    its own, derived from the file and the version the document declares, so
+    a document that passes cannot share its identifier with another file of
+    the same build. With ``current_version`` (``--check-provenance``) the
+    declared version must also be the project version
+    (``json_io.dataset_identifier_problems``).
     """
     if not isinstance(data, dict):
         return []  # reported by the schema
-    expected = json_io.dataset_identifier(data_file)
-    found = data.get("@id")
-    if found != expected:
-        return [f"$.@id: dataset identifier is {found!r}, but this file is {expected!r}"]
-    return []
+    return json_io.dataset_identifier_problems(data, data_file, current_version=current_version)
 
 
 def validate_document(

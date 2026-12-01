@@ -1002,21 +1002,56 @@ _INDEX_COLLECTION_FIELDS = {
 }
 
 
-def dataset_identifier(path: Path | str, dataset_id: str | None = None) -> str:
+def dataset_identifier(path: Path | str, dataset_id: str | None = None, *, version: str | None = None) -> str:
     """The ``@id`` of the dataset document written to ``path``.
 
     ``urn:data-generators:<stem>/<version>``, with ``build:`` before the stem
     for a file in ``build-data``: intermediate build products share stems with
     the public files derived from them, and their identifiers are kept apart.
     The identifier depends only on the file name, the directory name and the
-    project version, so every file of a build has its own.
+    version, so every file of a build has its own. ``version`` defaults to the
+    version of the checked-out project, the one the writer declares.
     """
     is_build_product = Path(path).resolve().parent.name == "build-data"
     base_id = dataset_id or f"urn:data-generators:{'build:' if is_build_product else ''}{_dataset_stem(path)}"
-    dataset_version = _load_project_metadata()["version"]
+    dataset_version = _load_project_metadata()["version"] if version is None else version
     if dataset_version and not base_id.endswith(f"/{dataset_version}"):
         base_id = f"{base_id}/{dataset_version}"
     return base_id
+
+
+def dataset_identifier_problems(document: dict, path: Path | str, *, current_version: bool = False) -> list[str]:
+    """Check the ``@id`` of the dataset document stored at ``path``.
+
+    Identity (always): the document must declare a ``version``, and its
+    ``@id`` must be ``dataset_identifier(path, version=<that version>)``, the
+    identifier of its own file name and directory at the version it declares.
+    No two files of one build can then share an identifier, and a file
+    written by an earlier release stays valid after the project version
+    changes; whether its version is current is not part of its identity.
+
+    Current build (``current_version``, for the provenance checks of a
+    release): the declared version must also be the version of the
+    checked-out project, so the ``@id`` is the one the writer gives the file
+    now.
+    """
+    declared = document.get("version")
+    if not isinstance(declared, str) or not declared:
+        return [f"$.version: declared version is {declared!r}; the dataset identifier cannot be checked against it"]
+    problems = []
+    expected = dataset_identifier(path, version=declared)
+    found = document.get("@id")
+    if found != expected:
+        problems.append(
+            f"$.@id: dataset identifier is {found!r}, but this file at version {declared!r} is {expected!r}"
+        )
+    if current_version:
+        project_version = _load_project_metadata()["version"]
+        if declared != project_version:
+            problems.append(
+                f"$.version: the document declares version {declared!r}, the checked-out project is {project_version!r}"
+            )
+    return problems
 
 
 def _build_jsonld_header(
