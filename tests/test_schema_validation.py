@@ -176,6 +176,33 @@ MUTATIONS: list[tuple[str, str, Callable[[dict], None], str]] = [
     ),
     (_C, "dimension dropped", _drop(["data", _C, 1, "continuous_normalizer", "dimension"]), "dimension"),
     (_C, "IT number as string", _set(["data", _C, 1, "it_number"], "2"), "it_number"),
+    (_A, "rational not in lowest terms", _set([*_A_COSET, "vector", 0], "2/4"), "rational '2/4' must be written '1/2'"),
+    (_A, "integer written as a fraction", _set([*_A_COSET, "matrix", 0, 0], "3/1"), "must be written '3'"),
+    (_A, "negative zero", _set([*_A_COSET, "matrix", 0, 0], "-0"), "must be written '0'"),
+    (
+        _A,
+        "count of listed cosets inconsistent",
+        _set(["data", "affine_normalizer_coset_data", 1, "n_cosets"], 9999),
+        "n_cosets: states 9999, but affine_normalizer_cosets has",
+    ),
+    (
+        _A,
+        "count of distinct cosets inconsistent",
+        _set(["data", "affine_normalizer_coset_data", 1, "n_distinct_orthogonal_cosets"], 9999),
+        "n_distinct_orthogonal_cosets: states 9999, but orthogonal_affine_normalizer_cosets has",
+    ),
+    (
+        _A,
+        "coset entry removed without updating the count",
+        _drop(["data", "affine_normalizer_coset_data", 1, "affine_normalizer_cosets", 0]),
+        "n_cosets: states",
+    ),
+    (
+        _C,
+        "dimension inconsistent with the basis vectors",
+        _set(["data", _C, 1, "continuous_normalizer", "dimension"], 3),
+        "dimension: states 3, but basis_vectors has 0 entries",
+    ),
     (_T, "vector dropped", _drop(["data", _T, 1, "affine_transformation", "vector"]), "vector"),
     (_T, "unknown record field", _set(["data", _T, 1, "foo"], 1), "'foo' was unexpected"),
 ]
@@ -244,6 +271,70 @@ def test_index_integrity_reports_each_kind_of_damage():
     assert "whose hm_entry is 'A'" in problems({"A": 0, "A1": 0, "B": 0})[0]
     assert "missing" in problems({"A": 0, "B": 1})[0]
     assert "match no row" in " ".join(problems({"A": 0, "A1": 0, "B": 1, "C": 1}))
+
+
+def test_value_integrity_reports_unreduced_rationals_and_wrong_counts():
+    identity = [["1", "0", "0"], ["0", "1", "0"], ["0", "0", "1"]]
+
+    def operation(vector):
+        return {"affine_transformation": {"matrix": identity, "vector": vector, "xyz": "x,y,z"}}
+
+    def problems(**changes):
+        row = {
+            "n_symops": 2,
+            "n_centering_translations": 2,
+            "n_pointgroup_symops": 1,
+            "symops": [operation(["0", "0", "0"]), operation(["1/2", "1/2", "1/2"])],
+            "symops_mod_centering": [operation(["0", "0", "0"])],
+            "centering_translations": [["0", "0", "0"], ["1/2", "1/2", "1/2"]],
+            "wyckoff": [{"multiplicity": 2, "orbit": [{"matrix": identity, "vector": ["0", "0", "0"]}] * 2}],
+            **changes,
+        }
+        return dataset_shapes.check_value_integrity(
+            {"data": {"spacegroups": [row], "pointgroups": []}}, "symmetry_basics"
+        )
+
+    assert problems() == []
+    assert problems(n_symops=9999) == [
+        "data.spacegroups[0].n_symops: states 9999, but symops has 2 entries",
+        "data.spacegroups[0].n_symops: states 9999, but n_centering_translations x n_pointgroup_symops = 2",
+    ]
+    assert problems(n_pointgroup_symops=2) == [
+        "data.spacegroups[0].n_pointgroup_symops: states 2, but symops_mod_centering has 1 entries",
+        "data.spacegroups[0].n_symops: states 2, but n_centering_translations x n_pointgroup_symops = 4",
+    ]
+    assert problems(centering_translations=[["0", "0", "0"], ["2/4", "1/2", "6/3"]]) == [
+        "data.spacegroups[0].centering_translations[1][0]: rational '2/4' must be written '1/2'",
+        "data.spacegroups[0].centering_translations[1][2]: rational '6/3' must be written '2'",
+    ]
+    assert problems(wyckoff=[{"multiplicity": 4, "orbit": []}]) == [
+        "data.spacegroups[0].wyckoff[0].multiplicity: states 4, but orbit has 0 entries"
+    ]
+    # Missing or mistyped fields are the schema's business, not reported twice here.
+    assert problems(n_symops="2", symops=None) == []
+
+    # At most five places per field of a collection.
+    many = [["2/4", "0", "0"]] * 40
+    assert (
+        len(problems(centering_translations=many, n_centering_translations=40, n_pointgroup_symops=1, n_symops=2)) == 6
+    )
+    reported = problems(centering_translations=many, n_centering_translations=40)
+    assert sum("rational" in line for line in reported) == 5
+
+
+def test_count_declarations_are_checked_when_made():
+    record = dataset_shapes.obj({"n_items": dataset_shapes.COUNT, "items": dataset_shapes.arr(dataset_shapes.STRING)})
+    dataset_shapes.declare_counts(record, n_items="items")
+    assert record[dataset_shapes.COUNTS_KEY] == [["n_items", "length", "items"]]
+    with pytest.raises(KeyError, match="names a field the record does not have"):
+        dataset_shapes.declare_counts(record, n_items="no_such_array")
+    with pytest.raises(KeyError, match="names a field the record does not have"):
+        dataset_shapes.declare_counts(record, n_missing="items")
+    with pytest.raises(ValueError, match="malformed count relation"):
+        dataset_shapes.declare_counts(record, n_items=("distinct", "items"))
+    with pytest.raises(ValueError, match="malformed count relation"):
+        dataset_shapes.declare_counts(record, n_items=("sum", "items"))
+    assert dataset_shapes.canonical_rational("-3/6") == "-1/2"
 
 
 def test_format_checks_do_not_need_optional_packages():

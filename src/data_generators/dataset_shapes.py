@@ -28,6 +28,8 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Callable, Mapping
+from fractions import Fraction
+from math import prod
 from typing import Any
 
 Schema = dict[str, Any]
@@ -70,6 +72,38 @@ def enum(*values: Any) -> Schema:
 
 def nullable(schema: Schema) -> Schema:
     return {"anyOf": [schema, {"type": "null"}]}
+
+
+# Schema annotation (ignored by JSON Schema validators) that states what an
+# integer field of a record counts; see ``declare_counts``.
+COUNTS_KEY = "x-counts"
+
+
+def declare_counts(record: Schema, **relations: str | tuple[str, ...]) -> None:
+    """Declare what count fields of ``record`` count; :func:`check_value_integrity` verifies it.
+
+    Each keyword names an integer field of the record. Its value is one of
+
+    * ``"symops"``: the number of entries of the sibling array ``symops``;
+    * ``("distinct", "cosets", "coset_id")``: the number of distinct values of
+      ``coset_id`` among the entries of the sibling array ``cosets``;
+    * ``("product", "n_a", "n_b")``: the product of the sibling integer fields.
+
+    JSON Schema cannot express these relations. The declaration is stored in the
+    record description itself, so it follows the description wherever it is
+    reused. A field can be given several relations by repeated calls.
+    """
+    properties = record["properties"]
+    declared = record.setdefault(COUNTS_KEY, [])
+    for field, relation in relations.items():
+        kind, names = ("length", [relation]) if isinstance(relation, str) else (relation[0], list(relation[1:]))
+        well_formed = {"length": len(names) == 1, "distinct": len(names) == 2, "product": len(names) >= 2}
+        if not well_formed.get(kind, False):
+            raise ValueError(f"malformed count relation {relation!r} for {field!r}")
+        siblings = names if kind == "product" else names[:1]
+        if field not in properties or any(name not in properties for name in siblings):
+            raise KeyError(f"count relation {field!r} = {relation!r} names a field the record does not have")
+        declared.append([field, kind, *names])
 
 
 STRING: Schema = {"type": "string"}
@@ -608,6 +642,34 @@ def _per_it(field: str, section: Schema) -> Schema:
     return obj({"it_number": IT_NUMBER, field: section})
 
 
+# ---------------------------------------------------------------------------
+# Count fields: what each one counts (verified by ``check_value_integrity``)
+# ---------------------------------------------------------------------------
+
+declare_counts(
+    SPACEGROUP,
+    n_symops="symops",
+    n_pointgroup_symops="symops_mod_centering",
+    n_centering_translations="centering_translations",
+)
+declare_counts(SPACEGROUP, n_symops=("product", "n_centering_translations", "n_pointgroup_symops"))
+declare_counts(SPACEGROUP["properties"]["wyckoff"]["items"], multiplicity="orbit")
+declare_counts(POINTGROUP, order="symops", n_conjugacy_classes="conjugacy_classes")
+declare_counts(CONTINUOUS_NORMALIZER, dimension="basis_vectors")
+for _normalizer in (ORTHOGONAL_AFFINE_NORMALIZER, AFFINE_NORMALIZER):
+    declare_counts(_normalizer, n_symops="symops", n_distinct_cosets=("distinct", "symops", "coset_id"))
+# ``symops_mod_centering`` of the Euclidean normalizer is reduced modulo the
+# centring of the space group, not of the normalizer, so it is not counted here.
+declare_counts(EUCLIDEAN_NORMALIZER, n_symops="symops", n_centering_translations="normalizer_translations")
+declare_counts(EUCLIDEAN_NORMALIZER, n_symops=("product", "n_centering_translations", "n_pointgroup_symops"))
+declare_counts(
+    AFFINE_NORMALIZER_COSET_DATA,
+    n_cosets="affine_normalizer_cosets",
+    n_orthogonal_cosets="orthogonal_affine_normalizer_cosets",
+    n_distinct_cosets=("distinct", "affine_normalizer_cosets", "coset_id"),
+    n_distinct_orthogonal_cosets=("distinct", "orthogonal_affine_normalizer_cosets", "coset_id"),
+)
+
 # collection name -> (record shape, exact number of records)
 COLLECTION_SHAPES: dict[str, tuple[Schema, int]] = {
     "spacegroups": (SPACEGROUP, 527),
@@ -914,4 +976,105 @@ def check_index_integrity(document: Mapping[str, Any], stem: str) -> list[str]:
             positions = sorted(valid_positions.values())
             if positions != list(range(len(rows))):
                 report(name, f"does not address each of the {len(rows)} rows exactly once")
+    return problems
+
+
+def canonical_rational(text: str) -> str:
+    """The published spelling of the rational number ``text``: lowest terms, ``"2"`` not ``"2/1"``, ``"0"`` not ``"-0"``."""
+    return str(Fraction(text))
+
+
+def _is_count(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _count_problem(record: Mapping[str, Any], field: str, kind: str, names: list[str]) -> str | None:
+    """Why ``record[field]`` contradicts the declared relation, or ``None``."""
+    stated = record.get(field)
+    if not _is_count(stated):
+        return None  # absent or mistyped: reported by the schema
+    if kind == "product":
+        factors = [record.get(name) for name in names]
+        if not all(_is_count(factor) for factor in factors):
+            return None
+        actual = prod(int(factor) for factor in factors if factor is not None)
+        what = " x ".join(names) + f" = {actual}"
+    else:
+        entries = record.get(names[0])
+        if not isinstance(entries, list):
+            return None
+        if kind == "length":
+            actual = len(entries)
+            what = f"{names[0]} has {actual} entries"
+        else:
+            if not all(isinstance(entry, Mapping) and names[1] in entry for entry in entries):
+                return None
+            actual = len({json_key(entry[names[1]]) for entry in entries})
+            what = f"{names[0]} has {actual} distinct {names[1]} values"
+    return None if stated == actual else f"states {stated}, but {what}"
+
+
+def json_key(value: Any) -> str:
+    """Hashable identity of a JSON value (``1`` and ``true`` and ``"1"`` are different)."""
+    return repr(value)
+
+
+def check_value_integrity(document: Mapping[str, Any], stem: str) -> list[str]:
+    """Check the declared value relations that JSON Schema cannot express.
+
+    * every exact rational (:data:`RATIONAL`) is written in its one published
+      spelling, see :func:`canonical_rational` (``"2/4"`` and ``"3/1"`` match
+      the pattern but are not what the generators write);
+    * every count field with a declared relation (:func:`declare_counts`)
+      agrees with what it counts.
+
+    At most five places are reported per field of a collection.
+    """
+    problems: list[str] = []
+    reported: dict[tuple[str, str], int] = {}
+    data = document.get("data")
+    if not isinstance(data, Mapping):
+        return ["document lacks a 'data' object"]
+
+    def report(collection: str, kind: str, path: str, message: str) -> None:
+        reported[collection, kind] = reported.get((collection, kind), 0) + 1
+        if reported[collection, kind] <= 5:
+            problems.append(f"{path}: {message}")
+
+    def visit(value: Any, shape: Schema, path: str, collection: str, field: str) -> None:
+        if "anyOf" in shape:
+            for option in shape["anyOf"]:
+                if value is not None and option.get("type") != "null":
+                    visit(value, option, path, collection, field)
+            return
+        kind = shape.get("type")
+        if kind == "string":
+            if shape.get("pattern") == RATIONAL["pattern"] and isinstance(value, str):
+                try:
+                    canonical = canonical_rational(value)
+                except (ValueError, ZeroDivisionError):
+                    return  # not a rational at all: reported by the schema
+                if canonical != value:
+                    report(collection, f"rational {field}", path, f"rational {value!r} must be written {canonical!r}")
+        elif kind == "array":
+            items = shape.get("items")
+            if isinstance(value, list) and isinstance(items, dict):
+                for position, item in enumerate(value):
+                    visit(item, items, f"{path}[{position}]", collection, field)
+        elif kind == "object" and isinstance(value, Mapping):
+            for name, relation_kind, *names in shape.get(COUNTS_KEY, []):
+                problem = _count_problem(value, name, relation_kind, names)
+                if problem is not None:
+                    report(collection, f"count {field}.{name}", f"{path}.{name}", problem)
+            for name, subshape in shape.get("properties", {}).items():
+                if name in value:
+                    visit(value[name], subshape, f"{path}.{name}", collection, f"{field}.{name}")
+
+    for collection in DATASET_SHAPES[stem][0]:
+        rows = data.get(collection)
+        if not isinstance(rows, list):
+            continue  # reported by the schema
+        shape, _ = COLLECTION_SHAPES[collection]
+        for position, row in enumerate(rows):
+            visit(row, shape, f"data.{collection}[{position}]", collection, "")
     return problems
