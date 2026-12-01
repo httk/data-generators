@@ -12,7 +12,7 @@ This composes, per H-M entry:
 - the two affine-normalizer coset-representative sections (N_A(G) modulo
   G and continuous translations), copied from the canonical
   ``affine_normalizer_cosets`` file without recomputation;
-- the Hall-entry to IT-standard basis transform, the continuous normalizer,
+- the H-M label's conventional basis transform to the IT standard setting, the continuous normalizer,
   isomorphic subgroups and Bärnighausen transforms of the Hall setting.
 
 Normalizers are computed once per distinct Hall symbol and then emitted once
@@ -68,7 +68,7 @@ from data_generators.affine_transformation import (
 )
 from data_generators.euclidean_normalizer import euclidean_normalizer_group
 from data_generators.hall_to_it_std_transform import (
-    build_hall_to_it_std_transform,
+    build_hm_entry_to_it_std_transform,
 )
 from data_generators.json_io import (
     load_json,
@@ -419,7 +419,7 @@ def main():
     print(f"Loading {args.spacegroup_data} ...", flush=True)
     sg_data = load_symmetry_basics(args.spacegroup_data)
     std_to_hall = std_to_hall_from_symmetry_basics(sg_data)
-    hall_to_it_std_transform = build_hall_to_it_std_transform(sg_data, std_to_hall)
+    setting_transforms = build_hm_entry_to_it_std_transform(sg_data, std_to_hall)
     print(f"Loading {args.continuous_euclidean_normalizer} ...", flush=True)
     continuous_data = load_json(args.continuous_euclidean_normalizer)
     print(f"Loading {args.isomorphic_subgroups} ...", flush=True)
@@ -484,7 +484,7 @@ def main():
                 "hall_entry": hk,
                 "centering_translations": centering_output[hk]["centering_translations"],
                 "euclidean_normalizer": euclidean_output[hk],
-                "hall_to_it_std_transform": hall_to_it_std_transform[hk],
+                "hall_to_it_std_transform": setting_transforms[hm_entry],
                 "orthogonal_affine_normalizer": orthogonal_affine_output[hk],
                 "affine_normalizer": affine_output[hk],
                 "continuous_normalizer": continuous_entry["continuous_euclidean_normalizer"],

@@ -898,8 +898,10 @@ Record fields: `it_number` and `continuous_normalizer` with `dimension`
 Per-setting transformation data, one record per Hermann-Mauguin entry label.
 
 - Collection `transformations_per_hm_entry`: 530 records. The three space
-  group 68 alias labels have records of their own that repeat the content of
-  the setting they share a Hall symbol with.
+  group 68 alias labels have their own conventional `hall_to_it_std_transform`.
+  Their other sections use the shared Hall setting and its primary Wyckoff letters.
+  Use `setting_alias_wyckoff_letters` in `symmetry_basics` to express those letters
+  under the alias label.
 - Index `index_hm_entry_to_transformations_per_hm_entry`.
 
 Record fields:

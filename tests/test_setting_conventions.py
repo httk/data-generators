@@ -16,6 +16,7 @@ from data_generators.generate_basics_hall import (
 from data_generators.hall_to_it_std_transform import (
     build_alias_setting_transforms,
     build_hall_to_it_std_transform,
+    build_hm_entry_to_it_std_transform,
 )
 from data_generators.setting_conventions import (
     conventional_cb_op_matrices,
@@ -182,12 +183,12 @@ def test_sg68_alias_labels_have_their_own_letters_and_transform():
 
 def test_published_setting_transform_tables():
     basics = {}
-    for n_c, _hm, hall_key, aliases, _all in build_hall_entries():
+    for n_c, hm, hall_key, aliases, labels in build_hall_entries():
         number = int(n_c.split(':')[0])
-        basics[hall_key] = {'it_number': number, 'setting_it_nc': n_c}
+        basics[hall_key] = {'it_number': number, 'setting_it_nc': n_c, 'hm_entry': hm}
         if aliases:
             basics[hall_key]['setting_it_nc_aliases'] = aliases
-            basics[hall_key]['hm_entry_aliases'] = [f'alias of {n_c}']
+            basics[hall_key]['hm_entry_aliases'] = labels[1:]
     std_to_hall = _reference_hall_keys()
     table = build_hall_to_it_std_transform(basics, std_to_hall)
     assert len(table) == 527
@@ -200,6 +201,16 @@ def test_published_setting_transform_tables():
     assert sorted(aliases) == ['a_2_2_-1ab', 'b_2_2_-1ab', 'c_2_2_-1ac']
     assert aliases['c_2_2_-1ac'][0]['setting_it_nc'] == '68:1ba-c'
     assert aliases['c_2_2_-1ac'][0]['affine_transformation'] != table['c_2_2_-1ac']['affine_transformation']
+    by_label = build_hm_entry_to_it_std_transform(basics, std_to_hall)
+    assert len(by_label) == 530
+    for hall, primary in table.items():
+        assert by_label[basics[hall]['hm_entry']] == primary
+        for alias in aliases.get(hall, []):
+            transform = by_label[alias['hm_entry']]
+            assert transform['hall_entry'] == hall
+            assert transform['transform_convention'] == alias['transform_convention']
+            assert transform['affine_transformation'] == alias['affine_transformation']
+            assert transform['affine_transformation'] != primary['affine_transformation']
 
 
 def test_it_coordinate_system_codes():

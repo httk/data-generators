@@ -76,16 +76,7 @@ def build_hall_to_it_std_transform(symmetry_basics: dict, std_to_hall: dict) -> 
     return output
 
 
-def build_alias_setting_transforms(symmetry_basics: dict, std_to_hall: dict) -> dict:
-    """Conventional transforms for the alias setting labels of shared Hall settings.
-
-    Three SG 68 origin-choice-1 Hall settings carry a second ITA setting label
-    whose conventional transformation to the reference setting differs from
-    the primary label's (the operations are the same; the Wyckoff letters are
-    not).  Returns ``{hall_entry: [{setting_it_nc, hm_entry,
-    transform_convention, affine_transformation}, ...]}`` for those settings.
-    """
-    output = {}
+def _alias_setting_records(symmetry_basics: dict, std_to_hall: dict):
     for hall_key, payload in symmetry_basics.items():
         alias_codes = [str(v) for v in payload.get("setting_it_nc_aliases", [])]
         if not alias_codes:
@@ -94,17 +85,30 @@ def build_alias_setting_transforms(symmetry_basics: dict, std_to_hall: dict) -> 
         if len(alias_codes) != len(alias_hm_entries):
             raise ValueError(f"Alias labels of {hall_key!r} do not pair up: {alias_codes!r} vs {alias_hm_entries!r}")
         to_hall_key = std_to_hall[str(int(payload["it_number"]))]
-        rows = []
         for alias_n_c, alias_hm_entry in zip(alias_codes, alias_hm_entries):
             record = _transform_record(hall_key, to_hall_key, alias_n_c.split(":", 1)[1])
-            wrapped = _convert(wrap_basis_transform(record))
-            rows.append(
-                {
-                    "setting_it_nc": alias_n_c,
-                    "hm_entry": alias_hm_entry,
-                    "transform_convention": wrapped["transform_convention"],
-                    "affine_transformation": wrapped["affine_transformation"],
-                }
-            )
-        output[hall_key] = rows
+            yield alias_n_c, alias_hm_entry, _convert(wrap_basis_transform(record))
+
+
+def build_alias_setting_transforms(symmetry_basics: dict, std_to_hall: dict) -> dict:
+    """Alias labels and their conventional transforms, grouped by the Hall entry they share."""
+    output: dict[str, list] = {}
+    for setting_code, hm_entry, record in _alias_setting_records(symmetry_basics, std_to_hall):
+        output.setdefault(record["hall_entry"], []).append(
+            {
+                "setting_it_nc": setting_code,
+                "hm_entry": hm_entry,
+                "transform_convention": record["transform_convention"],
+                "affine_transformation": record["affine_transformation"],
+            }
+        )
+    return output
+
+
+def build_hm_entry_to_it_std_transform(symmetry_basics: dict, std_to_hall: dict) -> dict:
+    """Full setting transform for each H-M label, including the three SG 68 aliases."""
+    primary = build_hall_to_it_std_transform(symmetry_basics, std_to_hall)
+    output = {symmetry_basics[hall]["hm_entry"]: record for hall, record in primary.items()}
+    for _, hm_entry, record in _alias_setting_records(symmetry_basics, std_to_hall):
+        output[hm_entry] = record
     return output
