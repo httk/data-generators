@@ -786,14 +786,27 @@ say nothing about the lift); the stored rows generate all the others together
 with them, and no stored row follows from the other rows and the child
 branches. Their number is therefore fixed (the number of independent conditions
 beyond branch membership), and the rows themselves are fixed by a canonical
-form: the coefficients of the rows on the free parameters of the child
-branches, taken in role order, are in row Hermite normal form (positive
-pivots, entries above a pivot reduced to [−p/2, p/2)); the coefficients of
-each role are written on the coordinates that carry its free parameters where
-that is possible with integers; the first non-zero coefficient of a row is
-positive and `target` lies in [0, 1). The rows are necessary and sufficient
-only together with membership of the child branches, as the procedure below
-requires.
+form, reached in three steps:
+
+1. Reduction. The coefficients of the rows on the free parameters of the child
+   branches, taken in role order, are brought to row Hermite normal form
+   (positive pivots, entries above a pivot reduced to [−p/2, p/2)). This fixes
+   the basis up to the next two steps.
+2. Placement. The coefficients of each role are written on the coordinates
+   that carry its free parameters where that is possible with integers.
+3. Serialization. Each row is multiplied by −1 if its first non-zero
+   coefficient (roles in the order listed in the row, coordinates x, y, z) is
+   negative; `target` is reduced into [0, 1); and the rows are sorted in
+   ascending order of the tuple (roles, coefficients, target), where roles is
+   the list of (letter, index) pairs of the row, the coefficients are compared
+   as exact rationals role by role, and letters compare as strings.
+
+The published rows are therefore the Hermite basis of step 1 up to the sign of
+each row and the order of the rows: they are not listed in pivot order, and a
+pivot is negative where step 3 changed the sign. For P-1 → P1 (index 2,
+class 1, parent *a*) the three rows read z, y, x in that order. The rows are
+necessary and sufficient only together with membership of the child branches,
+as the procedure below requires.
 
 How to use the constraints. The rows are equations on particular points of the
 subgroup orbits (the images of the parent representative under the split

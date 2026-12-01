@@ -414,6 +414,25 @@ def test_minimal_basis_for_general_and_special_children():
     assert derive_constraints_from_split_images(0, roles) == []
 
 
+def test_published_row_order_is_the_serialization_sort_not_pivot_order():
+    # A fixed parent point going to a general child point: the Hermite pivots are x, y, z,
+    # the published rows are sorted by their coefficients and read z, y, x.
+    identity = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, F(1, 2)]]
+    roles = build_role_images_for_parent('0,0,0', [['a', 'x,y,z', identity]], {'a': {'first_orbit': 'x,y,z'}})
+    rows = derive_constraints_from_split_images(0, roles)
+    assert [row['coeffs'][0][0] for row in rows] == [[F(0), F(0), F(1)], [F(0), F(1), F(0)], [F(1), F(0), F(0)]]
+    assert [row['target'][0] for row in rows] == [F(1, 2), F(0), F(0)]
+    # Sign rule: the first non-zero coefficient of every row is positive, also where the
+    # split inverts the coordinate; targets lie in [0, 1).
+    inverted = [[-1, 0, 0, F(1, 4)], [0, 1, 0, 0], [0, 0, 1, 0]]
+    roles = build_role_images_for_parent('x,0,0', [['a', 'x,y,z', inverted]], {'a': {'first_orbit': 'x,y,z'}})
+    rows = derive_constraints_from_split_images(1, roles)
+    for row in rows:
+        first = next(value for coeff in row['coeffs'] for value in coeff[0] if value)
+        assert first > 0 and 0 <= row['target'][0] < 1
+    assert rows == sorted(rows, key=lambda row: (row['roles'], [v for c in row['coeffs'] for v in c[0]], row['target']))
+
+
 def test_rows_are_deterministic_and_in_canonical_form():
     pieces = [
         ['e', 'x,x+1/2,z', [[-1, 0, 0, 0], [0, -1, 0, F(1, 2)], [0, 0, 1, F(-1, 4)]]],

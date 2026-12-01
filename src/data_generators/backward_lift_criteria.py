@@ -31,20 +31,31 @@ position are a *minimal basis of L modulo L_int*:
   from the other rows and the child branches.
 
 Among the bases with this property the stored one is fixed by a canonical
-form, so the output is deterministic:
+form, so the output is deterministic.  It is reached in three steps:
 
-1. the *parameter action* of a row, the vector of ``(c . A)_k`` over the free
-   parameters ``u_k`` of the child branches in role order, then parameter
-   order (scaled to integers by the least common denominator), is in row
-   Hermite normal form across the rows: pivots positive, entries above a pivot
-   reduced to ``[-p/2, p/2)``;
-2. the coefficients of each role are then moved onto the coordinates that
-   decode the role's free parameters (``x_j = A_jk u_k + d_j`` for one
+1. *Reduction.*  The *parameter action* of a row, the vector of ``(c . A)_k``
+   over the free parameters ``u_k`` of the child branches in role order, then
+   parameter order (scaled to integers by the least common denominator), is
+   brought to row Hermite normal form across the rows: pivots positive,
+   entries above a pivot reduced to ``[-p/2, p/2)``.  This fixes the basis up
+   to the next two steps;
+2. *Placement.*  The coefficients of each role are moved onto the coordinates
+   that decode the role's free parameters (``x_j = A_jk u_k + d_j`` for one
    coordinate ``j`` per parameter ``k``) whenever that is possible with
    integers; this changes the row by an intrinsic vector only.  Where it is
    not possible the role's coefficients stay as the elimination produced them;
-3. the sign of a row is chosen so that its first non-zero coefficient is
-   positive, the target is reduced into ``[0, 1)``, and the rows are sorted.
+3. *Serialization.*  A row is multiplied by -1 if its first non-zero
+   coefficient (roles in the order listed in the row, coordinates x, y, z) is
+   negative; the target is reduced into ``[0, 1)``; and the rows are sorted in
+   ascending order of ``(roles, coefficients, target)``, with ``roles`` the
+   tuple of ``(letter, role index)`` pairs of the row, the coefficients
+   flattened role by role and compared as exact rationals, and letters
+   compared as strings (:func:`_constraint_sort_key`).
+
+The stored rows are therefore the Hermite basis of step 1 only up to the sign
+of each row and the order of the rows: they are not in pivot order (for P-1 ->
+P1, index 2, the three rows of parent ``a`` read z, y, x), and a pivot is
+negative where step 3 changed the sign of its row.
 
 A parent position has an empty row list exactly when ``L = L_int``.
 
