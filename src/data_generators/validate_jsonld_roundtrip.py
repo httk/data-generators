@@ -253,10 +253,17 @@ def distinct_files(paths: list[Path]) -> tuple[list[Path], list[tuple[Path, Path
 
 
 def _check_path(job: tuple[str, int]) -> tuple[str, list[str], Any]:
+    """Check the file a path names, as ``(path, problems, @id)``.
+
+    A symbolic link is resolved first: the file it points to decides the
+    decoder (``.gz``) and the dataset identifier the document must carry, so
+    that a link with another name checks as its target does.
+    """
     path_text, records = job
-    document = _load(Path(path_text))
+    target = Path(path_text).resolve()
+    document = _load(target)
     identifier = document.get("@id") if isinstance(document, dict) else None
-    problems = identifier_problems(document, Path(path_text)) + check_document(document, records)
+    problems = identifier_problems(document, target) + check_document(document, records)
     return path_text, problems, identifier
 
 
@@ -281,7 +288,7 @@ def main() -> int:
     directories = args.directory if args.directory is not None else ([] if paths else list(DEFAULT_DIRECTORIES))
     for directory in directories:
         paths.extend(sorted(p for p in directory.glob("*.json*") if p.name.endswith((".json", ".json.gz"))))
-    paths = [path for path in paths if _stem(path) not in dataset_shapes.LEGACY_UNVALIDATED_STEMS]
+    paths = [path for path in paths if _stem(path.resolve()) not in dataset_shapes.LEGACY_UNVALIDATED_STEMS]
     paths, repeated = distinct_files(paths)
     for path, first in repeated:
         print(f"SAME {path} is the file {first}, checked once")

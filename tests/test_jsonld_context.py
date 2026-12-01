@@ -534,6 +534,32 @@ def test_one_file_named_through_two_paths_is_checked_once(tmp_path, monkeypatch,
     assert "is also the identifier of" in capsys.readouterr().out
 
 
+def test_a_file_named_through_a_link_checks_as_its_target_in_any_order(tmp_path, monkeypatch, capsys) -> None:
+    """A symbolic link with another name is resolved before the decoder and the identifier are chosen."""
+    from data_generators import validate_jsonld_roundtrip as gate
+
+    row = {
+        "it_number": 1,
+        "continuous_normalizer": {"dimension": 0, "coordinate_system": "fractional", "basis_vectors": []},
+    }
+    path = tmp_path / "data" / "continuous_euclidean_normalizer_std.json.gz"
+    path.parent.mkdir()
+    write_jsonld_collections(path, {"continuous_euclidean_normalizer_std": [row]}, pretty=False)
+    latest = tmp_path / "latest.json.gz"
+    latest.symlink_to(path)
+    # Without a .gz suffix the name of the link alone would select the plain-text decoder.
+    plain = tmp_path / "current"
+    plain.symlink_to(path)
+
+    for names in ([latest, path], [path, latest], [plain, path], [latest], [plain]):
+        arguments = [str(name) for name in names]
+        monkeypatch.setattr("sys.argv", ["validate_jsonld_roundtrip", *arguments, "--workers", "1"])
+        assert gate.main() == 0, arguments
+        output = capsys.readouterr().out
+        assert "1 of 1 files pass" in output, output
+        assert "urn:data-generators:latest" not in output and "urn:data-generators:current" not in output
+
+
 def test_sample_positions_are_deterministic_and_cover_field_combinations() -> None:
     rows = [{"a": 1} for _ in range(100)]
     rows[37] = {"a": 1, "rare": 2}
