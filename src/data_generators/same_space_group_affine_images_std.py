@@ -9,13 +9,23 @@ For one ITA number, the builder forms the pool
   translations excluded)
 - inverses of all isomorphic subgroup transforms in the ITA standard setting
 
-and lists every pool element and every pairwise composition over the pool.
+and lists every pool element and every product ``X2 X1`` of two pool elements.
 
 Each image ``X = (A, t)`` satisfies ``X^-1 G X <= G``.  Two images that differ
 by a lattice translation of ``G`` applied after ``X`` describe the same image
-subgroup, so translations are reduced modulo the full translation lattice of
-``G`` (integer translations *and* centring translations) before exact
-deduplication.  Results are serialized as exact strings.
+subgroup, so the translation of every listed image is reduced modulo the full
+translation lattice of ``G`` (integer translations *and* centring
+translations) and the list is deduplicated exactly.
+
+The reduction is applied to results only.  A lattice translation applied
+*before* an inverse subgroup embedding is not a lattice translation after it
+(``P^-1 c`` for a centring vector ``c`` and a cell-enlarging ``P``), so the
+pool elements enter the products as they are: normalizer operations as
+published (translations in [0, 1), centring translates as separate
+operations) and exact inverses ``(P^-1, -P^-1 p)`` of the subgroup
+transforms.  Reducing a pool element first would lose products such as
+``P^-1 c``, which is the embedding of the subgroup conjugated by ``c``.
+Results are serialized as exact strings.
 
 The number of images grows with the square of the pool size.  The two
 triclinic types, whose isomorphic-subgroup tables are by far the largest, have
@@ -119,22 +129,20 @@ def _inv3(M):
     return [[adj[i][j] / det for j in range(3)] for i in range(3)]
 
 
-def _mod1_vec(v):
-    return [value % 1 for value in v]
-
-
 def _compose(op2, op1):
+    """Exact product ``op2 op1`` (``op1`` acts first); nothing is reduced."""
     A2, t2 = op2
     A1, t1 = op1
     A = _matmul(A2, A1)
-    t = _mod1_vec([a + b for a, b in zip(_matvec(A2, t1), t2)])
+    t = [a + b for a, b in zip(_matvec(A2, t1), t2)]
     return A, t
 
 
 def _invert(op):
+    """Exact inverse ``(A^-1, -A^-1 t)``; nothing is reduced."""
     A, t = op
     A_inv = _inv3(A)
-    t_inv = _mod1_vec([-value for value in _matvec(A_inv, t)])
+    t_inv = [-value for value in _matvec(A_inv, t)]
     return A_inv, t_inv
 
 
@@ -211,15 +219,20 @@ def _build_affine_images_for_ita(
         for item in isomorphic_subgroups_data[str(int(ita))]["items"]
     )
 
-    # Images differing by a lattice translation of G (centring included) are
-    # the same image; reduce before both the pool and the product dedup.
+    # The pool keeps exact representatives: a lattice translation of G applied
+    # before a cell-enlarging inverse embedding is not one after it, so pool
+    # elements must not be reduced before they are multiplied.
     pool: dict[tuple, tuple] = {}
     for op in base_ops:
-        op = _reduce_translation(op, lattice_basis)
         pool.setdefault(_op_key(op), op)
     pool_ops = list(pool.values())
 
-    dedup: dict[tuple, tuple] = dict(pool)
+    # Images differing by a lattice translation of G (centring included)
+    # applied last are the same image; reduce every result, then deduplicate.
+    dedup: dict[tuple, tuple] = {}
+    for op in pool_ops:
+        op = _reduce_translation(op, lattice_basis)
+        dedup.setdefault(_op_key(op), op)
     for op1 in pool_ops:
         for op2 in pool_ops:
             op = _reduce_translation(_compose(op2, op1), lattice_basis)

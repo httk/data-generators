@@ -963,13 +963,25 @@ basis) each.
 
 The images of one space group are built from a pool: the identity, the
 operations of the generic-metric Euclidean normalizer of the reference setting
-(the list published as `euclidean_normalizer` in `transformations_hm_entry`)
-and the inverses of the transformations of `isomorphic_subgroups_std`. Listed
-are every pool element and every product of two pool elements. The entries are
-unique modulo the full translation lattice of G, centring translations
-included. The list is not closed under longer products, and inverse subgroup
-embeddings have non-integer determinants, so not every image is a symmetry or
-normalizer operation of the same cell.
+(the list published as `euclidean_normalizer` in `transformations_hm_entry`,
+with its translations in [0, 1) and centring translates as separate
+operations) and the exact inverses (P⁻¹, −P⁻¹p) of the transformations (P, p)
+of `isomorphic_subgroups_std`. Listed are every pool element and every product
+X₂X₁ of two pool elements (X₁ acts first).
+
+Two images that differ by a translation of G applied last give the same image
+subgroup. The translation of every listed image is therefore reduced modulo
+the full translation lattice of G, centring translations included, and the
+list has no two entries that are equal after that reduction. Only results are
+reduced; the pool elements enter the products exactly as described above. A
+lattice translation c applied *before* a cell-enlarging inverse embedding is
+not a lattice translation after it: (P⁻¹, P⁻¹c) is the inverse embedding of
+the subgroup conjugated by c, a different image, and it is listed (for C2
+with the b axis tripled, P⁻¹ occurs with the shifts 0 and (0, 2/3, 0)). What
+the pool does not contain is not listed: conjugates of an embedded subgroup by
+integer lattice translations of G, and products of three or more pool
+elements. Inverse subgroup embeddings have non-integer determinants, so not
+every image is a symmetry or normalizer operation of the same cell.
 
 Size is a known limitation. The number of images grows with the square of the
 pool size, and the pool is largest where the isomorphic-subgroup table is

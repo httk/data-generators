@@ -133,6 +133,103 @@ def test_every_image_maps_the_group_into_itself_and_the_normalizer_is_covered(it
         assert (rotation, tuple(images_module.reduce_mod_lattice(translation, lattice))) in present
 
 
+def _exact(image: dict) -> tuple:
+    transformation = image["affine_transformation"]
+    return (
+        tuple(tuple(Fraction(v) for v in row) for row in transformation["matrix"]),
+        tuple(Fraction(v) for v in transformation["vector"]),
+    )
+
+
+def test_a_centring_translation_before_an_inverse_embedding_is_a_separate_image():
+    """C 2 (No. 5), tripled b axis: P^-1 c is not a lattice translation of G.
+
+    The centring translation c = (1/2, 1/2, 0) followed by the inverse of the
+    index-3 embedding P = diag(1, 3, 1) is the map (P^-1, (1/2, 1/6, 0)), which
+    equals (P^-1, (0, 2/3, 0)) modulo the C-centred lattice.  It is the inverse
+    embedding of the subgroup conjugated by c and must be listed next to P^-1
+    itself; reducing pool elements before multiplying them loses it.
+    """
+    items = {
+        "items": [
+            {
+                "affine_transformation": {
+                    "matrix": [["1", "0", "0"], ["0", "3", "0"], ["0", "0", "1"]],
+                    "vector": ["0", "0", "0"],
+                }
+            }
+        ]
+    }
+    section = generator.affine_images_section(5, _reference_hall(5), items)
+    inverse = (
+        (Fraction(1), Fraction(0), Fraction(0)),
+        (Fraction(0), Fraction(1, 3), Fraction(0)),
+        (Fraction(0), Fraction(0), Fraction(1)),
+    )
+    lattice = images_module._translation_lattice_basis([["1/2", "1/2", "0"]])
+    shifts = {
+        tuple(images_module.reduce_mod_lattice(vector, lattice))
+        for matrix, vector in map(_exact, section["affine_images"])
+        if matrix == inverse
+    }
+    third = Fraction(1, 3)
+    half = Fraction(1, 2)
+    # P^-1 after 0, c, and the normalizer shift (0, 0, 1/2) and both.
+    assert shifts == {
+        tuple(images_module.reduce_mod_lattice(vector, lattice))
+        for vector in ((0, 0, 0), (half, half * third, 0), (0, 0, half), (half, half * third, half))
+    }
+    assert (Fraction(0), 2 * third, Fraction(0)) in shifts
+
+
+def test_products_use_exact_pool_elements_and_only_results_are_reduced():
+    """The listed set equals a direct enumeration of pool elements and pairwise products."""
+    for ita, items in (
+        (
+            5,
+            [
+                ([[1, 0, 0], [0, 3, 0], [0, 0, 1]], ["0", "0", "0"]),
+                ([[1, 0, 0], [0, 1, 0], [0, 0, 2]], ["0", "0", "1/2"]),
+            ],
+        ),
+        (9, [([[1, 0, 0], [0, 3, 0], [0, 0, 1]], ["0", "1/2", "0"])]),
+    ):
+        sgi = sgtbx.space_group_info(number=ita)
+        hall = _reference_hall(ita)
+        section_items = {
+            "items": [
+                {"affine_transformation": {"matrix": [[str(v) for v in row] for row in matrix], "vector": vector}}
+                for matrix, vector in items
+            ]
+        }
+        section = generator.affine_images_section(ita, hall, section_items)
+        centring = [[Fraction(int(v), int(tr.den())) for v in tr.num()] for tr in sgi.group().ltr()]
+        lattice = images_module._translation_lattice_basis(centring)
+
+        identity = tuple(tuple(Fraction(int(i == j)) for j in range(3)) for i in range(3))
+        pool = [(identity, (Fraction(0),) * 3)]
+        for op in generator._euclidean_normalizer_payload(sgi)["symops"]:
+            pool.append(_exact(op))
+        for matrix, vector in items:
+            m = [[Fraction(v) for v in row] for row in matrix]
+            inverse = images_module._inv3(m)
+            shift = [-value for value in images_module._matvec(inverse, [Fraction(v) for v in vector])]
+            pool.append((tuple(tuple(row) for row in inverse), tuple(shift)))
+
+        def reduced(matrix, vector):
+            return (tuple(tuple(row) for row in matrix), tuple(images_module.reduce_mod_lattice(list(vector), lattice)))
+
+        expected = {reduced(*op) for op in pool}
+        for a1, t1 in pool:
+            for a2, t2 in pool:
+                product = images_module._matmul(a2, a1)
+                shift = [x + y for x, y in zip(images_module._matvec(a2, t1), t2)]
+                expected.add(reduced(product, shift))
+        listed = [reduced(*_exact(image)) for image in section["affine_images"]]
+        assert len(listed) == len(set(listed))
+        assert set(listed) == expected
+
+
 def test_rows_follow_the_requested_order_whatever_the_worker_count():
     std_to_hall = {str(ita): _reference_hall(ita) for ita in (3, 16, 75)}
     isomorphic = {str(ita): _isomorphic_items(ita) for ita in (3, 16, 75)}
