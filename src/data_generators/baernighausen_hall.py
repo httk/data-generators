@@ -82,7 +82,7 @@ def _get_sg_data():
                 _SG_DATA = load_symmetry_basics(data_path)
                 break
         if _SG_DATA is None:
-            raise FileNotFoundError("Could not locate symmetry_basics.json in the package source directory or data/.")
+            raise FileNotFoundError(f"Could not locate symmetry_basics.json.gz; expected {candidates[2]}")
     return _SG_DATA
 
 
