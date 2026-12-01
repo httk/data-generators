@@ -344,6 +344,54 @@ def test_value_integrity_compares_class_sizes_with_their_members():
     ]
 
 
+def test_integer_enumerations_are_integers_for_the_value_check():
+    # Every enumeration of integers carries the integer type, so that a value
+    # such as 0.0, which JSON Schema accepts for enum [0, 1, 2, 3], is reported.
+    def integer_enums(shape, path="", seen=None):
+        seen = set() if seen is None else seen
+        if not isinstance(shape, dict) or id(shape) in seen:
+            return
+        seen.add(id(shape))
+        values = shape.get("enum")
+        if values and all(isinstance(value, int) and not isinstance(value, bool) for value in values):
+            yield path, shape
+        for key, sub in shape.items():
+            if isinstance(sub, dict):
+                yield from integer_enums(sub, f"{path}.{key}", seen)
+            elif isinstance(sub, list):
+                for position, item in enumerate(sub):
+                    yield from integer_enums(item, f"{path}.{key}[{position}]", seen)
+
+    found = []
+    for collection, (shape, _) in dataset_shapes.COLLECTION_SHAPES.items():
+        for path, enumeration in integer_enums(shape, collection):
+            found.append(path)
+            assert enumeration.get("type") == "integer", path
+    assert any(path.endswith("continuous_normalizer.properties.dimension") for path in found)
+    assert dataset_shapes.enum("a", "b") == {"enum": ["a", "b"]}
+    assert dataset_shapes.enum(None, "a") == {"enum": [None, "a"]}
+
+    def problems(dimension, vectors):
+        row = {
+            "it_number": 1,
+            "continuous_normalizer": {
+                "dimension": dimension,
+                "coordinate_system": "fractional",
+                "basis_vectors": vectors,
+            },
+        }
+        return dataset_shapes.check_value_integrity(
+            {"data": {"continuous_euclidean_normalizer_std": [row]}}, "continuous_euclidean_normalizer_std"
+        )
+
+    three = [["0", "0", "1"], ["0", "1", "0"], ["1", "0", "0"]]
+    where = "data.continuous_euclidean_normalizer_std[0].continuous_normalizer.dimension"
+    assert problems(3, three) == []
+    assert problems(0.0, three) == [f"{where}: integer written as the real number 0.0"]
+    assert problems(3.0, three) == [f"{where}: integer written as the real number 3.0"]
+    assert problems(0, three) == [f"{where}: states 0, but basis_vectors has 3 entries"]
+
+
 def test_count_declarations_are_checked_when_made():
     record = dataset_shapes.obj({"n_items": dataset_shapes.COUNT, "items": dataset_shapes.arr(dataset_shapes.STRING)})
     dataset_shapes.declare_counts(record, n_items="items")

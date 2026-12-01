@@ -67,7 +67,17 @@ def arr(items: Schema, *, n: int | None = None, min_items: int | None = None, ma
 
 
 def enum(*values: Any) -> Schema:
-    return {"enum": list(values)}
+    """One of ``values``.
+
+    An enumeration of integers also declares ``"type": "integer"``. JSON
+    Schema compares numbers by value, so ``0.0`` would otherwise match
+    ``enum: [0, ...]``; with the type the integer check of
+    :func:`check_value_integrity` visits the field like any other integer.
+    """
+    schema: Schema = {"enum": list(values)}
+    if values and all(isinstance(value, int) and not isinstance(value, bool) for value in values):
+        schema["type"] = "integer"
+    return schema
 
 
 def nullable(schema: Schema) -> Schema:
