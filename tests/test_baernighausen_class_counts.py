@@ -51,6 +51,22 @@ def test_class_ordinals_must_be_one_to_n_for_every_index():
         require_class_ordinals("SG47→SG25", {2: 1}, _records((2, 1), (4, 1)))
 
 
+def test_ordinals_and_counts_must_be_positive_integers():
+    # Values that int() would silently turn into 1, 2, 3 are not class ordinals.
+    for ordinals in ((True, 2, 3), (1, 2.9, 3), (1, 2, "3"), (1, 2, 3.0), (0, 1, 2)):
+        with pytest.raises(RuntimeError, match="must be positive integers"):
+            require_class_ordinals("SG47→SG25", {2: 3}, _records(*((2, ordinal) for ordinal in ordinals)))
+    with pytest.raises(RuntimeError, match="must be positive integers"):
+        require_class_ordinals("SG47→SG25", {2: 1}, [{"index": "2", "conjugacy_class": 1}])
+    with pytest.raises(RuntimeError, match="must be positive integers"):
+        require_class_ordinals("SG47→SG25", {2: 1}, [{"index": 2}])
+    for stated in (3.9, 3.0, "3", True, 0):
+        with pytest.raises(RuntimeError, match="not a positive integer"):
+            require_class_ordinals("SG47→SG25", {2: stated}, _records((2, 1), (2, 2), (2, 3)))
+        with pytest.raises(RuntimeError, match="not a positive integer"):
+            expected_class_counts({"47": [{"it_number": 25, "index": 2, "n_subgroup_conjugacy_classes": stated}]})
+
+
 def test_standard_driver_checks_the_stated_class_count():
     # Pmmm has three classes of index-2 subgroups of type Pmm2.
     from_it, row = std_driver._process_from_it((47, {25: {2: 3}}))

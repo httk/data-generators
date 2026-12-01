@@ -2311,6 +2311,11 @@ def baernighausen_choice_pairs(from_sg, to_sg):
     return choice_map
 
 
+def _is_positive_integer(value) -> bool:
+    """A JSON integer of at least 1; booleans, reals and digit strings are not."""
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 1
+
+
 def expected_class_counts(relations) -> dict[tuple[int, int], dict[int, int]]:
     """Number of subgroup conjugacy classes per (G, H) and index, from the relations table."""
     counts: dict[tuple[int, int], dict[int, int]] = {}
@@ -2325,7 +2330,13 @@ def expected_class_counts(relations) -> dict[tuple[int, int], dict[int, int]]:
                 )
             if index in counts.setdefault(pair, {}):
                 raise RuntimeError(f"Duplicate maximal subgroup relation SG{pair[0]}→SG{pair[1]} index {index}")
-            counts[pair][index] = int(relation["n_subgroup_conjugacy_classes"])
+            stated = relation["n_subgroup_conjugacy_classes"]
+            if not _is_positive_integer(stated):
+                raise RuntimeError(
+                    f"Maximal subgroup relation SG{pair[0]}→SG{pair[1]} index {index} states "
+                    f"n_subgroup_conjugacy_classes = {stated!r}, which is not a positive integer"
+                )
+            counts[pair][index] = stated
     return counts
 
 
@@ -2336,14 +2347,27 @@ def require_class_ordinals(label: str, expected: dict[int, int], results: list[d
     classes.  A missing class, an additional one or a wrong ordinal would
     otherwise be written to the dataset without notice.
     """
+    for result in results:
+        ordinal = result.get("conjugacy_class")
+        if not _is_positive_integer(result.get("index")) or not _is_positive_integer(ordinal):
+            raise RuntimeError(
+                f"Bärnighausen record for {label} has index {result.get('index')!r} and "
+                f"conjugacy class {ordinal!r}; both must be positive integers"
+            )
+    for index, stated in expected.items():
+        if not _is_positive_integer(stated):
+            raise RuntimeError(
+                f"The number of conjugacy classes stated for {label} at index {index} is {stated!r}, "
+                "which is not a positive integer"
+            )
     for index in sorted(expected):
-        ordinals = [int(result["conjugacy_class"]) for result in results if int(result["index"]) == index]
+        ordinals = [result["conjugacy_class"] for result in results if result["index"] == index]
         wanted = list(range(1, expected[index] + 1))
         if ordinals != wanted:
             raise RuntimeError(
                 f"Bärnighausen records for {label} at index {index} have conjugacy classes {ordinals}; "
                 f"the maximal subgroup relations state {expected[index]} class(es), so {wanted} is required"
             )
-    unexpected = sorted({int(result["index"]) for result in results} - set(expected))
+    unexpected = sorted({result["index"] for result in results} - set(expected))
     if unexpected:
         raise RuntimeError(f"Bärnighausen records for {label} at index {unexpected} have no maximal subgroup relation")
