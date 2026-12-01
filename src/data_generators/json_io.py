@@ -536,7 +536,7 @@ def _context_with_metadata_prefixes(context: dict | list | None):
         # when a JSON-LD processor compacts the document.
         "prov:wasDerivedFrom": {"@id": "prov:wasDerivedFrom", "@container": "@set", "@context": {"name": None}},
         # Lookup tables from arbitrary key strings to row positions: one JSON literal.
-        "indicies": {"@id": f"{PROVISIONAL_TERM_BASE}indicies", "@type": "@json"},
+        "indicies": {"@id": f"{HTTK_DEFS_BASE}datasets/indicies", "@type": "@json"},
     }
     if context is None:
         return meta_ctx

@@ -102,7 +102,7 @@ def test_data_context_expands_collection_keys_as_rdf_types(tmp_path) -> None:
     assert members_by_type[SPACEGROUPS_DATASET][IT_NUMBER][0]["@value"] == 1
     assert members_by_type[POINTGROUPS_DATASET][SCHOENFLIES][0]["@value"] == "C1"
     # The lookup index is one JSON literal, not a set of dropped keys.
-    (index,) = expanded[0][f"{PROVISIONAL_TERM_BASE}indicies"]
+    (index,) = expanded[0][f"{HTTK}datasets/indicies"]
     assert index == {"@type": "@json", "@value": {"index_it_number_to_std_spacegroups": {"1": 0}}}
     assert check_document(payload) == []
 
@@ -295,7 +295,7 @@ def test_synthetic_records_of_every_declared_shape_round_trip(stem, tmp_path) ->
 
 
 def _expanded_values(document: dict, field: str) -> list:
-    """Values that the expanded ``document`` holds under terms named ``field`` outside the httk vocabulary."""
+    """Values that the expanded ``document`` holds under terms whose IRI ends in ``/field``."""
     found: list = []
 
     def visit(value: Any) -> None:
@@ -304,7 +304,7 @@ def _expanded_values(document: dict, field: str) -> list:
                 visit(item)
         elif isinstance(value, dict):
             for key, item in value.items():
-                if key.startswith(PROVISIONAL_TERM_BASE) and key.endswith(f"/{field}"):
+                if key.startswith((HTTK, PROVISIONAL_TERM_BASE)) and key.endswith(f"/{field}"):
                     found.extend(entry["@value"] for entry in item)
                 visit(item)
 
@@ -326,9 +326,10 @@ def _values_at(value: Any, field: str) -> list:
     return found
 
 
-# Fields that were added to the generators after the checked-out vocabulary was
-# written: (dataset, field). None of them may disappear when a file is read as JSON-LD.
-FIELDS_ADDED_AFTER_THE_VOCABULARY = [
+# Integer and boolean fields that were added to the generators, and to the
+# vocabulary, after its first version: (dataset, field). None of them may
+# disappear when a file is read as JSON-LD.
+LATER_INTEGER_AND_BOOLEAN_FIELDS = [
     ("maximal_subgroup_relations", "n_subgroup_conjugacy_classes"),
     ("affine_normalizer_cosets", "coset_id"),
     ("affine_normalizer_cosets", "n_distinct_cosets"),
@@ -347,9 +348,9 @@ FIELDS_ADDED_AFTER_THE_VOCABULARY = [
 ]
 
 
-@pytest.mark.parametrize(("stem", "field"), FIELDS_ADDED_AFTER_THE_VOCABULARY)
-def test_fields_added_after_the_vocabulary_keep_their_values(stem, field, tmp_path) -> None:
-    """Fields without an httk-schemas definition are kept by expansion and restored by compaction."""
+@pytest.mark.parametrize(("stem", "field"), LATER_INTEGER_AND_BOOLEAN_FIELDS)
+def test_later_fields_keep_their_values(stem, field, tmp_path) -> None:
+    """Fields added after the first vocabulary are kept by expansion and restored by compaction."""
     document, _ = _synthetic_document(stem, tmp_path)
     written = _values_at(document["data"], field)
     assert written, f"{stem}: the declared shapes no longer have a field {field!r}; update this list"
