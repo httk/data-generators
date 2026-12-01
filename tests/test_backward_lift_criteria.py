@@ -91,6 +91,35 @@ def test_a_coordinate_depending_on_two_parameters_is_not_a_third_parameter():
     assert criteria == {'p': [{'roles': [['c', 0]], 'coeffs': [[[F(1), F(1), F(1)]]], 'target': [F(0)]}]}
 
 
+def test_an_image_off_the_child_branch_is_rejected_before_the_rows_are_reduced():
+    # Fixed parent at the origin, child branch x,x,0, split shifted by (0,1/2,0): the image
+    # (0,1/2,0) is not on the branch.  The contradiction is in y - x, a combination of the
+    # kernel rows, and the reduced criteria (x = 0) would accept the origin.
+    shifted = [['1', '0', '0', '0'], ['0', '1', '0', '1/2'], ['0', '0', '1', '0']]
+    with pytest.raises(ValueError, match='subgroup representative'):
+        generate_backward_criteria_for_transform(
+            {'wyckoff': {'p': {'first_orbit': '0,0,0'}}},
+            {'wyckoff': {'c': {'first_orbit': 'x,x,0'}}},
+            {'wyckoff_splitting': {'p': [['c', 'x,x,0', shifted]]}},
+        )
+    # An image direction that leaves the branch is rejected as well ...
+    identity = [['1', '0', '0', '0'], ['0', '1', '0', '0'], ['0', '0', '1', '0']]
+    with pytest.raises(ValueError, match='subgroup representative'):
+        generate_backward_criteria_for_transform(
+            {'wyckoff': {'p': {'first_orbit': 'x,0,0'}}},
+            {'wyckoff': {'c': {'first_orbit': 'x,x,0'}}},
+            {'wyckoff_splitting': {'p': [['c', 'x,x,0', identity]]}},
+        )
+    # ... while an image on a lattice translate of the branch is accepted.
+    translated = [['1', '0', '0', '0'], ['0', '1', '0', '1'], ['0', '0', '1', '-2']]
+    criteria = generate_backward_criteria_for_transform(
+        {'wyckoff': {'p': {'first_orbit': '0,0,0'}}},
+        {'wyckoff': {'c': {'first_orbit': 'x,x,0'}}},
+        {'wyckoff_splitting': {'p': [['c', 'x,x,0', translated]]}},
+    )
+    assert criteria == {'p': [{'roles': [['c', 0]], 'coeffs': [[[F(1), F(0), F(0)]]], 'target': [F(0)]}]}
+
+
 def test_constraints_couple_distinct_occurrences():
     pieces = [["a", "x,y,z", [[F(1, 2), 0, 0, shift], [0, 1, 0, 0], [0, 0, 1, 0]]] for shift in (F(0), F(1, 2))]
     roles = build_role_images_for_parent('x,y,z', pieces, {'a': {'first_orbit': 'x,y,z'}})

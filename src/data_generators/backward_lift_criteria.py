@@ -575,6 +575,31 @@ def _project_to_decoder_rows(coeff_row: list[Fraction], orbit: ParametricOrbit) 
     return projected
 
 
+def _require_image_on_child_branch(role: RoleImage) -> None:
+    """Raise unless the split image of ``role`` lies on its child branch modulo integer translations.
+
+    The child branch is ``{A u + d}``.  The integer vectors ``k`` with
+    ``k . A = 0`` form a saturated lattice, and a point ``x`` is on the branch
+    modulo integer translations exactly when ``k . (x - d)`` is an integer for
+    every ``k`` of a basis of that lattice.  The image ``A' v + d'`` therefore
+    needs ``k . A' = 0`` and ``k . (d' - d)`` integral for each basis vector.
+    The test uses the complete basis: a contradiction can lie in a combination
+    of the vectors that the later reduction of the criteria no longer shows.
+    """
+    child = role.subgroup_orbit
+    for vector in integer_kernel(_transpose(child.matrix), ncols=3):
+        direction = [
+            sum((vector[j] * role.image_3d.matrix[j][k] for j in range(3)), start=Fraction(0))
+            for k in range(len(role.image_3d.matrix[0]) if role.image_3d.matrix else 0)
+        ]
+        shift = sum((vector[j] * (role.image_3d.offset[j] - child.offset[j]) for j in range(3)), start=Fraction(0))
+        if any(direction) or shift.denominator != 1:
+            raise ValueError(
+                f"Split image of role {role.role_ref[0]}{role.role_ref[1]} does not satisfy "
+                "its subgroup representative equations"
+            )
+
+
 def derive_constraints_from_split_images(parent_rep_vars: int, split_images: list[RoleImage]) -> list[dict]:
     """Eliminate parent variables and emit modular constraints on 3D role coords.
 
@@ -585,6 +610,8 @@ def derive_constraints_from_split_images(parent_rep_vars: int, split_images: lis
     stacked_matrix = [row for role in split_images for row in role.image_3d.matrix]
     if any(len(row) != parent_rep_vars for row in stacked_matrix):
         raise ValueError("Split image parameter dimensions disagree")
+    for role in split_images:
+        _require_image_on_child_branch(role)
     ncols = 3 * len(split_images)
     relations = [
         [Fraction(v) for v in relation] for relation in integer_kernel(_transpose(stacked_matrix), ncols=ncols)
