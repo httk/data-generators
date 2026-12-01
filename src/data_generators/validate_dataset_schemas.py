@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from data_generators import dataset_shapes
+from data_generators import dataset_shapes, json_io
 from data_generators.json_io import validate_generation_provenance
 
 try:
@@ -176,9 +176,26 @@ def validate_file(
             validate_generation_provenance(data)
         except (ValueError, KeyError, TypeError) as exc:
             failures.append(f"{name}: {exc}")
+    failures.extend(f"{name} {problem}" for problem in identifier_problems(data, data_file))
     registry = build_registry(build_ref_store(defs_dir, schema_base))
     failures.extend(validate_document(name, data, schema, registry, data_stem(data_file), max_errors))
     return failures[:max_errors]
+
+
+def identifier_problems(data: Any, data_file: Path) -> list[str]:
+    """Check that a dataset document carries the identifier of its own file.
+
+    The ``@id`` is what an RDF consumer attaches the members to. Each file has
+    its own (``json_io.dataset_identifier``), so a document that passes cannot
+    share its identifier with another file of the same build.
+    """
+    if not isinstance(data, dict):
+        return []  # reported by the schema
+    expected = json_io.dataset_identifier(data_file)
+    found = data.get("@id")
+    if found != expected:
+        return [f"$.@id: dataset identifier is {found!r}, but this file is {expected!r}"]
+    return []
 
 
 def validate_document(

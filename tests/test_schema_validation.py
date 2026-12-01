@@ -221,6 +221,32 @@ def test_gate_rejects_mutation(stem, mutate, expected, rewrapped, registry):
     assert any(expected in failure for failure in failures), failures
 
 
+def test_gate_requires_the_identifier_of_the_file(tmp_path):
+    # The schema accepts any identifier; a document that carries the @id of
+    # another dataset would be merged with it by an RDF consumer.
+    row = {"it_number": 1, "continuous_normalizer": {"dimension": 0, "coordinate_system": "fractional"}}
+    row["continuous_normalizer"]["basis_vectors"] = []
+    public = tmp_path / "data" / "continuous_euclidean_normalizer_std.json"
+    build = tmp_path / "build-data" / "continuous_euclidean_normalizer_std.json"
+    for path in (public, build):
+        path.parent.mkdir()
+        json_io.write_jsonld_collections(path, {"continuous_euclidean_normalizer_std": [row]}, pretty=False)
+    document = json.loads(public.read_text(encoding="utf-8"))
+    assert gate.identifier_problems(document, public) == []
+    assert gate.identifier_problems(json.loads(build.read_text(encoding="utf-8")), build) == []
+    assert json_io.dataset_identifier(public) != json_io.dataset_identifier(build)
+
+    other = json_io.dataset_identifier(tmp_path / "data" / "isomorphic_subgroups_std.json")
+    document["@id"] = other
+    problems = gate.identifier_problems(document, public)
+    assert len(problems) == 1
+    assert other in problems[0] and json_io.dataset_identifier(public) in problems[0]
+    del document["@id"]
+    assert len(gate.identifier_problems(document, public)) == 1
+    # A build product stored under the name of the public file is not that file.
+    assert len(gate.identifier_problems(json.loads(build.read_text(encoding="utf-8")), public)) == 1
+
+
 def test_unknown_field_message_points_at_the_shape_registry(rewrapped, registry):
     _, document, schema = rewrapped(_M)
     damaged = copy.deepcopy(document)

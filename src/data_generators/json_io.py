@@ -1002,6 +1002,23 @@ _INDEX_COLLECTION_FIELDS = {
 }
 
 
+def dataset_identifier(path: Path | str, dataset_id: str | None = None) -> str:
+    """The ``@id`` of the dataset document written to ``path``.
+
+    ``urn:data-generators:<stem>/<version>``, with ``build:`` before the stem
+    for a file in ``build-data``: intermediate build products share stems with
+    the public files derived from them, and their identifiers are kept apart.
+    The identifier depends only on the file name, the directory name and the
+    project version, so every file of a build has its own.
+    """
+    is_build_product = Path(path).resolve().parent.name == "build-data"
+    base_id = dataset_id or f"urn:data-generators:{'build:' if is_build_product else ''}{_dataset_stem(path)}"
+    dataset_version = _load_project_metadata()["version"]
+    if dataset_version and not base_id.endswith(f"/{dataset_version}"):
+        base_id = f"{base_id}/{dataset_version}"
+    return base_id
+
+
 def _build_jsonld_header(
     path: Path | str,
     *,
@@ -1032,12 +1049,7 @@ def _build_jsonld_header(
     project_metadata = _load_project_metadata()
     git_describe = _git_describe()
     dataset_version = project_metadata["version"]
-    # Intermediate build products share stems with the public files derived
-    # from them; keep their identifiers apart.
-    is_build_product = Path(path).resolve().parent.name == "build-data"
-    base_id = dataset_id or f"urn:data-generators:{'build:' if is_build_product else ''}{stem}"
-    if dataset_version and not base_id.endswith(f"/{dataset_version}"):
-        base_id = f"{base_id}/{dataset_version}"
+    base_id = dataset_identifier(path, dataset_id)
     payload = {
         "@context": _context_with_metadata_prefixes(context),
         "@id": base_id,

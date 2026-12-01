@@ -24,6 +24,12 @@ predicate. The ``@context`` of a dataset document is therefore also compared,
 in full, with the context that the writer derives from the declared record
 shapes and the checked-out vocabulary (``json_io.expected_context``).
 
+A round trip also keeps whatever ``@id`` a document has. Every dataset
+document must therefore carry the identifier of the file it is stored in
+(``json_io.dataset_identifier``), and no two checked files may share one;
+otherwise an RDF consumer loading both would attach their members to a single
+dataset.
+
 By default a deterministic sample is checked, because a complete pass over the
 large files takes many minutes (pyld needs about a millisecond per value). The
 header, the context and ``indicies`` are always checked in full. Of every
@@ -185,9 +191,42 @@ def _stem(path: Path) -> str:
     return path.name.removesuffix(".gz").removesuffix(".json")
 
 
-def _check_path(job: tuple[str, int]) -> tuple[str, list[str]]:
+def identifier_problems(document: Any, path: Path) -> list[str]:
+    """Check that a dataset document carries the ``@id`` of the file it is stored in.
+
+    Expansion and compaction keep whatever identifier a document has, so a
+    round trip cannot see two files that claim to be the same dataset.
+    """
+    if not isinstance(document, dict) or not isinstance(document.get("data"), dict):
+        return []
+    expected = json_io.dataset_identifier(path)
+    found = document.get("@id")
+    if found != expected:
+        return [f"$.@id: dataset identifier is {found!r}, but this file is {expected!r}"]
+    return []
+
+
+def duplicate_identifier_problems(identifiers: dict[str, Any]) -> dict[str, list[str]]:
+    """Per path, the other checked files that carry the same ``@id``."""
+    by_identifier: dict[str, list[str]] = {}
+    for path_text, identifier in identifiers.items():
+        if isinstance(identifier, str):
+            by_identifier.setdefault(identifier, []).append(path_text)
+    problems: dict[str, list[str]] = {}
+    for identifier, paths in by_identifier.items():
+        for path_text in paths:
+            others = [other for other in paths if other != path_text]
+            if others:
+                problems[path_text] = [f"$.@id: {identifier!r} is also the identifier of {', '.join(sorted(others))}"]
+    return problems
+
+
+def _check_path(job: tuple[str, int]) -> tuple[str, list[str], Any]:
     path_text, records = job
-    return path_text, check_document(_load(Path(path_text)), records)
+    document = _load(Path(path_text))
+    identifier = document.get("@id") if isinstance(document, dict) else None
+    problems = identifier_problems(document, Path(path_text)) + check_document(document, records)
+    return path_text, problems, identifier
 
 
 def _parse_args():
@@ -219,14 +258,17 @@ def main() -> int:
     jobs = [(str(path), records) for path in paths]
     failed = 0
     with ProcessPoolExecutor(max_workers=max(1, min(args.workers, len(jobs)))) as pool:
-        for path_text, problems in pool.map(_check_path, jobs):
-            if problems:
-                failed += 1
-                print(f"FAIL {path_text}")
-                for line in problems:
-                    print(f"  {line}")
-            else:
-                print(f"OK   {path_text}")
+        results = list(pool.map(_check_path, jobs))
+    duplicates = duplicate_identifier_problems({path_text: identifier for path_text, _, identifier in results})
+    for path_text, problems, _ in results:
+        problems = problems + duplicates.get(path_text, [])
+        if problems:
+            failed += 1
+            print(f"FAIL {path_text}")
+            for line in problems:
+                print(f"  {line}")
+        else:
+            print(f"OK   {path_text}")
     scope = "every value" if args.full else f"a sample of {args.records} records per collection and entries per array"
     print(f"JSON-LD round trip ({scope}): {len(jobs) - failed} of {len(jobs)} files pass.")
     return 1 if failed else 0

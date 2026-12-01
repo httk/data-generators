@@ -460,6 +460,44 @@ def test_a_term_with_a_wrong_iri_is_reported_although_it_round_trips(tmp_path) -
     assert any("versionNotes: lost" in line for line in check_document(document))
 
 
+def test_a_document_with_the_identifier_of_another_file_is_reported(tmp_path, monkeypatch, capsys) -> None:
+    """Expansion and compaction keep any @id; the identifier is compared with the file's own."""
+    from data_generators import validate_jsonld_roundtrip as gate
+
+    def write(stem: str, field: str) -> Path:
+        row = {"it_number": 1, field: {"dimension": 0, "coordinate_system": "fractional", "basis_vectors": []}}
+        path = tmp_path / f"{stem}.json"
+        write_jsonld_collections(path, {stem: [row]}, pretty=False)
+        return path
+
+    first = write("continuous_euclidean_normalizer_std", "continuous_normalizer")
+    document = _read(first)
+    assert gate.identifier_problems(document, first) == []
+    assert gate.duplicate_identifier_problems({"a": "urn:x:1", "b": "urn:x:2", "c": None}) == {}
+    assert gate.duplicate_identifier_problems({"a": "urn:x:1", "b": "urn:x:1", "c": "urn:x:2"}) == {
+        "a": ["$.@id: 'urn:x:1' is also the identifier of b"],
+        "b": ["$.@id: 'urn:x:1' is also the identifier of a"],
+    }
+
+    # A second file that claims the identifier of the first one round-trips,
+    # and is reported for the wrong identifier and for the duplicate.
+    second = tmp_path / "copy" / "isomorphic_subgroups_std.json"
+    second.parent.mkdir()
+    claimed = dict(document)
+    assert differences(claimed, roundtrip(claimed)) == []
+    second.write_text(json.dumps(claimed), encoding="utf-8")
+    assert len(gate.identifier_problems(claimed, second)) == 1
+
+    monkeypatch.setattr("sys.argv", ["validate_jsonld_roundtrip", str(first), "--workers", "1"])
+    assert gate.main() == 0
+    capsys.readouterr()
+    monkeypatch.setattr("sys.argv", ["validate_jsonld_roundtrip", str(first), str(second), "--workers", "1"])
+    assert gate.main() == 1
+    output = capsys.readouterr().out
+    assert "is also the identifier of" in output
+    assert f"FAIL {first}" in output and f"FAIL {second}" in output
+
+
 def test_sample_positions_are_deterministic_and_cover_field_combinations() -> None:
     rows = [{"a": 1} for _ in range(100)]
     rows[37] = {"a": 1, "rare": 2}
