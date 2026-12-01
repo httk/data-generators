@@ -625,10 +625,14 @@ What the lists contain:
   linear part (P2₁ lists the same cosets as P2).
 - `coset_id` identifies the coset: two records of a Hall entry have the same
   `coset_id` exactly when they differ by an operation of the group and a
-  continuous shift. It is the zero-based position of the coset in
-  `affine_normalizer_cosets`; `orthogonal_affine_normalizer_cosets` uses the
+  continuous shift. It is the zero-based ordinal of the coset among the
+  distinct cosets of `affine_normalizer_cosets` (0, 1, …,
+  `n_distinct_cosets` − 1); `orthogonal_affine_normalizer_cosets` uses the
   same identifiers, and so do all settings of a space-group type. Both lists
-  are ordered by `coset_id`.
+  are ordered by `coset_id`. It is not a list position: a coset with several
+  records repeats its identifier (P4 lists the identifiers 0, 1, 1, 2, 3, 3,
+  4, 5, 5, 6, 6), and the orthogonal list need not contain every identifier.
+  To look up a coset, select the records by their `coset_id` value.
 - Usually a coset has one record. The elements of a coset have different
   linear parts (the listed one times the point operations), and these can
   preserve different metric families: for P3 the pure translation

@@ -200,6 +200,8 @@ def test_every_advertised_family_is_preserved_by_the_stored_matrix() -> None:
     row = _compute_cosets_for_hall("P_4", {})
     assert row["n_distinct_cosets"] == 7
     assert row["n_cosets"] > row["n_distinct_cosets"]
+    # The identifier is the ordinal of the coset, repeated by its witnesses; it is not a list position.
+    assert [record["coset_id"] for record in row["affine_normalizer_cosets"]] == [0, 1, 1, 2, 3, 3, 4, 5, 5, 6, 6]
     ops = _sg_ops_from_cctbx("P_4")
     point_group = [rotation for rotation, _translation in ops]
     by_id: dict = {}

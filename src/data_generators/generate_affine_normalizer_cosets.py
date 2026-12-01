@@ -71,10 +71,13 @@ Two sets are published per Hall entry:
   chosen among the signed-permutation elements only);
 - ``affine_normalizer_cosets``: the full set described above.
 
-``coset_id`` is the zero-based position of the coset in the full list; the
-orthogonal list uses the same identifiers, and so do all settings of a
-space-group type (a setting lists, record by record, the conjugates of the
-reference setting's records).  Both lists are ordered by ``coset_id``.
+``coset_id`` is the zero-based ordinal of the coset among the distinct cosets
+of the full list; the orthogonal list uses the same identifiers, and so do all
+settings of a space-group type (a setting lists, record by record, the
+conjugates of the reference setting's records).  Both lists are ordered by
+``coset_id``.  It is not a list position: the records of a coset with several
+witnesses share the identifier, and the orthogonal list can skip identifiers,
+so consumers group or select records by the ``coset_id`` value.
 
 ``is_orthogonal`` is true when the operation preserves the general metric of
 the group's own crystal system; it is a property of the coset (equal for all
@@ -1004,7 +1007,7 @@ def _number_cosets(
     orthogonal: list[tuple[tuple, list[dict]]],
     full: list[tuple[tuple, list[dict]]],
 ) -> tuple[list[dict], list[dict]]:
-    """Attach ``coset_id`` (position of the coset in the full list) to the records of both lists."""
+    """Attach ``coset_id`` (ordinal of the coset among the cosets of the full list) to the records of both lists."""
     coset_ids = {coset_key: index for index, (coset_key, _records) in enumerate(full)}
     if len(coset_ids) != len(full):
         raise ValueError("The bounded search listed a coset twice")
