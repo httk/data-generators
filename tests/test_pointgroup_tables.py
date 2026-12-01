@@ -477,9 +477,9 @@ def test_parity_letters_and_schoenflies_rendering_are_stable(pointgroups):
     table = {irrep['label']: irrep['label_markup']['unicode'] for irrep in pointgroups['6/mmm']['character_table_real']}
     assert table['A1g'] == 'A\u2081g' and table['E2u'] == 'E\u2082u'
     schoenflies = {hm: group['schoenflies_markup']['unicode'] for hm, group in pointgroups.items()}
-    assert schoenflies['-42m'] == 'D\u2082\u1d48'
-    assert schoenflies['-3m'] == 'D\u2083\u1d48'
-    assert schoenflies['-43m'] == 'T\u1d48'
+    assert schoenflies['-42m'] == 'D\u2082\u2094'
+    assert schoenflies['-3m'] == 'D\u2083\u2094'
+    assert schoenflies['-43m'] == 'T\u2094'
     assert schoenflies['mm2'] == 'C\u2082\u1d65'
     assert schoenflies['6/mmm'] == 'D\u2086\u2095'
     assert schoenflies['-1'] == 'C\u1d62'

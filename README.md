@@ -526,11 +526,9 @@ Point-group class labels, Mulliken symbols and Schoenflies symbols:
   alike. Primes are plain apostrophes. The members of a complex-conjugate
   pair carry a left superscript (`¹E`, `²E`), see the conventions above.
 - Schoenflies symbols of the `pointgroups` records
-  (`schoenflies_markup.unicode`): digits and the letters h, v, i and s are
-  subscripts (`C₂ᵥ`, `D₆ₕ`, `Cᵢ`, `Cₛ`). The d of `D2d`, `D3d` and `Td` is
-  written with the modifier letter small d, U+1D48 (`D₂ᵈ`, `D₃ᵈ`, `Tᵈ`). The
-  Schoenflies symbols of the `spacegroups` records are rendered from their
-  LaTeX form through the table above and therefore show `ₔ` (`D₂ₔ¹`).
+  (`schoenflies_markup.unicode`): digits and the letters h, v, i, s and d are
+  rendered through the shared subscript table above (`C₂ᵥ`, `D₆ₕ`, `Cᵢ`, `Cₛ`,
+  `D₂ₔ`, `D₃ₔ`, `Tₔ`), matching the `spacegroups` records (`D₂ₔ¹`).
 
 ### `data/spacegroup_symbols.json.gz`
 

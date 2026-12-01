@@ -96,3 +96,39 @@ def test_inferred_flag_must_be_a_boolean() -> None:
     del rows[0]["inferred"]
     with pytest.raises(TypeError):
         _build_items(rows)
+
+
+def test_extended_symbols_align_to_direction_columns_without_overflow() -> None:
+    """Every multiline extended HM symbol stays within row 1's columns and aligns <110> entries under col 4."""
+    from data_generators.generate_basics_hall import _layout_hm_rows
+
+    rows = _rows_by_setting()
+    for nc, row in rows.items():
+        for field in ("hm_symbol_extended", "hm_symbol_extended_old"):
+            text = row.get(field)
+            if not text:
+                continue
+            lines = [line for line in text.splitlines() if line.strip()]
+            if len(lines) <= 1:
+                continue
+            placed, max_col = _layout_hm_rows(lines)
+            assert max_col <= max(placed[0]), (nc, field, placed)
+
+    assert rows["94"]["hm_symbol_extended"] == "P 42 21 2\n   21"
+    for nc in ("115", "116", "117", "118"):
+        placed, _ = _layout_hm_rows(rows[nc]["hm_symbol_extended"].splitlines())
+        assert placed[1] == {4: "21"}, (nc, placed)
+    for nc, token in (
+        ("135", "21/n"),
+        ("136", "21/g"),
+        ("137:1", "21/n"),
+        ("137:2", "21/n"),
+        ("138:1", "21/g"),
+        ("138:2", "21/g"),
+    ):
+        placed, _ = _layout_hm_rows(rows[nc]["hm_symbol_extended"].splitlines())
+        assert placed[1] == {4: token}, (nc, placed)
+    placed_209, _ = _layout_hm_rows(rows["209"]["hm_symbol_extended"].splitlines())
+    assert placed_209[1:] == [{2: "4", 4: "2"}, {2: "42", 4: "21"}, {2: "42", 4: "21"}]
+    placed_212, _ = _layout_hm_rows(rows["212"]["hm_symbol_extended"].splitlines())
+    assert placed_212[1] == {4: "21"}

@@ -161,38 +161,7 @@ _SCHOENFLIES_LATEX = {
 }
 
 _SCHOENFLIES_UNICODE = {
-    "C1": "C\u2081",
-    "Ci": "C\u1d62",
-    "C2": "C\u2082",
-    "Cs": "C\u209b",
-    "C2h": "C\u2082\u2095",
-    "D2": "D\u2082",
-    "C2v": "C\u2082\u1d65",
-    "D2h": "D\u2082\u2095",
-    "C4": "C\u2084",
-    "S4": "S\u2084",
-    "C4h": "C\u2084\u2095",
-    "D4": "D\u2084",
-    "C4v": "C\u2084\u1d65",
-    "D2d": "D\u2082\u1d48",
-    "D4h": "D\u2084\u2095",
-    "C3": "C\u2083",
-    "S6": "S\u2086",
-    "D3": "D\u2083",
-    "C3v": "C\u2083\u1d65",
-    "D3d": "D\u2083\u1d48",
-    "C6": "C\u2086",
-    "C3h": "C\u2083\u2095",
-    "C6h": "C\u2086\u2095",
-    "D6": "D\u2086",
-    "C6v": "C\u2086\u1d65",
-    "D3h": "D\u2083\u2095",
-    "D6h": "D\u2086\u2095",
-    "T": "T",
-    "Th": "T\u2095",
-    "O": "O",
-    "Td": "T\u1d48",
-    "Oh": "O\u2095",
+    schoenflies: schoenflies[0] + to_subscript(schoenflies[1:]) for _hm, _sg, schoenflies, _cs in _PG_TABLE
 }
 
 

@@ -38,3 +38,9 @@ def test_all_generators_share_the_table():
     assert generate_basics_hall._to_subscript is unicode_glyphs.to_subscript
     assert generate_basics_hall._to_superscript is unicode_glyphs.to_superscript
     assert generate_point_group_basics._sub('hvd') == '\u2095\u1d65\u2094'
+    for symbol in ('D2d', 'D3d', 'Td'):
+        pg_unicode = generate_point_group_basics._SCHOENFLIES_UNICODE[symbol]
+        sg_unicode = generate_basics_hall.latex_to_unicode(generate_basics_hall.schoenflies_to_latex(symbol))
+        assert pg_unicode == sg_unicode
+        assert '\u2094' in pg_unicode
+        assert '\u1d48' not in pg_unicode
