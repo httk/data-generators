@@ -18,6 +18,12 @@ processor keeps. Row order inside a collection is kept by the processor too,
 but note that RDF itself has no order for the members of a collection; the
 positions stored under ``indicies`` refer to the order in the file.
 
+A round trip cannot see a term that points at the wrong IRI: compaction with
+the same context restores the key, while an RDF consumer reads another
+predicate. The ``@context`` of a dataset document is therefore also compared,
+in full, with the context that the writer derives from the declared record
+shapes and the checked-out vocabulary (``json_io.expected_context``).
+
 By default a deterministic sample is checked, because a complete pass over the
 large files takes many minutes (pyld needs about a millisecond per value). The
 header, the context and ``indicies`` are always checked in full. Of every
@@ -43,7 +49,7 @@ from typing import Any
 
 from pyld import jsonld
 
-from data_generators import dataset_shapes
+from data_generators import dataset_shapes, json_io
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DIRECTORIES = (ROOT / "data", ROOT / "build-data")
@@ -134,15 +140,39 @@ def sampled(document: dict, count: int) -> dict:
     return {**document, "data": {name: thinned(rows, count) for name, rows in data.items()}}
 
 
+def context_problems(document: dict) -> list[str]:
+    """Where the ``@context`` of a dataset document differs from the derived one.
+
+    Applies to documents with a ``data`` object. The comparison is exact: the
+    metadata terms, the class IRI of every collection and the IRI and form of
+    every record field must be those derived from the declared shapes and the
+    pinned vocabulary; nothing may be missing or added.
+    """
+    data = document.get("data")
+    if not isinstance(data, dict):
+        return []
+    try:
+        expected = json_io.expected_context(data)
+    except (KeyError, ValueError) as exc:
+        return [f"$.@context: no context can be derived for this payload: {exc}"]
+    found = differences(expected, document["@context"], path="$.@context")
+    return [f"{line} (first value: derived from the declared shapes and vocabulary)" for line in found]
+
+
 def check_document(document: Any, records: int = 0) -> list[str]:
-    """Return the round-trip differences of ``document``; ``records`` > 0 checks a sample of ``data``."""
+    """Return the problems of ``document``: its context, then the round-trip differences.
+
+    ``records`` > 0 checks the round trip on a sample of ``data``; the context
+    is always compared in full.
+    """
     if not isinstance(document, dict) or "@context" not in document:
         return ["not a JSON-LD document (no '@context')"]
+    problems = context_problems(document)
     subject = sampled(document, records)
     try:
-        return differences(subject, roundtrip(subject))
+        return problems + differences(subject, roundtrip(subject))
     except jsonld.JsonLdError as exc:
-        return [f"JSON-LD processing failed: {exc}"]
+        return problems + [f"JSON-LD processing failed: {exc}"]
 
 
 def _load(path: Path) -> Any:

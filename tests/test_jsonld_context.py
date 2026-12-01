@@ -413,6 +413,53 @@ def test_round_trip_check_reports_what_is_lost() -> None:
     assert differences({"a": [1, True]}, {"a": [1, 1]}) == ["$.a[1]: true became 1"]
 
 
+def test_a_term_with_a_wrong_iri_is_reported_although_it_round_trips(tmp_path) -> None:
+    """Compaction with the same context restores the key; only the comparison of contexts sees it."""
+    output = tmp_path / "maximal_subgroup_relations.json"
+    row = {
+        "supergroup_it_number": 47,
+        "relations": [
+            {
+                "index": 2,
+                "subgroup_type": "t",
+                "k_subtype": None,
+                "n_subgroup_conjugacy_classes": 3,
+                "subgroup_it_number": 25,
+            }
+        ],
+    }
+    write_jsonld_collections(output, {"maximal_subgroup_relations": [row]}, pretty=False)
+    document = _read(output)
+    assert check_document(document) == []
+
+    records = document["@context"]["data"]["@context"]["maximal_subgroup_relations"]["@context"]
+    fields = records["relations"]["@context"]
+    term = fields["n_subgroup_conjugacy_classes"]
+    wrong = "urn:unrelated:atom_mass"
+    if isinstance(term, dict):
+        term["@id"] = wrong
+    else:
+        fields["n_subgroup_conjugacy_classes"] = wrong
+    assert differences(document, roundtrip(document)) == []
+    problems = check_document(document)
+    assert len(problems) == 1
+    assert "n_subgroup_conjugacy_classes" in problems[0] and wrong in problems[0]
+
+    # The class of a collection, a metadata term, a removed and an added term are compared too.
+    document = _read(output)
+    document["@context"]["data"]["@context"]["maximal_subgroup_relations"]["@id"] = f"{HTTK}datasets/spacegroups"
+    assert any("maximal_subgroup_relations.@id" in line for line in check_document(document))
+    document = _read(output)
+    document["@context"]["creator"] = "urn:unrelated:creator"
+    assert any("$.@context.creator" in line for line in check_document(document))
+    document = _read(output)
+    document["@context"]["extra_term"] = "urn:unrelated:extra"
+    assert any("extra_term: appeared" in line for line in check_document(document))
+    document = _read(output)
+    del document["@context"]["versionNotes"]
+    assert any("versionNotes: lost" in line for line in check_document(document))
+
+
 def test_sample_positions_are_deterministic_and_cover_field_combinations() -> None:
     rows = [{"a": 1} for _ in range(100)]
     rows[37] = {"a": 1, "rare": 2}

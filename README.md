@@ -79,9 +79,12 @@ checks every file in `data/`:
   the number of entries of `symops`);
 - for provenance: the file was generated from the current sources, dependency
   versions and inputs.
-- for the JSON-LD round trip: expanding the file and compacting it again with
-  its own context gives the file back (a sample of each file; see
-  [File layout](#file-layout) for what is compared).
+- for JSON-LD: the `@context` of the file is exactly the one derived from the
+  record shapes and the checked-out httk-schemas vocabulary (every class and
+  property IRI; a wrong IRI would survive a round trip unnoticed), and
+  expanding the file and compacting it again with its own context gives the
+  file back (a sample of each file; see [File layout](#file-layout) for what
+  is compared).
 
 A generator that starts to emit a new field fails this check, with a message
 naming the field and its location, until the field is added to
@@ -193,8 +196,9 @@ IT number rather than lists of records. Their `data` is one `@json` literal:
 lossless, but not addressable as RDF. They are build inputs, not part of the
 published interface.
 
-`python -m data_generators.validate_jsonld_roundtrip` checks the round trip
-with pyld. `make validate-json` runs it on a deterministic sample of every
+`python -m data_generators.validate_jsonld_roundtrip` compares the context
+of a file with the derived one and checks the round trip with pyld.
+`make validate-json` runs it on a deterministic sample of every
 file in `data/` and `build-data/` (about 20 s in total). `--full` checks
 every value: one to two minutes for each of the canonical files, and about a
 quarter of an hour and more than 12 GB of memory for each composed file.

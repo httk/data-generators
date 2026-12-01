@@ -12,6 +12,7 @@ import platform
 import subprocess
 import tempfile
 import tomllib
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from importlib import metadata
 from pathlib import Path
@@ -888,6 +889,25 @@ def _inject_collection_terms(
     if isinstance(context, dict):
         return {**context, "data": data_term}
     return context
+
+
+def expected_context(data: Mapping[str, object]) -> dict:
+    """The ``@context`` the writer gives a document whose payload below ``data`` is ``data``.
+
+    It depends only on the names of the collections, the declared record
+    shapes and the checked-out vocabulary, so a file's own context can be
+    compared with it: a term that points at another IRI than the one derived
+    here survives an expand-compact round trip unnoticed, but means something
+    else to an RDF consumer.
+    """
+    declared: dict[str, object] = {
+        name: rows for name, rows in data.items() if isinstance(rows, list) and name in dataset_shapes.COLLECTION_SHAPES
+    }
+    base = _context_with_metadata_prefixes(None)
+    if len(declared) != len(data):
+        # An undeclared payload (the id-keyed maps of build-data) is one JSON literal.
+        return {**base, "data": {"@id": "rdfs:member", "@type": "@json"}}
+    return _inject_collection_terms(base, declared)
 
 
 HTTK_PROPERTY_BASES = {
