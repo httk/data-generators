@@ -122,15 +122,44 @@ def test_affine_images_are_reduced_modulo_centring_translations():
     assert len(keys) == 96
 
 
-def test_euclidean_fft_grid_factors_use_the_full_normalizer():
-    from data_generators.generate_basics_hall import extract_sg_properties
+def test_euclidean_fft_grid_factors_use_the_full_normalizer(monkeypatch):
+    import data_generators.generate_basics_hall as basics
 
     for number in (2, 80, 143, 198, 221):
         sgi = sgtbx.space_group_info(number=number)
         gridding = sgtbx.structure_seminvariants(sgi.group()).gridding()
         expected = list(euclidean_normalizer_group(sgi).refine_gridding(gridding))
-        assert extract_sg_properties(sgi)['cctbx_fft_grid_factors']['euclidean'] == expected
+        assert basics.extract_sg_properties(sgi)['cctbx_fft_grid_factors']['euclidean'] == expected
         # The normalizer translations are the seminvariant shifts, whose gridding is applied
-        # separately, so the point generators alone give the same factors.
+        # separately, so the point generators alone give the same factors: comparing values
+        # cannot tell which group the caller used.
         point_generators_only = sgi.type().expand_addl_generators_of_euclidean_normalizer(True, True)
         assert list(point_generators_only.refine_gridding(gridding)) == expected
+
+    # So check the caller itself: the published factors must be what the group returned by the
+    # normalizer helper computes, and the helper must be asked for the group of this setting.
+    class _MarkedGroup:
+        def __init__(self, group):
+            self._group = group
+
+        def __getattr__(self, name):
+            return getattr(self._group, name)
+
+        def __iter__(self):
+            return iter(self._group)
+
+        def refine_gridding(self, gridding):
+            return (101, 103, 107)
+
+    requested = []
+
+    def _marked_helper(info):
+        requested.append(str(info))
+        return _MarkedGroup(euclidean_normalizer_group(info))
+
+    monkeypatch.setattr(basics, 'euclidean_normalizer_group', _marked_helper)
+    sgi = sgtbx.space_group_info(number=221)
+    factors = basics.extract_sg_properties(sgi)['cctbx_fft_grid_factors']
+    assert factors['euclidean'] == [101, 103, 107]
+    assert str(sgi) in requested
+    assert factors['space_group'] != [101, 103, 107]
