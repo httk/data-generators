@@ -28,7 +28,9 @@ A round trip also keeps whatever ``@id`` a document has. Every dataset
 document must therefore carry the identifier of the file it is stored in
 (``json_io.dataset_identifier``), and no two checked files may share one;
 otherwise an RDF consumer loading both would attach their members to a single
-dataset.
+dataset. A file named more than once (through a symbolic link, another
+relative path or twice in the arguments) is one file: inputs are told apart
+by filesystem identity (device and inode), and every file is checked once.
 
 By default a deterministic sample is checked, because a complete pass over the
 large files takes many minutes (pyld needs about a millisecond per value). The
@@ -48,6 +50,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
+import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -221,6 +224,32 @@ def duplicate_identifier_problems(identifiers: dict[str, Any]) -> dict[str, list
     return problems
 
 
+def distinct_files(paths: list[Path]) -> tuple[list[Path], list[tuple[Path, Path]]]:
+    """The paths that name distinct files, and each other path with the earlier one naming its file.
+
+    Files are compared by filesystem identity (``os.stat`` device and inode),
+    so a file reached through a symbolic link or another relative path is
+    checked once and is not taken for a second file with the same ``@id``.
+    A path that cannot be stat'ed is kept, and its check reports the error.
+    """
+    first_of: dict[tuple[int, int], Path] = {}
+    distinct: list[Path] = []
+    repeated: list[tuple[Path, Path]] = []
+    for path in paths:
+        try:
+            status = os.stat(path)
+        except OSError:
+            distinct.append(path)
+            continue
+        identity = (status.st_dev, status.st_ino)
+        if identity in first_of:
+            repeated.append((path, first_of[identity]))
+        else:
+            first_of[identity] = path
+            distinct.append(path)
+    return distinct, repeated
+
+
 def _check_path(job: tuple[str, int]) -> tuple[str, list[str], Any]:
     path_text, records = job
     document = _load(Path(path_text))
@@ -251,6 +280,9 @@ def main() -> int:
     for directory in directories:
         paths.extend(sorted(p for p in directory.glob("*.json*") if p.name.endswith((".json", ".json.gz"))))
     paths = [path for path in paths if _stem(path) not in dataset_shapes.LEGACY_UNVALIDATED_STEMS]
+    paths, repeated = distinct_files(paths)
+    for path, first in repeated:
+        print(f"SAME {path} is the file {first}, checked once")
     if not paths:
         print("No JSON-LD files to check.", file=sys.stderr)
         return 1

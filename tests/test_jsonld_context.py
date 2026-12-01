@@ -498,6 +498,42 @@ def test_a_document_with_the_identifier_of_another_file_is_reported(tmp_path, mo
     assert f"FAIL {first}" in output and f"FAIL {second}" in output
 
 
+def test_one_file_named_through_two_paths_is_checked_once(tmp_path, monkeypatch, capsys) -> None:
+    """A file reached through a symbolic link is the same file, not a second one with its @id."""
+    from data_generators import validate_jsonld_roundtrip as gate
+
+    row = {
+        "it_number": 1,
+        "continuous_normalizer": {"dimension": 0, "coordinate_system": "fractional", "basis_vectors": []},
+    }
+    path = tmp_path / "data" / "continuous_euclidean_normalizer_std.json"
+    path.parent.mkdir()
+    write_jsonld_collections(path, {"continuous_euclidean_normalizer_std": [row]}, pretty=False)
+    link = tmp_path / "link"
+    link.symlink_to(path.parent, target_is_directory=True)
+    through_link = link / path.name
+    dotted = tmp_path / "data" / "." / path.name
+
+    assert gate.distinct_files([path, through_link, dotted]) == ([path], [(through_link, path), (dotted, path)])
+    missing = tmp_path / "missing.json"
+    assert gate.distinct_files([missing, path, missing]) == ([missing, path, missing], [])
+
+    monkeypatch.setattr("sys.argv", ["validate_jsonld_roundtrip", str(path), str(through_link), "--workers", "1"])
+    assert gate.main() == 0
+    output = capsys.readouterr().out
+    assert f"SAME {through_link} is the file {path}, checked once" in output
+    assert "is also the identifier of" not in output
+    assert "1 of 1 files pass" in output
+
+    # A copy is a distinct file: its shared identifier is still reported.
+    copy = tmp_path / "copy" / path.name
+    copy.parent.mkdir()
+    copy.write_bytes(path.read_bytes())
+    monkeypatch.setattr("sys.argv", ["validate_jsonld_roundtrip", str(path), str(copy), "--workers", "1"])
+    assert gate.main() == 1
+    assert "is also the identifier of" in capsys.readouterr().out
+
+
 def test_sample_positions_are_deterministic_and_cover_field_combinations() -> None:
     rows = [{"a": 1} for _ in range(100)]
     rows[37] = {"a": 1, "rare": 2}
