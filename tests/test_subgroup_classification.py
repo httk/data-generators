@@ -36,9 +36,11 @@ def test_hint_index_is_certified(monkeypatch):
 
 
 def test_maximal_relation_filter_retains_index(monkeypatch):
-    work = generator._ordered_pair_work({'2': [{'it_number': 1, 'index': 2}]}, set())
-    monkeypatch.setattr(generator, 'baernighausen_step', lambda *_, **__: [{'index': 2}, {'index': 4}])
-    assert generator._process_from_it(work[0]) == (2, {'1': [{'index': 2}]})
+    relation = {'it_number': 1, 'index': 2, 'n_subgroup_conjugacy_classes': 1}
+    work = generator._ordered_pair_work({'2': [relation]}, set())
+    records = [{'index': 2, 'conjugacy_class': 1}, {'index': 4, 'conjugacy_class': 1}]
+    monkeypatch.setattr(generator, 'baernighausen_step', lambda *_, **__: records)
+    assert generator._process_from_it(work[0]) == (2, {'1': [{'index': 2, 'conjugacy_class': 1}]})
 
 
 def test_k_subtype_follows_the_conventional_cell_volume_ratio():

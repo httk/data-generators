@@ -57,7 +57,11 @@ from fractions import Fraction
 from pathlib import Path
 
 from data_generators.affine_transformation import normalize_affine_tree
-from data_generators.baernighausen import baernighausen_step
+from data_generators.baernighausen import (
+    baernighausen_step,
+    expected_class_counts,
+    require_class_ordinals,
+)
 from data_generators.json_io import load_json, resolve_output_path, write_jsonld_entries
 
 _GEN_DIR = Path(__file__).resolve().parent
@@ -121,32 +125,31 @@ def _convert(obj):
 
 def _process_from_it(work_item):
     """Compute all stored rows for one from_it bucket."""
-    from_it, to_indices = work_item
+    from_it, to_class_counts = work_item
     row = {}
-    for to_it, indices in to_indices.items():
+    for to_it, class_counts in to_class_counts.items():
         # Only the indices of the maximal-subgroup relations are computed.
-        results = [r for r in baernighausen_step(from_it, to_it, indices=frozenset(indices)) if r["index"] in indices]
-        missing = sorted(set(indices) - {r["index"] for r in results})
-        if missing:
-            # Every (from_it, to_it, index) here is a maximal-subgroup relation;
-            # an empty result would silently drop it from the dataset.
-            raise RuntimeError(f"No Bärnighausen transform for SG{from_it}→SG{to_it} at index {missing}")
+        indices = frozenset(class_counts)
+        results = [r for r in baernighausen_step(from_it, to_it, indices=indices) if r["index"] in indices]
+        # Every (from_it, to_it, index) here is a maximal-subgroup relation with a
+        # stated number of conjugacy classes; a missing index or class would
+        # otherwise drop records from the dataset without notice.
+        require_class_ordinals(f"SG{from_it}→SG{to_it}", class_counts, results)
         row[str(to_it)] = normalize_affine_tree(_convert(results))
     return from_it, row
 
 
 def _ordered_pair_work(relations, from_filter):
-    """Build sorted work buckets retaining the maximal relation indices."""
+    """Build sorted work buckets retaining the indices and class counts of the maximal relations."""
+    counts = expected_class_counts(relations)
     work = []
-    for from_key in sorted(relations, key=int):
-        from_it = int(from_key)
+    for from_it in sorted({pair[0] for pair in counts}):
         if from_filter and from_it not in from_filter:
             continue
-        to_indices = {}
-        for relation in relations[from_key]:
-            to_indices.setdefault(int(relation["it_number"]), set()).add(int(relation["index"]))
-        if to_indices:
-            work.append((from_it, dict(sorted(to_indices.items()))))
+        to_class_counts = {
+            to_it: dict(sorted(counts[(g, to_it)].items())) for g, to_it in sorted(counts) if g == from_it
+        }
+        work.append((from_it, to_class_counts))
     return work
 
 

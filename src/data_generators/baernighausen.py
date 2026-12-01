@@ -2309,3 +2309,41 @@ def baernighausen_choice_pairs(from_sg, to_sg):
         _IT_EDITORIAL_HINTS = saved_hints
 
     return choice_map
+
+
+def expected_class_counts(relations) -> dict[tuple[int, int], dict[int, int]]:
+    """Number of subgroup conjugacy classes per (G, H) and index, from the relations table."""
+    counts: dict[tuple[int, int], dict[int, int]] = {}
+    for from_key, entries in relations.items():
+        for relation in entries:
+            pair = (int(from_key), int(relation["it_number"]))
+            index = int(relation["index"])
+            if "n_subgroup_conjugacy_classes" not in relation:
+                raise RuntimeError(
+                    f"Maximal subgroup relation SG{pair[0]}→SG{pair[1]} index {index} "
+                    "does not state n_subgroup_conjugacy_classes"
+                )
+            if index in counts.setdefault(pair, {}):
+                raise RuntimeError(f"Duplicate maximal subgroup relation SG{pair[0]}→SG{pair[1]} index {index}")
+            counts[pair][index] = int(relation["n_subgroup_conjugacy_classes"])
+    return counts
+
+
+def require_class_ordinals(label: str, expected: dict[int, int], results: list[dict]) -> None:
+    """Fail unless ``results`` hold classes ``1..n`` for every index, with ``n`` as stated by the relations.
+
+    ``expected`` maps each index of the relation to its number of conjugacy
+    classes.  A missing class, an additional one or a wrong ordinal would
+    otherwise be written to the dataset without notice.
+    """
+    for index in sorted(expected):
+        ordinals = [int(result["conjugacy_class"]) for result in results if int(result["index"]) == index]
+        wanted = list(range(1, expected[index] + 1))
+        if ordinals != wanted:
+            raise RuntimeError(
+                f"Bärnighausen records for {label} at index {index} have conjugacy classes {ordinals}; "
+                f"the maximal subgroup relations state {expected[index]} class(es), so {wanted} is required"
+            )
+    unexpected = sorted({int(result["index"]) for result in results} - set(expected))
+    if unexpected:
+        raise RuntimeError(f"Bärnighausen records for {label} at index {unexpected} have no maximal subgroup relation")

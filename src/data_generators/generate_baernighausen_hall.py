@@ -72,6 +72,7 @@ from pathlib import Path
 import data_generators.baernighausen_hall as _bnh_mod
 from data_generators.affine_transformation import normalize_affine_tree
 from data_generators.baernighausen import baernighausen_step as _orig_std_step
+from data_generators.baernighausen import expected_class_counts, require_class_ordinals
 from data_generators.baernighausen_hall import baernighausen_step_hall
 from data_generators.json_io import (
     load_json,
@@ -190,12 +191,13 @@ def _process_from_ita(from_ita: int) -> tuple:
         for to_hall in to_halls:
             if from_hall == to_hall:
                 continue
-            indices = _G_valid_ita_indices[(from_ita, _G_ita_for[to_hall])]
-            results = baernighausen_step_hall(from_hall, to_hall, frozenset(indices))
+            class_counts = _G_valid_ita_indices[(from_ita, _G_ita_for[to_hall])]
+            indices = frozenset(class_counts)
+            results = baernighausen_step_hall(from_hall, to_hall, indices)
             results = [result for result in results if result["index"] in indices]
-            missing = sorted(set(indices) - {result["index"] for result in results})
-            if missing:
-                raise RuntimeError(f"No Bärnighausen transform for {from_hall} → {to_hall} at index {missing}")
+            # The relations state the number of conjugacy classes per index; a
+            # missing index or class would otherwise be dropped without notice.
+            require_class_ordinals(f"{from_hall} → {to_hall}", class_counts, results)
             row[to_hall] = normalize_affine_tree(_convert(results))
         rows.append((from_hall, row))
 
@@ -298,11 +300,8 @@ def main():
     print(f"Loading {sub_json_path} ...", flush=True)
     subgroup_relations = load_json(sub_json_path)
 
-    _G_valid_ita_indices = {}
-    for from_ita, relations in subgroup_relations.items():
-        for relation in relations:
-            pair = (int(from_ita), int(relation["it_number"]))
-            _G_valid_ita_indices.setdefault(pair, set()).add(int(relation["index"]))
+    # (G, H) -> {index: number of subgroup conjugacy classes}
+    _G_valid_ita_indices = expected_class_counts(subgroup_relations)
     valid_ita_pairs = frozenset(_G_valid_ita_indices)
     # Sorted, so that the order of subgroup settings inside each row does not
     # depend on set iteration order.

@@ -172,7 +172,8 @@ def test_editorial_choices_are_explicit_and_order_independent():
 
 
 def test_missing_maximal_relation_is_an_error(monkeypatch):
-    work = generator._ordered_pair_work({'2': [{'it_number': 1, 'index': 2}]}, set())
-    monkeypatch.setattr(generator, 'baernighausen_step', lambda *_, **__: [{'index': 4}])
-    with pytest.raises(RuntimeError, match='No Bärnighausen transform'):
+    relation = {'it_number': 1, 'index': 2, 'n_subgroup_conjugacy_classes': 1}
+    work = generator._ordered_pair_work({'2': [relation]}, set())
+    monkeypatch.setattr(generator, 'baernighausen_step', lambda *_, **__: [{'index': 4, 'conjugacy_class': 1}])
+    with pytest.raises(RuntimeError, match='SG2→SG1 at index 2'):
         generator._process_from_it(work[0])
