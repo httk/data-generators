@@ -1,7 +1,5 @@
 """The same-space-group affine images: split over two files, and their content."""
 
-# cctbx must be imported before numpy; this intentional order conflicts with isort.
-# ruff: noqa: I001
 from __future__ import annotations
 
 import gzip
@@ -10,7 +8,7 @@ import re
 import sys
 from fractions import Fraction
 
-from cctbx import sgtbx  # must be imported before numpy
+from cctbx import sgtbx
 
 import pytest
 
@@ -141,45 +139,79 @@ def _exact(image: dict) -> tuple:
     )
 
 
-def test_a_centring_translation_before_an_inverse_embedding_is_a_separate_image():
-    """C 2 (No. 5), tripled b axis: both centring and integer lattice shifts before P^-1 are listed.
+def _normalizer_ops(sgi) -> list[tuple]:
+    identity = [[Fraction(int(i == j)) for j in range(3)] for i in range(3)]
+    ops = [(identity, [Fraction(0)] * 3)]
+    for op in generator._euclidean_normalizer_payload(sgi)["symops"]:
+        matrix, vector = _exact(op)
+        ops.append(([list(row) for row in matrix], list(vector)))
+    return ops
 
-    The centring translation c = (1/2, 1/2, 0) followed by P^-1 = diag(1, 1/3, 1)
-    equals (P^-1, (0, 2/3, 0)) modulo the C-centred lattice, and the integer
-    translation u = (0, 1, 0) followed by P^-1 gives (P^-1, (0, 1/3, 0)).
-    Together with the normalizer shift (0, 0, 1/2), all six cosets occur.
+
+def test_an_integer_shift_before_an_inverse_embedding_reaches_another_subgroup():
+    """P 2/m (No. 10) with c quadrupled: the integer shift u = (0, 0, 1) before Y_0 is needed.
+
+    Y_0 = (diag(1, 1, 1/4), 0) maps G onto the subgroup H_0 whose inversion
+    centres lie at z = 0 and 2 (in units of the old c, modulo 4).  Preceded by
+    u, X = Y_0 ∘ (I, u) = (diag(1, 1, 1/4), (0, 0, 1/4)) maps G onto the
+    G-conjugate of H_0 with its centres at z = 1 and 3, which no product
+    n_2 ∘ Y_0 ∘ n_1 of Euclidean-normalizer operations reaches: their
+    translations are taken modulo Z^3 and so shift the centres by multiples
+    of 2 only.
     """
+    sgi = sgtbx.space_group_info(number=10)
     items = {
         "items": [
             {
                 "affine_transformation": {
-                    "matrix": [["1", "0", "0"], ["0", "3", "0"], ["0", "0", "1"]],
+                    "matrix": [["1", "0", "0"], ["0", "1", "0"], ["0", "0", "4"]],
                     "vector": ["0", "0", "0"],
                 }
             }
         ]
     }
-    section = generator.affine_images_section(5, _reference_hall(5), items)
-    inverse = (
-        (Fraction(1), Fraction(0), Fraction(0)),
-        (Fraction(0), Fraction(1, 3), Fraction(0)),
-        (Fraction(0), Fraction(0), Fraction(1)),
-    )
-    lattice = images_module._translation_lattice_basis([["1/2", "1/2", "0"]])
-    shifts = {
-        tuple(images_module.reduce_mod_lattice(vector, lattice))
-        for matrix, vector in map(_exact, section["affine_images"])
-        if matrix == inverse
+    section = generator.affine_images_section(10, _reference_hall(10), items)
+    quarter = [
+        [Fraction(1), Fraction(0), Fraction(0)],
+        [Fraction(0), Fraction(1), Fraction(0)],
+        [Fraction(0), Fraction(0), Fraction(1, 4)],
+    ]
+    shifted = (tuple(tuple(row) for row in quarter), (Fraction(0), Fraction(0), Fraction(1, 4)))
+    lattice = images_module._translation_lattice_basis([])
+
+    def reduced(matrix, vector):
+        return (tuple(tuple(row) for row in matrix), tuple(images_module.reduce_mod_lattice(list(vector), lattice)))
+
+    listed = {reduced(*_exact(image)) for image in section["affine_images"]}
+    assert reduced(*shifted) in listed
+    without_u = {
+        reduced(*images_module._compose(n2, images_module._compose((quarter, [Fraction(0)] * 3), n1)))
+        for n1 in _normalizer_ops(sgi)
+        for n2 in _normalizer_ops(sgi)
     }
-    third = Fraction(1, 3)
-    half = Fraction(1, 2)
-    assert shifts == {
-        tuple(images_module.reduce_mod_lattice([Fraction(0), k * third, z], lattice))
-        for k in (0, 1, 2)
-        for z in (Fraction(0), half)
+    assert reduced(*shifted) not in without_u
+
+
+@pytest.mark.parametrize(
+    ("ita", "matrices"),
+    [
+        (5, [[[1, 0, 0], [0, 3, 0], [0, 0, 1]], [[1, 0, 0], [0, 1, 0], [0, 0, 2]]]),
+        (10, [[[1, 0, 0], [0, 1, 0], [0, 0, 4]]]),
+        (76, [[[2, 0, 0], [0, 2, 0], [0, 0, 1]], [[1, 0, 0], [0, 1, 0], [0, 0, 5]]]),
+    ],
+)
+def test_the_exact_fraction_fallback_gives_the_same_images(ita, matrices, monkeypatch):
+    items = {
+        "items": [
+            {"affine_transformation": {"matrix": [[str(v) for v in row] for row in matrix], "vector": ["0", "0", "0"]}}
+            for matrix in matrices
+        ]
     }
-    assert (Fraction(0), third, Fraction(0)) in shifts
-    assert (Fraction(0), 2 * third, Fraction(0)) in shifts
+    int64 = generator.affine_images_section(ita, _reference_hall(ita), items)["affine_images"]
+    monkeypatch.setattr(images_module, "SCALED_INT_LIMIT", 0)
+    exact = generator.affine_images_section(ita, _reference_hall(ita), items)["affine_images"]
+    assert len(exact) == len(int64)
+    assert {_key(image) for image in exact} == {_key(image) for image in int64}
 
 
 def test_products_use_exact_pool_elements_and_only_results_are_reduced():

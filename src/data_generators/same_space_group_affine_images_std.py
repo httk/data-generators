@@ -21,13 +21,24 @@ Why both ``n_1`` (unreduced) and ``(I, u)`` are needed before ``Y_0``:
 ``normalizer_symops`` lists operations modulo ``Z^3``, so centring vectors
 ``c`` appear in ``n_1`` while integer lattice shifts ``u in Z^3`` do not.
 Applied *before* a cell-enlarging ``Y_0 = (P_0, p_0)^-1``, neither ``P_0^-1 c``
-nor ``P_0^-1 u`` is in general a translation of ``G`` (for instance, in ``C 2``
-with ``P_0 = diag(1, 3, 1)``, ``c = (1/2, 1/2, 0)`` gives ``(0, 2/3, 0)``
-modulo ``T_G`` and ``u = (0, 1, 0)`` gives ``(0, 1/3, 0)`` modulo ``T_G``).
-Unlike pairwise products of arbitrary pool elements, never multiplying two
-proper inverse embeddings ``Y_2 Y_1`` keeps the image set strictly within the
-covered subgroup indices and closed under left and right multiplication by
+nor ``P_0^-1 u`` is in general a translation of ``G``, and the image can be a
+subgroup that no ``n_2 ∘ Y_0 ∘ n_1`` reaches: in ``P 2/m`` with
+``P_0 = diag(1, 1, 4)``, ``Y_0`` maps ``G`` onto the subgroup with inversion
+centres at ``z = 0, 2`` (modulo 4), and ``Y_0 ∘ (I, (0, 0, 1))`` onto its
+conjugate with centres at ``z = 1, 3``.  Never multiplying two proper inverse
+embeddings ``Y_2 Y_1`` keeps the image set strictly within the covered
+subgroup indices and closed under left and right multiplication by
 ``N_E(G)``.
+
+The set is therefore not every ``X`` with ``X^-1 G X <= G``: it leaves out
+images of index above 9, images whose left factor is an affine-normalizer
+element outside the generic-metric Euclidean normalizer (for instance the
+integer shears of the monoclinic groups), and images through continuous
+normalizer translations of polar groups.  Along a polar direction the shifts
+``u`` nevertheless give several images of one subgroup that differ by such a
+translation, since only translations of ``G`` are divided out.  An improper ``X``
+maps a group of an enantiomorphic pair onto the other type and does not
+occur for those groups.
 
 Two images that differ by a translation of ``G`` (integer or centring) applied
 *after* ``X`` describe the same image subgroup and map, so the translation of
@@ -55,14 +66,10 @@ Record shape (one ITA number)
 }
 """
 
-# cctbx must be imported before numpy; this intentional order conflicts with isort.
-# ruff: noqa: I001
 from __future__ import annotations
 
 from fractions import Fraction
 from math import lcm
-
-from cctbx import sgtbx  # noqa: F401  (must be imported before numpy)
 
 import numpy as np
 
@@ -241,6 +248,25 @@ def _enumerate_double_coset_exact_python(norm_ops, left_norm_ops, shifted_embedd
     return list(dedup.values())
 
 
+# Scaled integer products stay below this magnitude in the int64 path; larger
+# bounds use the arbitrary-precision Fraction path instead.
+SCALED_INT_LIMIT = 2**60
+
+
+def reduced_vector_bound(bound: int, basis: list[list[int]]) -> int:
+    """Bound on the entries of a vector after its reduction modulo the scaled Hermite ``basis``.
+
+    The reduction subtracts ``floor(v_k / b_kk)`` times row ``k`` of ``basis``
+    for each axis in turn; each step grows the entries by at most
+    ``(|v| / b_kk + 1) * max|b|``.
+    """
+    max_b = max(abs(v) for row in basis for v in row)
+    ratio = -(-max_b // min(row[k] for k, row in enumerate(basis)))
+    for _ in range(3):
+        bound = bound * (1 + ratio) + max_b
+    return bound
+
+
 def _enumerate_double_coset_images(norm_ops, left_norm_ops, shifted_embeddings, lattice_basis):
     """Exact evaluation of ``n_2 ∘ (P_inv, y_0 + s) ∘ n_1 (mod T_G)`` using scaled int64 arrays."""
     den_r1 = lcm(1, *(v.denominator for R, _ in norm_ops for row in R for v in row))
@@ -262,16 +288,17 @@ def _enumerate_double_coset_images(norm_ops, left_norm_ops, shifted_embeddings, 
     max_t2 = max(abs(int(v * s2_t)) for _, t in left_norm_ops for v in t)
     max_a0 = max(abs(int(v * den_a0)) for A, _ in shifted_embeddings for row in A for v in row)
     max_y0 = max(abs(int(v * s1_t)) for _, y in shifted_embeddings for v in y)
-    max_b2 = max(abs(int(v * s2_t)) for row in lattice_basis for v in row)
+    basis_s1 = [[int(v * s1_t) for v in row] for row in lattice_basis]
+    basis_s2 = [[int(v * s2_t) for v in row] for row in lattice_basis]
 
     bound_mat = 9 * max_r2 * max_a0 * max_r1
-    bound_s1_vec = 3 * max_a0 * max_t1 + max_y0 + 3 * max_b2
-    bound_s2_vec = 3 * max_r2 * bound_s1_vec * max(1, s2_t // (den_r2 * s1_t)) + max_t2 + 3 * max_b2
-    if max(bound_mat, bound_s2_vec, s2_a, s2_t) >= 2**60:
+    bound_s1_vec = reduced_vector_bound(3 * max_a0 * max_t1 + max_y0, basis_s1)
+    bound_s2_vec = reduced_vector_bound(3 * max_r2 * bound_s1_vec * max(1, s2_t // (den_r2 * s1_t)) + max_t2, basis_s2)
+    if max(bound_mat, bound_s2_vec, s2_a, s2_t) >= SCALED_INT_LIMIT:
         return _enumerate_double_coset_exact_python(norm_ops, left_norm_ops, shifted_embeddings, lattice_basis)
 
-    B1 = np.array([[int(v * s1_t) for v in row] for row in lattice_basis], dtype=np.int64)
-    B2 = np.array([[int(v * s2_t) for v in row] for row in lattice_basis], dtype=np.int64)
+    B1 = np.array(basis_s1, dtype=np.int64)
+    B2 = np.array(basis_s2, dtype=np.int64)
     r1_mats = np.array([[[int(v * den_r1) for v in row] for row in R] for R, _ in norm_ops], dtype=np.int64)
     t1_vecs = np.array([[int(v * (s1_t // den_a0)) for v in t] for _, t in norm_ops], dtype=np.int64)
     r2_mats = np.array([[[int(v * den_r2) for v in row] for row in R] for R, _ in left_norm_ops], dtype=np.int64)

@@ -46,13 +46,10 @@ primary label, whose Wyckoff letters are those of the Hall record; data keyed
 by Hall entry (for example the targets of Bärnighausen transforms) uses them.
 """
 
-# cctbx must be imported before numpy; the label helpers import both.
 from __future__ import annotations
 
 import argparse
 from pathlib import Path
-
-from cctbx import sgtbx  # noqa: F401  (must be imported before numpy)
 
 from data_generators.generate_basics_hall import (
     _hm_entry_markup,
@@ -93,22 +90,28 @@ def _relabel_wyckoff_sets(wyckoff_sets: list[list[str]], letter_map: dict[str, s
 
 
 def _restrict_label_symbol_aliases(target: dict, hm_entry: str) -> None:
-    """Restrict shared-Hall pre-2002 symbol aliases to the label's own old symbols."""
-    short_aliases = target.get("hm_short_aliases")
-    if not isinstance(short_aliases, list) or len(short_aliases) <= 1:
-        return
+    """Restrict the pre-2002 symbol aliases of a shared-Hall record to the label's own old symbols.
+
+    The Hall record lists the old symbols of all its labels in parallel
+    ``hm_{short,full,extended}_aliases`` lists (and their ``_markup`` lists);
+    the label's entry is the one whose short symbol is the label without its
+    setting suffix.  A missing entry or lists of different lengths are errors,
+    since keeping the lists would publish the other label's symbols.
+    """
     old_short = str(hm_entry).split(":", 1)[0].strip()
-    if old_short not in short_aliases:
-        return
+    short_aliases = target.get("hm_short_aliases")
+    if not isinstance(short_aliases, list) or old_short not in short_aliases:
+        raise ValueError(f"{hm_entry!r}: hm_short_aliases {short_aliases!r} do not contain {old_short!r}")
     index = short_aliases.index(old_short)
     n_aliases = len(short_aliases)
     for field in ("hm_short_aliases", "hm_full_aliases", "hm_extended_aliases"):
-        values = target.get(field)
-        markup = target.get(f"{field}_markup")
-        if isinstance(values, list) and len(values) == n_aliases:
-            target[field] = [values[index]]
-        if isinstance(markup, list) and len(markup) == n_aliases:
-            target[f"{field}_markup"] = [markup[index]]
+        for key in (field, f"{field}_markup"):
+            values = target.get(key)
+            if not isinstance(values, list) or len(values) != n_aliases:
+                raise ValueError(
+                    f"{hm_entry!r}: {key} {values!r} is not parallel to hm_short_aliases {short_aliases!r}"
+                )
+            target[key] = [values[index]]
 
 
 def label_records(record: dict) -> list[dict]:

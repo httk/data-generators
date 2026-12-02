@@ -174,6 +174,27 @@ def _build_items(raw_rows: list[dict]) -> list[dict[str, object]]:
             if hm_full_old is not None:
                 item["hm_full_old"] = hm_full_old
 
+        # The pre-2002 symbols of the alias labels, parallel to hm_entry_aliases
+        # (the three space group 68 origin-choice-1 settings).
+        old_alias_lists = {
+            field: row.get(raw_key)
+            for field, raw_key in (
+                ("hm_short_old_aliases", "hm_symbol_short_old_aliases"),
+                ("hm_full_old_aliases", "hm_symbol_full_old_aliases"),
+                ("hm_extended_old_aliases", "hm_symbol_extended_old_aliases"),
+            )
+        }
+        present = {field: values for field, values in old_alias_lists.items() if values is not None}
+        if present:
+            if "hm_extended_old" not in item or len(present) != len(old_alias_lists):
+                raise ValueError(f"Incomplete pre-2002 alias symbols for n:c={nc!r}: {sorted(present)}")
+            for field, values in present.items():
+                if not isinstance(values, list) or len(values) != len(item.get("hm_entry_aliases", [])):
+                    raise ValueError(f"{field} of n:c={nc!r} is not parallel to hm_entry_aliases: {values!r}")
+                item[field] = [str(value).strip() for value in values]
+        elif "hm_extended_old" in item and hm_entry_aliases:
+            raise ValueError(f"Missing pre-2002 alias symbols for the alias labels of n:c={nc!r}")
+
         out.append(item)
     return out
 

@@ -962,23 +962,6 @@ def build_spglib_hall_lookup():
     return lookup
 
 
-def _short_hm_from_universal(universal_hm, ita):
-    """Derive a compact HM symbol from an iterator universal_hm string.
-
-    Operates on the iterator string and does NOT apply E_GLIDE_RENAMES, giving
-    the old-style a/b name.
-
-    Example: 'C c c b :1' + ita=68 → 'C c c b'
-    """
-    raw = universal_hm
-    if ":" in raw:
-        raw = raw[: raw.index(":")]
-    parts = raw.split()
-    if not (ita <= 2 or 143 <= ita <= 167):
-        parts = [p for p in parts if p != "1"]
-    return " ".join(parts)
-
-
 def _rename_universal_hm(universal_hm):
     """Apply the e-glide rename to a cctbx universal Hermann-Mauguin symbol.
 
@@ -3218,7 +3201,7 @@ def main():
     total = len(entries)
     output = {}
 
-    for idx, (n_c, _iter_hm, hall_key, n_c_aliases, all_iter_hms) in enumerate(entries, 1):
+    for idx, (n_c, _iter_hm, hall_key, n_c_aliases, _all_iter_hms) in enumerate(entries, 1):
         hall_sym = hall_key.replace("_", " ")
         sgi = sgtbx.space_group_info(symbol=f"Hall: {hall_sym}")
         ita = sgi.type().number()

@@ -552,6 +552,9 @@ SPACEGROUP_SYMBOLS: Schema = obj(
         "hm_full_old": NONEMPTY,
         "hm_entry_aliases": arr(NONEMPTY, min_items=1),
         "setting_it_nc_aliases": arr(NONEMPTY, min_items=1),
+        "hm_short_old_aliases": arr(NONEMPTY, min_items=1),
+        "hm_full_old_aliases": arr(NONEMPTY, min_items=1),
+        "hm_extended_old_aliases": arr(NONEMPTY, min_items=1),
     },
 )
 

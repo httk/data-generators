@@ -1,7 +1,5 @@
 """symmetry_basics_hm_entry: one space-group record per H-M entry label, derived from symmetry_basics."""
 
-# cctbx must be imported before numpy; the generator modules import both.
-# ruff: noqa: I001
 import json
 
 from cctbx import sgtbx
@@ -14,7 +12,10 @@ from data_generators.generate_basics_hall import (
     wyckoff_for_hall,
     wyckoff_sets_for_sg,
 )
-from data_generators.generate_symmetry_basics_hm_entry import build_collections
+from data_generators.generate_symmetry_basics_hm_entry import (
+    _restrict_label_symbol_aliases,
+    build_collections,
+)
 from data_generators.setting_conventions import wyckoff_letter_map
 
 LABEL_FIELDS = {
@@ -140,3 +141,35 @@ def test_alias_records_have_the_setting_fields_and_wyckoff_data_of_their_label(b
 def primary_aliases(basics, hall):
     (record,) = [record for record in basics["data"]["spacegroups"] if record["hall_entry"] == hall]
     return record.get("hm_entry_aliases", [])
+
+
+def _shared_hall_symbols():
+    symbols = {
+        "hm_short_aliases": ["C c c a", "C c c b"],
+        "hm_full_aliases": ["C 2/c 2/c 2/a", "C 2/c 2/c 2/b"],
+        "hm_extended_aliases": ["C c c a\n n n b", "C c c b\n n n a"],
+    }
+    for field, values in list(symbols.items()):
+        symbols[f"{field}_markup"] = [{"unicode": value} for value in values]
+    return symbols
+
+
+def test_each_label_keeps_only_its_own_old_symbols():
+    for hm_entry, index in (("C c c a:1", 0), ("C c c b:1", 1)):
+        record = _shared_hall_symbols()
+        _restrict_label_symbol_aliases(record, hm_entry)
+        assert record == {field: [values[index]] for field, values in _shared_hall_symbols().items()}
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("hm_short_aliases", ["C c c a", "C c c e"]),
+        ("hm_full_aliases", ["C 2/c 2/c 2/a"]),
+        ("hm_extended_aliases_markup", None),
+    ],
+)
+def test_a_label_without_its_own_old_symbols_fails(field, value):
+    record = {**_shared_hall_symbols(), field: value}
+    with pytest.raises(ValueError):
+        _restrict_label_symbol_aliases(record, "C c c b:1")

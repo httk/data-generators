@@ -2,8 +2,10 @@
 """Generate the same-space-group affine-image files for IT standard settings.
 
 An affine image of a space group ``G`` is a transformation ``X`` with
-``X^-1 G X <= G`` (see ``same_space_group_affine_images_std.py`` for the
-Euclidean-normalizer double-coset construction and deduplication).  The table
+``X^-1 G X <= G``; the table lists the Euclidean-normalizer double-coset
+images over the same-type subgroups of index 1 to 9, which is not every such
+``X`` (see ``same_space_group_affine_images_std.py`` for the construction, its
+deduplication and what it leaves out).  The table
 is published as two files, keeping the two triclinic space-group types (whose
 unconstrained sublattice tables are the largest) separate from IT 3-230:
 
@@ -43,8 +45,6 @@ or ``same_space_group_affine_images_triclinic_per_it_number``)::
     }
 """
 
-# cctbx must be imported before numpy; this intentional order conflicts with isort.
-# ruff: noqa: I001
 from __future__ import annotations
 
 import argparse
@@ -53,7 +53,7 @@ import os
 import time
 from pathlib import Path
 
-from cctbx import sgtbx  # must be imported before numpy
+from cctbx import sgtbx
 
 from data_generators.affine_transformation import normalize_affine_tree
 from data_generators.generate_transformations_hm_entry import (

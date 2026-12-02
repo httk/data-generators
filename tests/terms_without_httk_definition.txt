@@ -9,3 +9,6 @@
 # there, the writer uses the httk IRI and the line must be removed.
 # tests/test_jsonld_context.py::test_provisional_terms_are_the_listed_ones keeps
 # this file in step with data_generators/dataset_shapes.py.
+properties/spacegroups/hm_extended_old_aliases
+properties/spacegroups/hm_full_old_aliases
+properties/spacegroups/hm_short_old_aliases

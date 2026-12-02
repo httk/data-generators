@@ -588,7 +588,12 @@ Compact symbol table transcribed from the International Tables symbol listings
 Record fields: `setting_it_nc`, `hall_entry`, `hall`, `it_number`,
 `hm_entry`, `hm_short`, `hm_full`, `hm_extended`, `inferred`, and optionally
 `hm_entry_aliases`, `setting_it_nc_aliases`, `hm_short_old`, `hm_full_old` and `hm_extended_old` (the
-symbols used before the e-glide notation was introduced).
+symbols used before the e-glide notation was introduced). The three space
+group 68 settings with alias labels also have `hm_short_old_aliases`,
+`hm_full_old_aliases` and `hm_extended_old_aliases`: the pre-e-glide symbols
+of each alias label, parallel to `hm_entry_aliases` (for `C c c b:1`:
+`C c c b`, `C 2/c 2/c 2/b`, and the extended symbol with the lines `C c c b`
+and `n n a`).
 
 `inferred` is true for the 40 settings that have no row of their own in the
 symbol table, so that their symbols were synthesized from a sibling setting of
@@ -613,7 +618,10 @@ Record fields:
   - `index`: index of H in G.
   - `subgroup_type`: `t` (translationengleiche) or `k` (klassengleiche).
   - `k_subtype`: `loss_of_centering_translation` or `enlarged_unit_cell` for
-    `k` subgroups, otherwise `null`.
+    `k` subgroups, otherwise `null`. In the standard settings a `k` subgroup
+    loses centring translations when it keeps the conventional cell of G (an
+    integral P with |det P| = 1) and has fewer centring translations;
+    otherwise its cell is enlarged.
   - `n_subgroup_conjugacy_classes`: the number of conjugacy classes, under G,
     of maximal subgroups of that type, index and kind. It is the number of
     `baernighausen_std` transforms published for the relation.
@@ -988,6 +996,12 @@ Record fields:
 - `baernighausen`: as in `baernighausen_std`, with target groups keyed by
   `target_hall_entry`. Pairs with the same Hall setting on both sides are not
   listed here (they are isomorphic subgroups), so the list is empty for `P 1`.
+  `k_subtype` follows the same rule but is evaluated on the cells of the two
+  Hall settings, so it can differ from the standard-setting relation: the 11
+  index-3 relations from a rhombohedral-axes setting (`:R`, a primitive cell)
+  to a primitive trigonal group are `enlarged_unit_cell`, while the same
+  relations from the hexagonal-axes setting (`:H`) are
+  `loss_of_centering_translation`.
 
 Same-setting operations use the reusable `op` record shape; basis, setting,
 subgroup, normalizer and image transforms use the `basis_transform` shape.
@@ -1012,8 +1026,10 @@ part of it. They are published in the two files described next.
 ### `data/same_space_group_affine_images_std.json.gz` and `data/same_space_group_affine_images_triclinic_std.json.gz`
 
 Same-space-group affine images in standard settings. An affine image of the
-standard setting G is a transformation X with X⁻¹GX ⊆ G. The table is split
-over two files by space-group number:
+standard setting G is a transformation X with X⁻¹GX ⊆ G; the table lists the
+Euclidean-normalizer images over the same-type subgroups of index 1 to 9
+described below, not every such X. The table is split over two files by
+space-group number:
 
 - `data/same_space_group_affine_images_std.json.gz`: collection
   `same_space_group_affine_images_per_it_number`, 228 records for IT numbers
@@ -1045,15 +1061,25 @@ subgroup. The translation of every listed image is therefore reduced modulo
 the full translation lattice T_G of G, centring translations included, and the
 list has no two entries that are equal after that reduction. Both centring
 translations c (in n₁) and integer translations u ∈ ℤ³ applied *before* a
-cell-enlarging inverse embedding Y₀ produce distinct cosets modulo T_G: for C2
-with the b axis tripled, P⁻¹ occurs with the shifts 0, (0, 1/3, 0) (from
-u = (0, 1, 0)) and (0, 2/3, 0) (from c = (1/2, 1/2, 0)), plus their normalizer
-translates. Two proper inverse embeddings Y₂Y₁ are not multiplied, so the set
-is closed under left and right multiplication by the Euclidean normalizer
-while staying strictly within the index-1..9 classes of
-`isomorphic_subgroups_std`. Inverse subgroup embeddings have non-integer
-determinants, so not every image is a symmetry or normalizer operation of the
-same cell.
+cell-enlarging inverse embedding Y₀ produce distinct cosets modulo T_G, and
+they can reach subgroups that no n₂ ∘ Y₀ ∘ n₁ reaches: for P2/m with the c
+axis quadrupled, Y₀ = (diag(1, 1, 1/4), 0) maps G onto the subgroup with
+inversion centres at z = 0 and 2 (modulo 4), and Y₀ ∘ (I, (0, 0, 1)) =
+(diag(1, 1, 1/4), (0, 0, 1/4)) onto its conjugate with centres at z = 1 and 3.
+Two proper inverse embeddings Y₂Y₁ are not multiplied, so the set is closed
+under left and right multiplication by the Euclidean normalizer while staying
+strictly within the index-1..9 classes of `isomorphic_subgroups_std`. Inverse
+subgroup embeddings have non-integer determinants, so not every image is a
+symmetry or normalizer operation of the same cell.
+
+The set leaves out images of index above 9, images whose left factor is an
+affine-normalizer element outside the generic-metric Euclidean normalizer (for
+instance the integer shears of the monoclinic groups), and images through the
+continuous normalizer translations of polar groups. Along a polar direction
+the shifts u still give several images of one subgroup that differ by such a
+translation, since only the translations of G are divided out. A group of an
+enantiomorphic pair has no improper image, since an improper X would map it
+onto the other type of the pair.
 
 The two triclinic groups have the largest sublattice tables (59,264 images for
 P-1 and 7,408 for P1) and are published in a file of their own so that a

@@ -98,6 +98,39 @@ def test_inferred_flag_must_be_a_boolean() -> None:
         _build_items(rows)
 
 
+def test_alias_labels_carry_their_own_pre_e_glide_symbols() -> None:
+    """The three space group 68 alias labels publish their old symbols parallel to ``hm_entry_aliases``."""
+    import pytest
+
+    from data_generators.generate_symbols import _build_items
+
+    rows = json.loads(SYMBOLS_SOURCE.read_text(encoding="utf-8"))
+    by_label = {str(item["setting_it_nc"]): item for item in _build_items(rows)}
+    expected = {
+        "68:1": ("C c c b", "C 2/c 2/c 2/b", "C c c b\n n n a"),
+        "68:1bca": ("B b a b", "B 2/b 2/a 2/b", None),
+        "68:1cab": ("A c a a", "A 2/c 2/a 2/a", None),
+    }
+    with_aliases = sorted(label for label, item in by_label.items() if "hm_short_old_aliases" in item)
+    assert with_aliases == sorted(expected)
+    for label, (short, full, extended) in expected.items():
+        item = by_label[label]
+        assert len(item["hm_entry_aliases"]) == 1
+        assert item["hm_entry_aliases"][0].split(":")[0] == short
+        assert item["hm_short_old_aliases"] == [short]
+        assert item["hm_full_old_aliases"] == [full]
+        (old_extended,) = item["hm_extended_old_aliases"]
+        assert old_extended.splitlines()[0].strip() == short
+        if extended is not None:
+            assert old_extended == extended
+
+    broken = [dict(row) for row in rows]
+    (row,) = [row for row in broken if row["n:c"] == "68:1"]
+    del row["hm_symbol_full_old_aliases"]
+    with pytest.raises(ValueError):
+        _build_items(broken)
+
+
 def test_extended_symbols_align_to_direction_columns_without_overflow() -> None:
     """Every multiline extended HM symbol stays within row 1's columns and aligns <110> entries under col 4."""
     from data_generators.generate_basics_hall import _layout_hm_rows
