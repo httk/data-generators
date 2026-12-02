@@ -33,7 +33,7 @@ Output format
 The generated JSON has the shape
 
     {
-      "format_version": 1,
+      "format_version": 2,
       "matrices": [ ... ],
       "shifts": [ ... ],
       "choice_pairs": [[<matrix_idx>, <shift_idx>], ...],

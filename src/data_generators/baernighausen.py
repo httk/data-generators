@@ -681,7 +681,12 @@ def _subgroup_classification(n_smx_G, n_smx_H, n_ltr_G, n_ltr_H, P):
     if translation_index.denominator != 1 or translation_index < 1:
         raise ValueError("Invalid translation subgroup index")
     if n_smx_G == n_smx_H and translation_index > 1:
-        subtype = "loss_of_centering_translation" if n_ltr_H < n_ltr_G and p_det == 1 else "enlarged_unit_cell"
+        is_integral = all(Fraction(v).denominator == 1 for row in P for v in row)
+        subtype = (
+            "loss_of_centering_translation"
+            if n_ltr_H < n_ltr_G and p_det == 1 and is_integral
+            else "enlarged_unit_cell"
+        )
         return "k", subtype
     if translation_index == 1 and n_smx_H < n_smx_G:
         return "t", None
@@ -1351,9 +1356,9 @@ def affine_to_xyz_str(affine_3x4, var_names=('x', 'y', 'z')):
 
 
 @lru_cache(maxsize=None)
-def _splitting_wyckoff_data(hall_symbol):
+def _splitting_wyckoff_data(hall_symbol, setting_code=None):
     sgi = sgtbx.space_group_info(symbol="Hall: " + hall_symbol)
-    return wyckoff_for_hall(_hall_symbol_to_key(hall_symbol), sgi)
+    return wyckoff_for_hall(_hall_symbol_to_key(hall_symbol), sgi, setting_code)
 
 
 def _exact_group_ops(sg):
@@ -1410,15 +1415,15 @@ def _on_representative_branch(affine, parent_rep, target):
     return None
 
 
-def _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H, P, p):
+def _wyckoff_splitting(sgi_G, sg_G, sgi_H, sg_H, P, p, *, g_setting_code=None, h_setting_code=None):
     """Partition transformed symbolic parent orbits into disjoint H-orbits.
 
     Returned maps act on the published parent ``first_orbit`` coordinates and
     land on the published child representative branch. All partitioning and
     branch tests are exact; a failed group/orbit invariant raises an error.
     """
-    g_data = _splitting_wyckoff_data(sgi_G.type().hall_symbol())
-    h_data = _splitting_wyckoff_data(sgi_H.type().hall_symbol())
+    g_data = _splitting_wyckoff_data(sgi_G.type().hall_symbol(), g_setting_code)
+    h_data = _splitting_wyckoff_data(sgi_H.type().hall_symbol(), h_setting_code)
     det = Fraction(_det3(P))
     inv = [[Fraction(v) / det for v in row] for row in _adj3(P)]
     g_ops, h_ops = _exact_group_ops(sg_G), _exact_group_ops(sg_H)

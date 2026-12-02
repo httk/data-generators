@@ -167,17 +167,19 @@ def _exact_str(value):
     return str(Fraction(value))
 
 
-def transport_items(hall_key, std_items, max_index=None):
+def transport_items(hall_key, std_items, max_index=None, *, setting_code=None):
     """Conjugate standard-setting ``(index, P, p, is_maximal)`` records into the Hall setting ``hall_key``.
 
-    Maximality is invariant under the change of setting; the transported flag
-    is nevertheless recomputed from the lattices in the Hall setting and a
-    disagreement is an error.
+    ``setting_code`` selects one of the ITA setting labels of ``hall_key`` when
+    a Hall setting carries two labels (space group 68, origin choice 1);
+    defaults to the primary label.  Maximality is invariant under the change of
+    setting; the transported flag is nevertheless recomputed from the lattices
+    in the Hall setting and a disagreement is an error.
     """
     hall_symbol = hall_key.replace("_", " ")
     sgi = sgtbx.space_group_info(symbol=f"Hall: {hall_symbol}")
     sg = sgi.type().group()
-    T, t, T_inv, _t_inv = _cb_op_matrices(hall_symbol)
+    T, t, T_inv, _t_inv = _cb_op_matrices(hall_symbol, setting_code)
     parent_group = _se.ParentGroup(sgi)
     parent = parent_group.as_subgroup
 
@@ -195,7 +197,16 @@ def transport_items(hall_key, std_items, max_index=None):
                 f"{hall_key}: transported transform of index {index} has is_maximal={is_maximal!r}, "
                 "which the lattices in this setting contradict"
             )
-        splitting = _bh._wyckoff_splitting(sgi, sg, sgi, sg, P_hall, p_hall)
+        splitting = _bh._wyckoff_splitting(
+            sgi,
+            sg,
+            sgi,
+            sg,
+            P_hall,
+            p_hall,
+            g_setting_code=setting_code,
+            h_setting_code=setting_code,
+        )
         items.append(
             wrap_basis_transform(
                 {

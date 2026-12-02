@@ -2,9 +2,10 @@
 """Generate the same-space-group affine-image files for IT standard settings.
 
 An affine image of a space group ``G`` is a transformation ``X`` with
-``X^-1 G X <= G`` (see ``same_space_group_affine_images_std.py`` for the pool
-and the deduplication).  The table is published as two files, because the two
-triclinic space-group types account for about three quarters of all images:
+``X^-1 G X <= G`` (see ``same_space_group_affine_images_std.py`` for the
+Euclidean-normalizer double-coset construction and deduplication).  The table
+is published as two files, keeping the two triclinic space-group types (whose
+unconstrained sublattice tables are the largest) separate from IT 3-230:
 
 - ``same_space_group_affine_images_std.json.gz``: IT numbers 3-230,
 - ``same_space_group_affine_images_triclinic_std.json.gz``: IT numbers 1-2.

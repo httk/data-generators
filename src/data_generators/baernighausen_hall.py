@@ -41,6 +41,7 @@ from .baernighausen import (
     _frac_mat,
     _mul3,
     _mv3,
+    _subgroup_classification,
     _wyckoff_splitting,
     baernighausen_step,
 )
@@ -110,7 +111,7 @@ def _resolve_hall_key(hall_key):
 # ---------------------------------------------------------------------------
 
 
-def _cb_op_matrices(hall_symbol):
+def _cb_op_matrices(hall_symbol, setting_code=None):
     """Return the Hall<->reference change-of-basis operators of a setting.
 
     Conventions (same layout as a cctbx change-of-basis operator):
@@ -125,7 +126,7 @@ def _cb_op_matrices(hall_symbol):
     transform a consumer finds in ``spacegroup_setting_transforms``.  All
     entries are exact ``Fraction`` values.
     """
-    return conventional_cb_op_matrices(hall_symbol)
+    return conventional_cb_op_matrices(hall_symbol, setting_code)
 
 
 # ---------------------------------------------------------------------------
@@ -174,7 +175,14 @@ def _transform_p(p_std, T_G_inv, t_G, P_std, t_H):
 # ---------------------------------------------------------------------------
 
 
-def baernighausen_step_hall(from_hall_key, to_hall_key, indices=None):
+def baernighausen_step_hall(
+    from_hall_key,
+    to_hall_key,
+    indices=None,
+    *,
+    from_setting_code=None,
+    to_setting_code=None,
+):
     """Compute a Bärnighausen step between arbitrary Hall settings.
 
     Parameters
@@ -187,6 +195,10 @@ def baernighausen_step_hall(from_hall_key, to_hall_key, indices=None):
     indices : iterable of int, optional
         Restrict the standard-setting computation to these subgroup indices
         (see :func:`baernighausen_step`).
+    from_setting_code, to_setting_code : str, optional
+        ITA setting codes (the part after ``n:``) selecting a specific label of
+        a multi-label Hall setting (the three origin-choice-1 settings of space
+        group 68); defaults to the primary label.
 
     Returns
     -------
@@ -217,8 +229,8 @@ def baernighausen_step_hall(from_hall_key, to_hall_key, indices=None):
     # Change-of-basis operators
     #   T_G, t_G         : hall_G → std  (forward)
     #   T_G_inv, t_G_inv : std → hall_G  (inverse)
-    T_G, t_G, T_G_inv, t_G_inv = _cb_op_matrices(from_hall_symbol)
-    T_H, t_H, T_H_inv, t_H_inv = _cb_op_matrices(to_hall_symbol)
+    T_G, t_G, T_G_inv, t_G_inv = _cb_op_matrices(from_hall_symbol, from_setting_code)
+    T_H, t_H, T_H_inv, t_H_inv = _cb_op_matrices(to_hall_symbol, to_setting_code)
 
     # Core computation in IT std settings (untouched)
     if indices is None:
@@ -233,6 +245,10 @@ def baernighausen_step_hall(from_hall_key, to_hall_key, indices=None):
     sgi_H_hall = sgtbx.space_group_info(symbol='Hall: ' + to_hall_symbol)
     sg_G_hall = sgi_G_hall.type().group()
     sg_H_hall = sgi_H_hall.type().group()
+    n_ltr_G_hall = int(sg_G_hall.n_ltr())
+    n_ltr_H_hall = int(sg_H_hall.n_ltr())
+    n_smx_G_hall = int(sg_G_hall.order_z()) // n_ltr_G_hall
+    n_smx_H_hall = int(sg_H_hall.order_z()) // n_ltr_H_hall
 
     results = []
     for r in std_results:
@@ -241,16 +257,34 @@ def baernighausen_step_hall(from_hall_key, to_hall_key, indices=None):
 
         P_hall = _transform_P(P_std, T_G_inv, T_H)
         p_hall = _transform_p(p_std, T_G_inv, t_G, P_std, t_H)
+        subgroup_type, k_subtype = _subgroup_classification(
+            n_smx_G_hall, n_smx_H_hall, n_ltr_G_hall, n_ltr_H_hall, P_hall
+        )
+        if subgroup_type != r.get('subgroup_type'):
+            raise RuntimeError(
+                f"{from_hall_key} -> {to_hall_key} idx={r['index']}: Hall subgroup_type {subgroup_type!r} "
+                f"disagrees with standard {r.get('subgroup_type')!r}"
+            )
 
         # Repartition using the actual Hall representatives. Merely changing
         # basis does not carry the standard canonical branch to the published
         # Hall branch, and may change the conventional-cell multiplicity.
-        splitting_hall = _wyckoff_splitting(sgi_G_hall, sg_G_hall, sgi_H_hall, sg_H_hall, P_hall, p_hall)
+        splitting_hall = _wyckoff_splitting(
+            sgi_G_hall,
+            sg_G_hall,
+            sgi_H_hall,
+            sg_H_hall,
+            P_hall,
+            p_hall,
+            g_setting_code=from_setting_code,
+            h_setting_code=to_setting_code,
+        )
 
         results.append(
             {
                 'index': r['index'],
-                **{key: r[key] for key in ('subgroup_type', 'k_subtype', *_CLASS_FIELDS) if key in r},
+                **({'subgroup_type': subgroup_type, 'k_subtype': k_subtype} if subgroup_type else {}),
+                **{key: r[key] for key in _CLASS_FIELDS if key in r},
                 'P': P_hall,
                 'p': p_hall,
                 'wyckoff_splitting': splitting_hall,

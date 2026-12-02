@@ -92,6 +92,25 @@ def _relabel_wyckoff_sets(wyckoff_sets: list[list[str]], letter_map: dict[str, s
     return sorted(sets, key=lambda group: wyckoff_letter_sort_key(group[-1]), reverse=True)
 
 
+def _restrict_label_symbol_aliases(target: dict, hm_entry: str) -> None:
+    """Restrict shared-Hall pre-2002 symbol aliases to the label's own old symbols."""
+    short_aliases = target.get("hm_short_aliases")
+    if not isinstance(short_aliases, list) or len(short_aliases) <= 1:
+        return
+    old_short = str(hm_entry).split(":", 1)[0].strip()
+    if old_short not in short_aliases:
+        return
+    index = short_aliases.index(old_short)
+    n_aliases = len(short_aliases)
+    for field in ("hm_short_aliases", "hm_full_aliases", "hm_extended_aliases"):
+        values = target.get(field)
+        markup = target.get(f"{field}_markup")
+        if isinstance(values, list) and len(values) == n_aliases:
+            target[field] = [values[index]]
+        if isinstance(markup, list) and len(markup) == n_aliases:
+            target[f"{field}_markup"] = [markup[index]]
+
+
 def label_records(record: dict) -> list[dict]:
     """Return the records of every H-M label of the Hall-setting ``record``, primary label first."""
     primary = {key: value for key, value in record.items() if key not in _HALL_ONLY_FIELDS}
@@ -148,6 +167,8 @@ def label_records(record: dict) -> list[dict]:
                 }
             ]
         other[key] = value
+    _restrict_label_symbol_aliases(primary, str(record["hm_entry"]))
+    _restrict_label_symbol_aliases(other, str(alias["hm_entry"]))
     return [primary, other]
 
 

@@ -1026,7 +1026,7 @@ def _triplets_markup_list(triplets):
 def _hm_entry_markup(text, stack_fractions=True):
     suffix = ""
     hm_text = str(text)
-    if re.search(r":[0-9]+$", hm_text):
+    if re.search(r":(?:[0-9]+|[HhRr])$", hm_text):
         hm_text, suffix = hm_text.rsplit(":", 1)
         suffix = ":" + suffix
     latex_text = _hm_text_to_latex(hm_text, stack_fractions=stack_fractions) + suffix
@@ -1785,6 +1785,8 @@ def _load_hm_symbols(path):
         hm_short = row.get("hm_symbol_short", row.get("hm_short"))
         hm_full = row.get("hm_symbol_full", row.get("hm_full"))
         hm_extended = row.get("hm_symbol_extended", row.get("hm_extended"))
+        hm_short_old = row.get("hm_symbol_short_old", row.get("hm_short_old"))
+        hm_full_old = row.get("hm_symbol_full_old", row.get("hm_full_old"))
         hm_extended_old = row.get("hm_symbol_extended_old", row.get("hm_extended_old"))
         if hm_short is None or hm_full is None or hm_extended is None:
             raise ValueError(f"HM symbols row missing HM symbol fields: {row!r}")
@@ -1806,8 +1808,22 @@ def _load_hm_symbols(path):
             if not isinstance(hm_entry_aliases, list):
                 raise TypeError(f"hm_entry_aliases must be a list in HM symbols row: {row!r}")
             normalized_row["hm_entry_aliases"] = [str(alias) for alias in hm_entry_aliases]
+        if hm_short_old is not None:
+            normalized_row["hm_short_old"] = str(hm_short_old)
+        if hm_full_old is not None:
+            normalized_row["hm_full_old"] = str(hm_full_old)
         if hm_extended_old is not None:
             normalized_row["hm_extended_old"] = str(hm_extended_old)
+        for alias_key, src_key in (
+            ("hm_short_old_aliases", "hm_symbol_short_old_aliases"),
+            ("hm_full_old_aliases", "hm_symbol_full_old_aliases"),
+            ("hm_extended_old_aliases", "hm_symbol_extended_old_aliases"),
+        ):
+            raw_list = row.get(src_key, row.get(alias_key))
+            if raw_list is not None:
+                if not isinstance(raw_list, list):
+                    raise TypeError(f"{src_key} must be a list in HM symbols row: {row!r}")
+                normalized_row[alias_key] = [str(item) for item in raw_list]
         by_nc[nc] = normalized_row
         by_hall[normalized_row["hall_entry"]].append(normalized_row)
         by_ita[int(nc.split(":", 1)[0])].append(normalized_row)
@@ -2895,8 +2911,8 @@ def _n_c_to_setting_plaintext(n_c: str, crystal_system: str) -> str:
 def _asu_str_to_latex(text):
     # Convert numeric fractions before operator replacement.
     out = re.sub(
-        r"(?<![A-Za-z0-9_])(-?\d+)/(\d+)",
-        lambda m: rf"\frac{{{m.group(1)}}}{{{m.group(2)}}}",
+        r"(?<![A-Za-z0-9_])(-?)(\d+)/(\d+)",
+        lambda m: rf"{m.group(1)}\frac{{{m.group(2)}}}{{{m.group(3)}}}",
         text,
     )
     out = out.replace(">=", r" \ge ")
@@ -2976,12 +2992,10 @@ def _centring_type(hall_key: str) -> str:
     """
     first_token = str(hall_key or "").strip().split("_", 1)[0]
     cent = first_token.lstrip("-").upper()
-    if cent.startswith("RREV"):
-        return "Rrev"
     if not cent:
         return ""
     c = cent[0]
-    return c if c in {"P", "A", "B", "C", "F", "I", "R", "H"} else ""
+    return c if c in {"P", "A", "B", "C", "F", "I", "R"} else ""
 
 
 # Values of the symCIF item _space_group.IT_coordinate_system_code.
@@ -3295,47 +3309,16 @@ def main():
 
         # Build legacy-alias lists.
         #
-        # Two sources of legacy names:
-        #
-        # 1. e-glide rename (ITA 5th ed. 2002): SG 39, 41, 64, 67, 68 (all
-        #    settings).  The old extended symbols come from symbols_source.json
-        #    and are added in the alias pass after this loop.
-        #
-        # 2. Duplicate Hall symbol (SG 68 origin-choice-1 only): the iterator
-        #    produces two HM names for the same Hall symbol (e.g. Ccca/Cccb).
-        #    all_iter_hms holds both raw iterator strings.
-
+        # Pre-2002 e-glide symbols (SG 39, 41, 64, 67, 68, including both H-M
+        # labels on the three SG 68 origin-choice-1 shared-Hall settings) come
+        # from symbols_source.json and are populated in the alias pass below.
         if n_c_aliases:
-            # SG 68 duplicate-Hall entries: iterator gives us all old names.
             entry["setting_it_nc_aliases"] = n_c_aliases
-            short_aliases = [_short_hm_from_universal(h, ita) for h in all_iter_hms]
-            universal_aliases = list(all_iter_hms)
-        else:
-            short_aliases = []
-            universal_aliases = []
         if hm_symbol_row.get("hm_entry_aliases"):
             entry["hm_entry_aliases"] = list(hm_symbol_row["hm_entry_aliases"])
         if n_c_aliases:
             entry["setting_alias_wyckoff_letters"] = _setting_alias_wyckoff_letters(
                 hall_key, n_c, n_c_aliases, entry.get("hm_entry_aliases", [])
-            )
-
-        if short_aliases:
-            entry["hm_short_aliases"] = short_aliases
-            short_alias_triplets = [_hm_symbol_triplet(s, stack_fractions=False) for s in short_aliases]
-            entry["hm_short_aliases_markup"] = _triplets_markup_list(short_alias_triplets)
-        if universal_aliases:
-            entry["hm_extended_aliases"] = universal_aliases
-            entry["hm_extended_aliases_markup"] = _triplets_markup_list(
-                [
-                    (
-                        h,
-                        universal_hm_to_latex(h),
-                        _compact_unicode(latex_to_unicode(universal_hm_to_latex(h))),
-                        _hm_latex_to_html(universal_hm_to_latex(h)),
-                    )
-                    for h in universal_aliases
-                ]
             )
         hall_aliases = set()
         for mapped in normalized_hall_alias_map.get(hall_key, []):
@@ -3410,13 +3393,21 @@ def main():
             universal_alias_triplets.append(
                 _hm_symbol_triplet(tabulated_row["hm_extended"], stack_fractions=extended_stack)
             )
-            if tabulated_row.get("hm_extended_old"):
-                universal_alias_triplets.append(
-                    _hm_symbol_triplet(
-                        tabulated_row["hm_extended_old"],
-                        stack_fractions=extended_stack,
-                    )
-                )
+            for old_short in (
+                *([tabulated_row["hm_short_old"]] if tabulated_row.get("hm_short_old") else ()),
+                *tabulated_row.get("hm_short_old_aliases", ()),
+            ):
+                short_alias_triplets.append(_hm_symbol_triplet(old_short, stack_fractions=False))
+            for old_full in (
+                *([tabulated_row["hm_full_old"]] if tabulated_row.get("hm_full_old") else ()),
+                *tabulated_row.get("hm_full_old_aliases", ()),
+            ):
+                full_alias_triplets.append(_hm_symbol_triplet(old_full, stack_fractions=full_stack))
+            for old_extended in (
+                *([tabulated_row["hm_extended_old"]] if tabulated_row.get("hm_extended_old") else ()),
+                *tabulated_row.get("hm_extended_old_aliases", ()),
+            ):
+                universal_alias_triplets.append(_hm_symbol_triplet(old_extended, stack_fractions=extended_stack))
 
             # The first line of an extended symbol is deliberately not added as
             # an alias: it is either the short/full symbol itself or, where the

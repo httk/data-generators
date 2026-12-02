@@ -142,13 +142,12 @@ def _exact(image: dict) -> tuple:
 
 
 def test_a_centring_translation_before_an_inverse_embedding_is_a_separate_image():
-    """C 2 (No. 5), tripled b axis: P^-1 c is not a lattice translation of G.
+    """C 2 (No. 5), tripled b axis: both centring and integer lattice shifts before P^-1 are listed.
 
-    The centring translation c = (1/2, 1/2, 0) followed by the inverse of the
-    index-3 embedding P = diag(1, 3, 1) is the map (P^-1, (1/2, 1/6, 0)), which
-    equals (P^-1, (0, 2/3, 0)) modulo the C-centred lattice.  It is the inverse
-    embedding of the subgroup conjugated by c and must be listed next to P^-1
-    itself; reducing pool elements before multiplying them loses it.
+    The centring translation c = (1/2, 1/2, 0) followed by P^-1 = diag(1, 1/3, 1)
+    equals (P^-1, (0, 2/3, 0)) modulo the C-centred lattice, and the integer
+    translation u = (0, 1, 0) followed by P^-1 gives (P^-1, (0, 1/3, 0)).
+    Together with the normalizer shift (0, 0, 1/2), all six cosets occur.
     """
     items = {
         "items": [
@@ -174,16 +173,17 @@ def test_a_centring_translation_before_an_inverse_embedding_is_a_separate_image(
     }
     third = Fraction(1, 3)
     half = Fraction(1, 2)
-    # P^-1 after 0, c, and the normalizer shift (0, 0, 1/2) and both.
     assert shifts == {
-        tuple(images_module.reduce_mod_lattice(vector, lattice))
-        for vector in ((0, 0, 0), (half, half * third, 0), (0, 0, half), (half, half * third, half))
+        tuple(images_module.reduce_mod_lattice([Fraction(0), k * third, z], lattice))
+        for k in (0, 1, 2)
+        for z in (Fraction(0), half)
     }
+    assert (Fraction(0), third, Fraction(0)) in shifts
     assert (Fraction(0), 2 * third, Fraction(0)) in shifts
 
 
 def test_products_use_exact_pool_elements_and_only_results_are_reduced():
-    """The listed set equals a direct enumeration of pool elements and pairwise products."""
+    """The listed set equals the exact Euclidean-normalizer double-coset enumeration."""
     for ita, items in (
         (
             5,
@@ -206,28 +206,40 @@ def test_products_use_exact_pool_elements_and_only_results_are_reduced():
         centring = [[Fraction(int(v), int(tr.den())) for v in tr.num()] for tr in sgi.group().ltr()]
         lattice = images_module._translation_lattice_basis(centring)
 
-        identity = tuple(tuple(Fraction(int(i == j)) for j in range(3)) for i in range(3))
-        pool = [(identity, (Fraction(0),) * 3)]
+        identity = [[Fraction(int(i == j)) for j in range(3)] for i in range(3)]
+        norm_ops = [(identity, [Fraction(0)] * 3)]
         for op in generator._euclidean_normalizer_payload(sgi)["symops"]:
-            pool.append(_exact(op))
+            mat, vec = _exact(op)
+            norm_ops.append(([list(r) for r in mat], list(vec)))
+
+        inv_ops = [(identity, [Fraction(0)] * 3)]
         for matrix, vector in items:
             m = [[Fraction(v) for v in row] for row in matrix]
             inverse = images_module._inv3(m)
             shift = [-value for value in images_module._matvec(inverse, [Fraction(v) for v in vector])]
-            pool.append((tuple(tuple(row) for row in inverse), tuple(shift)))
+            inv_ops.append((inverse, shift))
 
         def reduced(matrix, vector):
             return (tuple(tuple(row) for row in matrix), tuple(images_module.reduce_mod_lattice(list(vector), lattice)))
 
-        expected = {reduced(*op) for op in pool}
-        for a1, t1 in pool:
-            for a2, t2 in pool:
-                product = images_module._matmul(a2, a1)
-                shift = [x + y for x, y in zip(images_module._matvec(a2, t1), t2)]
-                expected.add(reduced(product, shift))
+        expected = set()
+        for a_inv, y0 in inv_ops:
+            for u0 in range(-3, 4):
+                for u1 in range(-3, 4):
+                    for u2 in range(-3, 4):
+                        u_shift = images_module._matvec(a_inv, [Fraction(u0), Fraction(u1), Fraction(u2)])
+                        shifted_y = (a_inv, [y0[k] + u_shift[k] for k in range(3)])
+                        for n1 in norm_ops:
+                            mid = images_module._compose(shifted_y, n1)
+                            for n2 in norm_ops:
+                                prod = images_module._compose(n2, mid)
+                                expected.add(reduced(*prod))
+
         listed = [reduced(*_exact(image)) for image in section["affine_images"]]
         assert len(listed) == len(set(listed))
         assert set(listed) == expected
+        # Products of two proper inverse embeddings (e.g. index 9 from squaring index 3) are not fabricated.
+        assert all(abs(images_module._det3([list(r) for r in mat])) >= Fraction(1, 3) for mat, _ in listed)
 
 
 def test_rows_follow_the_requested_order_whatever_the_worker_count():

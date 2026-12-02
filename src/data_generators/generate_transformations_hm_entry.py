@@ -13,11 +13,13 @@ This composes, per H-M entry:
   G and continuous translations), copied from the canonical
   ``affine_normalizer_cosets`` file without recomputation;
 - the H-M label's conventional basis transform to the IT standard setting, the continuous normalizer,
-  isomorphic subgroups and Bärnighausen transforms of the Hall setting.
+  isomorphic subgroups and Bärnighausen transforms of the setting.
 
-The Wyckoff letters of a row's own setting are those of its H-M label: the
-rows of the three space group 68 alias labels carry their letters from
-``setting_alias_wyckoff_letters`` (see ``relabel_alias_wyckoff_letters``).
+For the three space group 68 Hall settings that carry two H-M labels (origin
+choice 1), the alias row transports ``isomorphic_subgroups`` and
+``baernighausen`` through its own ``hall_to_it_std_transform`` and partitions
+Wyckoff orbits against its own label's Wyckoff table
+(see ``transport_alias_hm_entry_row``).
 
 Normalizers are computed once per distinct Hall symbol and then emitted once
 per ITB A1.4.2.7 H-M entry.
@@ -66,10 +68,14 @@ import numpy as np
 from data_generators import generate_affine_normalizer_cosets as _canonical
 from data_generators.affine_transformation import (
     affine_matrix,
+    affine_vector,
     normalize_affine_tree,
     target_transform_groups,
+    wrap_basis_transform,
     wrap_op,
 )
+from data_generators.baernighausen import _mul3, _mv3, _wyckoff_splitting
+from data_generators.baernighausen_hall import _transform_p, _transform_P
 from data_generators.euclidean_normalizer import euclidean_normalizer_group
 from data_generators.hall_to_it_std_transform import (
     build_hm_entry_to_it_std_transform,
@@ -81,7 +87,7 @@ from data_generators.json_io import (
     std_to_hall_from_symmetry_basics,
     write_jsonld_collections,
 )
-from data_generators.setting_conventions import wyckoff_letter_sort_key
+from data_generators.setting_conventions import conventional_cb_op_matrices
 from data_generators.symmetry_helpers import centering_offsets as _centering_offsets
 from data_generators.symmetry_helpers import rot_type_str as _rot_type_str
 
@@ -337,67 +343,128 @@ def _worker_one(task):
     return hall_key, _extract_for_hall(hall_key, cosets)
 
 
-def alias_letter_map(entry: dict, hm_entry: str) -> dict[str, str] | None:
-    """Return the primary-to-alias Wyckoff letter map of ``hm_entry``, or None for the primary label."""
+_IDENTITY_3 = [[Fraction(int(i == j)) for j in range(3)] for i in range(3)]
+_ZERO_3 = [Fraction(0), Fraction(0), Fraction(0)]
+
+
+def _convert_fractions(obj):
+    if isinstance(obj, Fraction):
+        return str(obj)
+    if isinstance(obj, dict):
+        return {k: _convert_fractions(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_convert_fractions(v) for v in obj]
+    return obj
+
+
+def alias_setting_code(entry: dict, hm_entry: str) -> str | None:
+    """Return the ITA setting code (after ``n:``) of an alias H-M label, or None for the primary label."""
     if hm_entry == entry["hm_entry"]:
         return None
-    for alias in entry.get("setting_alias_wyckoff_letters", []):
-        if alias["hm_entry"] == hm_entry:
-            return {pair["letter"]: pair["alias_letter"] for pair in alias["letters"]}
-    raise KeyError(f"H-M entry {hm_entry!r} of {entry['hm_entry']!r} has no setting_alias_wyckoff_letters record")
+    alias_codes = [str(v) for v in entry.get("setting_it_nc_aliases", [])]
+    alias_hm_entries = [str(v) for v in entry.get("hm_entry_aliases", [])]
+    if len(alias_codes) != len(alias_hm_entries):
+        raise ValueError(
+            f"Alias labels of {entry['hm_entry']!r} do not pair up: {alias_codes!r} vs {alias_hm_entries!r}"
+        )
+    for alias_n_c, alias_hm_entry in zip(alias_codes, alias_hm_entries):
+        if alias_hm_entry == hm_entry:
+            return alias_n_c.split(":", 1)[1]
+    raise KeyError(f"H-M entry {hm_entry!r} is not an alias of {entry['hm_entry']!r}")
 
 
-def _relabel_splitting(
-    splitting: list[dict], parent_map: dict[str, str], child_map: dict[str, str] | None
-) -> list[dict]:
-    out = []
-    for record in splitting:
-        splits = record["splits"]
-        if child_map is not None:
-            splits = sorted(
-                ({**split, "letter": child_map[split["letter"]]} for split in splits),
-                key=lambda split: wyckoff_letter_sort_key(split["letter"]),
-            )
-        out.append({**record, "parent": parent_map[record["parent"]], "splits": splits})
-    return sorted(out, key=lambda record: wyckoff_letter_sort_key(record["parent"]))
+def transport_alias_hm_entry_row(row: dict, hall_key: str, alias_code: str) -> dict:
+    """Transport ``isomorphic_subgroups`` and ``baernighausen`` of ``row`` to ``alias_code``.
 
-
-def relabel_alias_wyckoff_letters(row: dict, letter_map: dict[str, str]) -> dict:
-    """Give the Wyckoff letters of a row's own setting under an alias H-M label.
-
-    A Hall setting with two H-M labels (three space group 68 settings) has
-    the same positions under both, but some carry another letter under the
-    alias label (``letter_map``, primary to alias).  The letters of the row's
-    own setting are relabelled: the parent letters of its Bärnighausen
-    transforms, and both parent and child letters of its isomorphic
-    subgroups, whose child is the same setting.  The child letters of a
-    Bärnighausen transform belong to the target, named by its Hall entry, and
-    keep that entry's (primary) letters.  The children of one parent stay in
-    letter order (a stable sort keeps the branch order within a letter), and
-    the parents are put back in letter order.
+    A Hall setting with two H-M labels (the three origin-choice-1 settings of
+    space group 68) has two conventional setting transforms to the ITA
+    reference setting.  ``row`` carries the primary label's transforms; this
+    conjugates ``(P, p)`` by the change of basis between the primary and alias
+    conventional transforms so that every record is the exact conjugate of the
+    standard-setting record through the alias row's own
+    ``hall_to_it_std_transform``, and recomputes ``wyckoff_splitting`` against
+    the alias label's Wyckoff table (both parent and child for isomorphic
+    subgroups; parent only for Bärnighausen targets, which are named by their
+    primary Hall entry).
     """
+    hall_symbol = hall_key.replace("_", " ")
+    sgi_G = sgtbx.space_group_info(symbol=f"Hall: {hall_symbol}")
+    sg_G = sgi_G.type().group()
+
+    # x_std = T_1 x_prim + t_1 = T_2 x_alias + t_2
+    # => x_prim = C x_alias + d,  x_alias = C_inv (x_prim - d)
+    T_1, t_1, T_1_inv, _t_1_inv = conventional_cb_op_matrices(hall_symbol, None)
+    T_2, t_2, T_2_inv, _t_2_inv = conventional_cb_op_matrices(hall_symbol, alias_code)
+    C = _mul3(T_1_inv, T_2)
+    C_inv = _mul3(T_2_inv, T_1)
+    d = _mv3(T_1_inv, [t_2[k] - t_1[k] for k in range(3)])
+    if not all(v.denominator == 1 for r in C_inv for v in r):
+        raise ValueError(f"Non-integral primary-to-alias linear map for {hall_key!r} ({alias_code!r}): {C_inv}")
+
+    iso_items = []
+    for item in row["isomorphic_subgroups"]["items"]:
+        P_prim = [[Fraction(v) for v in r] for r in affine_matrix(item)]
+        p_prim = [Fraction(v) for v in affine_vector(item)]
+        P_alias = _transform_P(P_prim, C_inv, C)
+        p_alias = _transform_p(p_prim, C_inv, d, P_prim, d)
+        splitting = _wyckoff_splitting(
+            sgi_G,
+            sg_G,
+            sgi_G,
+            sg_G,
+            P_alias,
+            p_alias,
+            g_setting_code=alias_code,
+            h_setting_code=alias_code,
+        )
+        iso_items.append(
+            wrap_basis_transform(
+                {
+                    **{k: v for k, v in item.items() if k != "affine_transformation"},
+                    "wyckoff_splitting": _convert_fractions(splitting),
+                    "matrix": [[_frac_string(v) for v in r] for r in P_alias],
+                    "vector": [_frac_string(v) for v in p_alias],
+                }
+            )
+        )
+
+    bh_groups = []
+    for group in row["baernighausen"]:
+        to_hall_key = str(group["target_hall_entry"])
+        sgi_H = sgtbx.space_group_info(symbol=f"Hall: {to_hall_key.replace('_', ' ')}")
+        sg_H = sgi_H.type().group()
+        transforms = []
+        for transform in group["transforms"]:
+            P_prim = [[Fraction(v) for v in r] for r in affine_matrix(transform)]
+            p_prim = [Fraction(v) for v in affine_vector(transform)]
+            P_alias = _transform_P(P_prim, C_inv, _IDENTITY_3)
+            p_alias = _transform_p(p_prim, C_inv, d, P_prim, _ZERO_3)
+            splitting = _wyckoff_splitting(
+                sgi_G,
+                sg_G,
+                sgi_H,
+                sg_H,
+                P_alias,
+                p_alias,
+                g_setting_code=alias_code,
+                h_setting_code=None,
+            )
+            transforms.append(
+                wrap_basis_transform(
+                    {
+                        **{k: v for k, v in transform.items() if k != "affine_transformation"},
+                        "wyckoff_splitting": _convert_fractions(splitting),
+                        "matrix": [[_frac_string(v) for v in r] for r in P_alias],
+                        "vector": [_frac_string(v) for v in p_alias],
+                    }
+                )
+            )
+        bh_groups.append({**group, "transforms": transforms})
+
     return {
         **row,
-        "isomorphic_subgroups": {
-            **row["isomorphic_subgroups"],
-            "items": [
-                {**item, "wyckoff_splitting": _relabel_splitting(item["wyckoff_splitting"], letter_map, letter_map)}
-                for item in row["isomorphic_subgroups"]["items"]
-            ],
-        },
-        "baernighausen": [
-            {
-                **group,
-                "transforms": [
-                    {
-                        **transform,
-                        "wyckoff_splitting": _relabel_splitting(transform["wyckoff_splitting"], letter_map, None),
-                    }
-                    for transform in group["transforms"]
-                ],
-            }
-            for group in row["baernighausen"]
-        ],
+        "isomorphic_subgroups": {**row["isomorphic_subgroups"], "items": iso_items},
+        "baernighausen": bh_groups,
     }
 
 
@@ -562,9 +629,9 @@ def main():
                 "target_hall_entry",
             ),
         }
-        letter_map = alias_letter_map(sg_data[hk], hm_entry)
+        alias_code = alias_setting_code(sg_data[hk], hm_entry)
         transformations_per_hm_entry.append(
-            row if letter_map is None else relabel_alias_wyckoff_letters(row, letter_map)
+            row if alias_code is None else transport_alias_hm_entry_row(row, hk, alias_code)
         )
 
     index_hm_entry_to_transformations_per_hm_entry = {

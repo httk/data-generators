@@ -1,97 +1,123 @@
-"""The rows of alias H-M labels carry the Wyckoff letters of their own label."""
+"""Alias H-M rows transport transforms and Wyckoff splittings through their own setting."""
 
 # cctbx must be imported before numpy; the generator module imports both.
 # ruff: noqa: I001
+from fractions import Fraction
+
 from cctbx import sgtbx  # noqa: F401
 
 import pytest
 
+from data_generators import baernighausen_hall as _bnh_mod
+from data_generators.affine_transformation import (
+    normalize_affine_tree,
+    target_transform_groups,
+)
+from data_generators.baernighausen import baernighausen_step
+from data_generators.baernighausen_hall import baernighausen_step_hall
+from data_generators.generate_isomorphic_subgroups_hall import transport_items
 from data_generators.generate_transformations_hm_entry import (
-    alias_letter_map,
-    relabel_alias_wyckoff_letters,
+    _convert_fractions,
+    alias_setting_code,
+    transport_alias_hm_entry_row,
 )
 
 ENTRY = {
     "hm_entry": "C c c a:1",
-    "setting_alias_wyckoff_letters": [
-        {
-            "hm_entry": "C c c b:1",
-            "letters": [
-                {"letter": "a", "alias_letter": "a"},
-                {"letter": "c", "alias_letter": "d"},
-                {"letter": "d", "alias_letter": "c"},
-            ],
-        }
-    ],
+    "hm_entry_aliases": ["C c c b:1"],
+    "setting_it_nc": "68:1",
+    "setting_it_nc_aliases": ["68:1ba-c"],
 }
 
+SG68_ALIAS_PAIRS = (
+    ("c_2_2_-1ac", "C c c a:1", "C c c b:1", "1ba-c"),
+    ("a_2_2_-1ab", "A b a a:1", "A c a a:1", "1-cba"),
+    ("b_2_2_-1ab", "B b c b:1", "B b a b:1", "1a-cb"),
+)
 
-def _split(letter, xyz):
-    return {"letter": letter, "xyz": xyz, "affine": []}
 
-
-def _row():
+def _splitting_multiset(record: dict) -> dict[str, list[str]]:
     return {
-        "hm_entry": "C c c b:1",
-        "isomorphic_subgroups": {
-            "items": [
-                {
-                    "index": 3,
-                    "wyckoff_splitting": [
-                        {
-                            "parent": "a",
-                            "splits": [_split("a", "0,0,0"), _split("c", "1/3,0,0"), _split("d", "2/3,0,0")],
-                        },
-                        {"parent": "c", "splits": [_split("c", "1"), _split("c", "2"), _split("d", "3")]},
-                        {"parent": "d", "splits": [_split("d", "4")]},
-                    ],
-                }
-            ]
-        },
-        "baernighausen": [
-            {
-                "target_hall_entry": "p_1",
-                "transforms": [
-                    {
-                        "index": 2,
-                        "wyckoff_splitting": [
-                            {"parent": "c", "splits": [_split("c", "5"), _split("d", "6")]},
-                            {"parent": "d", "splits": [_split("a", "7")]},
-                        ],
-                    }
-                ],
-            }
-        ],
+        group["parent"]: sorted(split["letter"] for split in group["splits"])
+        for group in record["wyckoff_splitting"]
     }
 
 
-def test_the_primary_label_keeps_its_letters_and_an_unknown_alias_fails():
-    assert alias_letter_map(ENTRY, "C c c a:1") is None
-    assert alias_letter_map(ENTRY, "C c c b:1") == {"a": "a", "c": "d", "d": "c"}
+def test_the_primary_label_returns_none_and_an_unknown_alias_fails():
+    assert alias_setting_code(ENTRY, "C c c a:1") is None
+    assert alias_setting_code(ENTRY, "C c c b:1") == "1ba-c"
     with pytest.raises(KeyError):
-        alias_letter_map(ENTRY, "C c c e:1")
+        alias_setting_code(ENTRY, "C c c e:1")
+    with pytest.raises(ValueError):
+        alias_setting_code({**ENTRY, "setting_it_nc_aliases": []}, "C c c b:1")
 
 
-def test_isomorphic_subgroups_relabel_parent_and_child_letters():
-    row = relabel_alias_wyckoff_letters(_row(), alias_letter_map(ENTRY, "C c c b:1"))
-    splitting = row["isomorphic_subgroups"]["items"][0]["wyckoff_splitting"]
-    assert [record["parent"] for record in splitting] == ["a", "c", "d"]
-    as_pairs = {
-        record["parent"]: [(split["letter"], split["xyz"]) for split in record["splits"]] for record in splitting
+@pytest.mark.parametrize(("hall_key", "_primary_hm", "alias_hm", "alias_code"), SG68_ALIAS_PAIRS)
+def test_alias_row_matches_direct_transport_from_standard_setting(hall_key, _primary_hm, alias_hm, alias_code):
+    old_sg_data = _bnh_mod._SG_DATA
+    _bnh_mod._SG_DATA = {
+        hall_key: {"it_number": 68},
+        "-c_2yc": {"it_number": 15},
+        "-p_2a_2ac": {"it_number": 54},
     }
-    assert as_pairs == {
-        "a": [("a", "0,0,0"), ("c", "2/3,0,0"), ("d", "1/3,0,0")],
-        "c": [("c", "4")],
-        "d": [("c", "3"), ("d", "1"), ("d", "2")],
-    }
+    try:
+        # Index-1 and index-3 standard isomorphic subgroups of SG 68 (C c c e:2).
+        std_iso = [
+            (
+                1,
+                [[Fraction(1), Fraction(0), Fraction(0)], [Fraction(0), Fraction(1), Fraction(0)], [Fraction(0), Fraction(0), Fraction(1)]],
+                [Fraction(0), Fraction(0), Fraction(0)],
+                False,
+            ),
+            (
+                3,
+                [[Fraction(3), Fraction(0), Fraction(0)], [Fraction(0), Fraction(1), Fraction(0)], [Fraction(0), Fraction(0), Fraction(1)]],
+                [Fraction(0), Fraction(0), Fraction(0)],
+                True,
+            ),
+        ]
+        primary_iso = normalize_affine_tree(transport_items(hall_key, std_iso))
+        primary_bh = target_transform_groups(
+            {
+                target_hk: _convert_fractions(baernighausen_step_hall(hall_key, target_hk, indices={2}))
+                for target_hk in ("-c_2yc", "-p_2a_2ac")
+            },
+            "target_hall_entry",
+        )
+        primary_row = {
+            "hm_entry": alias_hm,
+            "hall_entry": hall_key,
+            "isomorphic_subgroups": primary_iso,
+            "baernighausen": primary_bh,
+        }
 
+        alias_row = transport_alias_hm_entry_row(primary_row, hall_key, alias_code)
 
-def test_baernighausen_relabels_only_the_parent_letters():
-    row = relabel_alias_wyckoff_letters(_row(), alias_letter_map(ENTRY, "C c c b:1"))
-    splitting = row["baernighausen"][0]["transforms"][0]["wyckoff_splitting"]
-    assert [(record["parent"], [split["letter"] for split in record["splits"]]) for record in splitting] == [
-        ("c", ["a"]),
-        ("d", ["c", "d"]),
-    ]
-    # The input row is not modified.
-    assert _row()["baernighausen"][0]["transforms"][0]["wyckoff_splitting"][0]["parent"] == "c"
+        direct_iso = normalize_affine_tree(transport_items(hall_key, std_iso, setting_code=alias_code))
+        direct_bh = target_transform_groups(
+            {
+                target_hk: _convert_fractions(
+                    baernighausen_step_hall(hall_key, target_hk, indices={2}, from_setting_code=alias_code)
+                )
+                for target_hk in ("-c_2yc", "-p_2a_2ac")
+            },
+            "target_hall_entry",
+        )
+        assert alias_row["isomorphic_subgroups"] == direct_iso
+        assert alias_row["baernighausen"] == direct_bh
+
+        # Standard SG 68 -> SG 15 has two conjugacy classes at index 2 with distinct Wyckoff splittings;
+        # true alias transport changes P and preserves each conjugacy class's standard splitting multiset.
+        std_15 = normalize_affine_tree(_convert_fractions(baernighausen_step(68, 15, indices=frozenset({2}))))
+        alias_15 = next(g["transforms"] for g in alias_row["baernighausen"] if g["target_hall_entry"] == "-c_2yc")
+        prim_15 = next(g["transforms"] for g in primary_row["baernighausen"] if g["target_hall_entry"] == "-c_2yc")
+        assert len(alias_15) == len(std_15) == 2
+        assert alias_15[0]["affine_transformation"]["matrix"] != prim_15[0]["affine_transformation"]["matrix"]
+        for alias_rec, std_rec in zip(alias_15, std_15):
+            assert alias_rec["conjugacy_class"] == std_rec["conjugacy_class"]
+            assert _splitting_multiset(alias_rec) == _splitting_multiset(std_rec)
+
+        # Input row is not mutated.
+        assert primary_row["baernighausen"] == primary_bh
+    finally:
+        _bnh_mod._SG_DATA = old_sg_data

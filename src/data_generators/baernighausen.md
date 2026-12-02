@@ -78,7 +78,14 @@ index is `abs(det(P)) * c_G / c_H`; the point-group index is
 is reduced, or `k` when point symmetry is preserved and translations are
 reduced. For general subgroups that lose both, and identity embeddings,
 the t/k metadata is omitted. A k-subgroup also carries `k_subtype` describing
-loss of centring at fixed conventional volume or an enlarged cell.
+loss of centring at fixed conventional cell (`loss_of_centering_translation`,
+when P is integral unimodular and `c_H < c_G`) or an enlarged cell
+(`enlarged_unit_cell`). In `baernighausen_step_hall`, `k_subtype` is evaluated
+in the actual Hall settings (for instance, `146:R → 143` has `c_G = c_H = 1`
+and `|det P| = 3`, so it is `enlarged_unit_cell`, whereas `146:H → 143` is
+`loss_of_centering_translation`), and optional `from_setting_code` /
+`to_setting_code` arguments select a specific ITA setting label on the three
+dual-label origin-choice-1 settings of space group 68.
 
 `wyckoff_splitting` maps a parent Wyckoff letter to a list of
 `(child_letter, child_first_orbit, affine_3x4)` tuples. Each tuple represents

@@ -164,7 +164,11 @@ def _build_items(raw_rows: list[dict]) -> list[dict[str, object]]:
             item["hm_extended_old"] = hm_extended_old
             first_line_old = _first_nonempty_line(hm_extended_old)
             hm_short_old = _optional_raw_hm_value(row, "hm_symbol_short_old", "hm_short_old") or first_line_old
-            hm_full_old = _optional_raw_hm_value(row, "hm_symbol_full_old", "hm_full_old") or first_line_old
+            hm_full_old = _optional_raw_hm_value(row, "hm_symbol_full_old", "hm_full_old")
+            if hm_full_old is None:
+                if 47 <= int(metadata["it_number"]) <= 74:
+                    raise ValueError(f"Missing hm_symbol_full_old for class-mmm row n:c={nc!r}")
+                hm_full_old = first_line_old
             if hm_short_old is not None:
                 item["hm_short_old"] = hm_short_old
             if hm_full_old is not None:

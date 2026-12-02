@@ -1,18 +1,21 @@
 """Helpers to test whether a representative orbit branch can hit the ASU."""
 
+# cctbx must be imported before numpy; this intentional order conflicts with isort.
+# ruff: noqa: I001
 from __future__ import annotations
 
 import math
 import re
 from fractions import Fraction
+from functools import lru_cache
 from itertools import product
 from math import lcm
-from typing import Any, cast
+
+from cctbx import sgtbx  # noqa: F401  (must be imported before numpy)
 
 import numpy as np
 
 from data_generators.asu import asu_as_cctbx_recursive_data
-from data_generators.integer_lattice import rational_combination
 
 VARS = ("x", "y", "z")
 
@@ -63,6 +66,22 @@ def coord_in_direct_space_asu(full_coord, direct_space_asu: dict, tol: float = 1
     return all(_eval_asu_expr(cut, coord, tol) for cut in direct_space_asu["cuts"])
 
 
+def coord_hits_direct_space_asu_mod_lattice(full_coord, direct_space_asu: dict, tol: float = 1e-8) -> bool:
+    """Return True when some integer lattice translate of ``full_coord`` lies in ``direct_space_asu``."""
+    direct_space_asu = asu_as_cctbx_recursive_data(direct_space_asu)
+    base = [Fraction(str(x)) for x in full_coord]
+    ranges = []
+    for value, (asu_lo, asu_hi) in zip(base, _asu_axis_bounds(direct_space_asu)):
+        lo = _UNBOUNDED_ASU_WINDOW[0] if asu_lo is None else asu_lo
+        hi = _UNBOUNDED_ASU_WINDOW[1] if asu_hi is None else asu_hi
+        ranges.append(range(math.floor(lo - value), math.ceil(hi - value) + 1))
+    for shift in product(*ranges):
+        shifted = [value + k for value, k in zip(base, shift)]
+        if coord_in_direct_space_asu(shifted, direct_space_asu, tol=tol):
+            return True
+    return False
+
+
 def _parse_linear_expr(expr: str) -> tuple[dict[str, Fraction], Fraction]:
     expr = expr.replace(" ", "")
     parts = re.findall(r"[+-]?[^+-]+", expr)
@@ -96,49 +115,197 @@ def _parse_linear_expr(expr: str) -> tuple[dict[str, Fraction], Fraction]:
     return coeffs, const
 
 
-def build_first_orbit_parameterization(first_orbit: str) -> dict:
-    """Degrees of freedom of a ``first_orbit`` expression.
+def _integer_kernel(rows: list[list[int]], ncols: int = 3) -> list[list[int]]:
+    """Basis of the integer vectors annihilated by every row (a saturated lattice)."""
+    rows = [list(row) for row in rows]
+    unimodular = [[int(i == j) for j in range(ncols)] for i in range(ncols)]
+    free = list(range(ncols))
+    for row in rows:
+        while True:
+            nonzero = [col for col in free if row[col] != 0]
+            if len(nonzero) <= 1:
+                break
+            pivot = min(nonzero, key=lambda col: abs(row[col]))
+            for col in nonzero:
+                if col == pivot:
+                    continue
+                factor = row[col] // row[pivot]
+                for other in rows:
+                    other[col] -= factor * other[pivot]
+                for line in unimodular:
+                    line[col] -= factor * line[pivot]
+        free = [col for col in free if row[col] == 0]
+    return [[unimodular[i][col] for i in range(ncols)] for col in free]
 
-    ``forms`` are the independent coordinate forms that serve as parameters (a
-    coordinate that is a rational combination of earlier forms adds none, so
-    ``x,y,-x-y`` has two).  Each entry of ``components`` gives one coordinate
-    as ``sum(ratio * dof[form_idx] for form_idx, ratio in terms) + const``.
+
+def _column_hermite_form(columns: list[list[int]]) -> tuple[list[list[int]], list[int]]:
+    """Column Hermite normal form of independent integer vectors."""
+    remaining = [list(col) for col in columns]
+    basis: list[list[int]] = []
+    pivots: list[int] = []
+    for row in range(3):
+        while True:
+            nonzero = [col for col in remaining if col[row] != 0]
+            if len(nonzero) <= 1:
+                break
+            pivot = min(nonzero, key=lambda col: abs(col[row]))
+            for col in nonzero:
+                if col is pivot:
+                    continue
+                factor = col[row] // pivot[row]
+                for i in range(3):
+                    col[i] -= factor * pivot[i]
+        if not nonzero:
+            continue
+        pivot = nonzero[0]
+        remaining = [col for col in remaining if col is not pivot]
+        if pivot[row] < 0:
+            pivot = [-value for value in pivot]
+        for earlier in basis:
+            factor = earlier[row] // pivot[row]
+            for i in range(3):
+                earlier[i] -= factor * pivot[i]
+        basis.append(pivot)
+        pivots.append(row)
+    if remaining:
+        raise ValueError("Lattice basis vectors are not independent")
+    return basis, pivots
+
+
+def _integer_left_inverse(columns: list[list[int]]) -> list[list[int]]:
+    """Integer matrix ``L`` (n x 3) with ``L @ B = identity`` for a saturated lattice basis ``B``."""
+    n = len(columns)
+    work = [[columns[j][i] for j in range(n)] for i in range(3)]
+    ops = [[int(i == j) for j in range(3)] for i in range(3)]
+    for col in range(n):
+        while True:
+            nonzero = [row for row in range(col, 3) if work[row][col] != 0]
+            if len(nonzero) <= 1:
+                break
+            pivot = min(nonzero, key=lambda row: abs(work[row][col]))
+            for row in nonzero:
+                if row == pivot:
+                    continue
+                factor = work[row][col] // work[pivot][col]
+                work[row] = [a - factor * b for a, b in zip(work[row], work[pivot])]
+                ops[row] = [a - factor * b for a, b in zip(ops[row], ops[pivot])]
+        if not nonzero:
+            raise ValueError("Lattice basis vectors are not independent")
+        pivot = nonzero[0]
+        work[col], work[pivot] = work[pivot], work[col]
+        ops[col], ops[pivot] = ops[pivot], ops[col]
+        if work[col][col] < 0:
+            work[col] = [-value for value in work[col]]
+            ops[col] = [-value for value in ops[col]]
+        if work[col][col] != 1:
+            raise ValueError("Lattice basis is not saturated")
+        for row in range(col):
+            factor = work[row][col]
+            if factor:
+                work[row] = [a - factor * b for a, b in zip(work[row], work[col])]
+                ops[row] = [a - factor * b for a, b in zip(ops[row], ops[col])]
+    return [list(ops[row]) for row in range(n)]
+
+
+def _solve_exact(matrix: list[list[Fraction]], rhs: list[list[Fraction]]) -> list[list[Fraction]]:
+    """Solve ``matrix @ X = rhs`` exactly; unknowns that are not determined are set to zero."""
+    n_rows = len(matrix)
+    n_unknowns = len(matrix[0]) if matrix else 0
+    n_rhs = len(rhs[0]) if rhs else 0
+    work = [list(matrix[i]) + list(rhs[i]) for i in range(n_rows)]
+    pivot_cols: list[int] = []
+    row = 0
+    for col in range(n_unknowns):
+        pivot_row = next((r for r in range(row, n_rows) if work[r][col] != 0), None)
+        if pivot_row is None:
+            continue
+        work[row], work[pivot_row] = work[pivot_row], work[row]
+        pivot_value = work[row][col]
+        work[row] = [value / pivot_value for value in work[row]]
+        for r in range(n_rows):
+            if r != row and work[r][col] != 0:
+                factor = work[r][col]
+                work[r] = [a - factor * b for a, b in zip(work[r], work[row])]
+        pivot_cols.append(col)
+        row += 1
+    for r in range(row, n_rows):
+        if any(value != 0 for value in work[r][n_unknowns:]):
+            raise ValueError("Inconsistent linear system in Wyckoff parameterization")
+    solution = [[Fraction(0)] * n_rhs for _ in range(n_unknowns)]
+    for r, col in enumerate(pivot_cols):
+        solution[col] = list(work[r][n_unknowns:])
+    return solution
+
+
+@lru_cache(maxsize=None)
+def build_first_orbit_parameterization(first_orbit: str) -> dict:
+    """Primitive torus parameterization ``coordinate = B·u + c (mod 1)`` of a ``first_orbit`` branch.
+
+    The columns of ``B`` are the column-Hermite basis of the saturated integer
+    lattice in the column space of the branch's linear part, so ``u`` has unit
+    periods on every branch (including non-unit leading coefficients such as
+    ``2x,x,0`` or ``-2x,-x,0``) and ``L·(coordinate - c) (mod 1)`` recovers
+    ``u`` invariantly across lattice translates.
     """
     parsed = [_parse_linear_expr(component) for component in first_orbit.split(",")]
-    forms: list[tuple[tuple[Fraction, Fraction, Fraction], Fraction]] = []
-    components: list[dict[str, Any]] = []
+    if len(parsed) != 3:
+        raise ValueError(f"Expected three components in {first_orbit!r}")
+    matrix = [[coeffs.get(var, Fraction(0)) for var in VARS] for coeffs, _const in parsed]
+    const = [value for _coeffs, value in parsed]
 
-    for coeffs, const in parsed:
-        if not coeffs:
-            components.append({"terms": [], "const": const})
-            continue
+    column_rows = []
+    for col in range(3):
+        column = [matrix[row][col] for row in range(3)]
+        if any(column):
+            scale = math.lcm(*(value.denominator for value in column))
+            column_rows.append([int(value * scale) for value in column])
+    lattice = _integer_kernel(_integer_kernel(column_rows))
+    basis_columns, pivot_rows = _column_hermite_form(lattice)
+    n_dofs = len(basis_columns)
 
-        cvec = cast(tuple[Fraction, Fraction, Fraction], tuple(coeffs.get(var, Fraction(0)) for var in VARS))
-        combination = rational_combination(cvec, [fvec for fvec, _fconst in forms])
-        if combination is None:
-            forms.append((cvec, const))
-            components.append({"terms": [(len(forms) - 1, Fraction(1))], "const": Fraction(0)})
-            continue
-        terms = [(form_idx, ratio) for form_idx, ratio in enumerate(combination) if ratio]
-        shift = sum((ratio * forms[form_idx][1] for form_idx, ratio in terms), start=Fraction(0))
-        components.append({"terms": terms, "const": const - shift})
+    offset = list(const)
+    for column, pivot in zip(basis_columns, pivot_rows):
+        shift = offset[pivot] / column[pivot]
+        offset = [value - shift * entry for value, entry in zip(offset, column)]
 
-    return {"forms": forms, "components": components}
+    left_inverse = _integer_left_inverse(basis_columns)
+    basis = [[Fraction(basis_columns[j][i]) for j in range(n_dofs)] for i in range(3)]
+    projector = [
+        [sum(basis_columns[k][i] * left_inverse[k][j] for k in range(n_dofs)) for j in range(3)] for i in range(3)
+    ]
+    residual_bound = 1 + max(sum(abs(value) for value in row) for row in projector)
+    rhs = [basis[i] + [offset[i] - const[i]] for i in range(3)]
+    solved = _solve_exact(matrix, rhs)
+    variables_matrix = [row[:n_dofs] for row in solved]
+    variables_offset = [row[n_dofs] for row in solved]
+    forms = tuple((tuple(Fraction(col[i]) for i in range(3)), const[pivot]) for col, pivot in zip(basis_columns, pivot_rows))
+
+    return {
+        "n_dofs": n_dofs,
+        "forms": forms,
+        "basis": tuple(tuple(row) for row in basis),
+        "offset": tuple(offset),
+        "pivot_rows": tuple(pivot_rows),
+        "left_inverse": tuple(tuple(row) for row in left_inverse),
+        "residual_bound": float(residual_bound),
+        "variables_matrix": tuple(tuple(row) for row in variables_matrix),
+        "variables_offset": tuple(variables_offset),
+    }
 
 
 def build_full_coord_from_wyckoff(first_orbit: str, dof_values) -> np.ndarray:
     param = build_first_orbit_parameterization(first_orbit)
-    n_params = len(param["forms"])
+    n_params = param["n_dofs"]
     if len(dof_values) != n_params:
         raise ValueError(f"Expected {n_params} dof values for first_orbit {first_orbit!r}, got {len(dof_values)}")
 
     dofs = [Fraction(str(value)) for value in dof_values]
     out = []
-    for component in param["components"]:
-        if not component["terms"]:
-            out.append(float(component["const"]))
+    for row, const in zip(param["basis"], param["offset"]):
+        if not any(row):
+            out.append(float(const))
         else:
-            value = sum((ratio * dofs[form_idx] for form_idx, ratio in component["terms"]), start=component["const"])
+            value = sum((coeff * dof for coeff, dof in zip(row, dofs)), start=const)
             out.append(float(value % 1))
     return np.array(out, dtype=float)
 

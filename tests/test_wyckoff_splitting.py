@@ -75,8 +75,6 @@ def test_hall_transport_uses_actual_cell_orbits(monkeypatch, g_hall, h_hall):
         lambda *_: [
             dict(
                 index=1,
-                subgroup_type='k',
-                k_subtype=None,
                 pmat=[[1, 0, 0], [0, 1, 0], [0, 0, 1]],
                 pvec=[0, 0, 0],
                 wyckoff_splitting={},

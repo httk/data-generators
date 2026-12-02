@@ -1,36 +1,42 @@
 """Build deduplicated same-group affine images for IT reference settings.
 
-For one ITA number, the builder forms the pool
+For one ITA number, an affine image of the reference space group ``G`` is a
+transformation ``X = (A, t)`` satisfying ``X^-1 G X = H <= G`` for a same-type
+subgroup ``H`` covered by ``isomorphic_subgroups_std`` (indices 1..9).
 
-- identity
-- all operations of the generic-metric Euclidean normalizer in the reference
-  Hall setting (the space group itself, cctbx's additional normalizer
-  generators and the discrete normalizer translations; continuous
-  translations excluded)
-- inverses of all isomorphic subgroup transforms in the ITA standard setting
+``isomorphic_subgroups_std`` lists one embedding ``(P_0, p_0)`` per conjugacy
+class of same-type subgroups under the full Euclidean normalizer ``N_E(G)``
+(including integer and centring translations).  Every affine image over those
+classes therefore has the double-coset form
 
-and lists every pool element and every product ``X2 X1`` of two pool elements.
+    X ≡ n_2 ∘ Y_0 ∘ (I, u) ∘ n_1    (mod T_G)
 
-Each image ``X = (A, t)`` satisfies ``X^-1 G X <= G``.  Two images that differ
-by a lattice translation of ``G`` applied after ``X`` describe the same image
-subgroup, so the translation of every listed image is reduced modulo the full
-translation lattice of ``G`` (integer translations *and* centring
-translations) and the list is deduplicated exactly.
+where ``Y_0 = (P_0, p_0)^-1 = (P_0^-1, -P_0^-1 p_0)`` (together with the
+identity ``(I, 0)``), ``n_1, n_2`` run over the published discrete Euclidean
+normalizer operations of ``G`` (translations in ``[0, 1)``, continuous
+normalizer translations excluded), and ``u in Z^3`` runs over one integer
+translation per coset of ``(P_0^-1 Z^3 + T_G) / T_G``.
 
-The reduction is applied to results only.  A lattice translation applied
-*before* an inverse subgroup embedding is not a lattice translation after it
-(``P^-1 c`` for a centring vector ``c`` and a cell-enlarging ``P``), so the
-pool elements enter the products as they are: normalizer operations as
-published (translations in [0, 1), centring translates as separate
-operations) and exact inverses ``(P^-1, -P^-1 p)`` of the subgroup
-transforms.  Reducing a pool element first would lose products such as
-``P^-1 c``, which is the embedding of the subgroup conjugated by ``c``.
-Results are serialized as exact strings.
+Why both ``n_1`` (unreduced) and ``(I, u)`` are needed before ``Y_0``:
+``normalizer_symops`` lists operations modulo ``Z^3``, so centring vectors
+``c`` appear in ``n_1`` while integer lattice shifts ``u in Z^3`` do not.
+Applied *before* a cell-enlarging ``Y_0 = (P_0, p_0)^-1``, neither ``P_0^-1 c``
+nor ``P_0^-1 u`` is in general a translation of ``G`` (for instance, in ``C 2``
+with ``P_0 = diag(1, 3, 1)``, ``c = (1/2, 1/2, 0)`` gives ``(0, 2/3, 0)``
+modulo ``T_G`` and ``u = (0, 1, 0)`` gives ``(0, 1/3, 0)`` modulo ``T_G``).
+Unlike pairwise products of arbitrary pool elements, never multiplying two
+proper inverse embeddings ``Y_2 Y_1`` keeps the image set strictly within the
+covered subgroup indices and closed under left and right multiplication by
+``N_E(G)``.
 
-The number of images grows with the square of the pool size.  The two
-triclinic types, whose isomorphic-subgroup tables are by far the largest, have
-more than 200,000 images each; ``generate_same_space_group_affine_images_std``
-therefore publishes them in a file of their own.
+Two images that differ by a translation of ``G`` (integer or centring) applied
+*after* ``X`` describe the same image subgroup and map, so the translation of
+every result is reduced modulo ``T_G`` and deduplicated exactly.  Because
+``R_2 T_G = T_G`` for every ``n_2 = (R_2, t_2) in N_E(G)``, right-hand products
+``Y_0 ∘ (I, u) ∘ n_1`` can be reduced modulo ``T_G`` and deduplicated before
+the left action of ``n_2``.
+
+Results are serialized as exact rational strings.
 
 Record shape (one ITA number)
 -----------------------------
@@ -49,9 +55,16 @@ Record shape (one ITA number)
 }
 """
 
+# cctbx must be imported before numpy; this intentional order conflicts with isort.
+# ruff: noqa: I001
 from __future__ import annotations
 
 from fractions import Fraction
+from math import lcm
+
+from cctbx import sgtbx  # noqa: F401  (must be imported before numpy)
+
+import numpy as np
 
 from data_generators.affine_transformation import (
     affine_matrix,
@@ -196,6 +209,109 @@ def _reduce_translation(op, lattice_basis):
     return A, list(reduce_mod_lattice(t, lattice_basis))
 
 
+def integer_preimage_shifts(P_inv, lattice_basis) -> list[list[Fraction]]:
+    """Representatives of ``(P_inv Z^3 + T_G) / T_G``, reduced modulo ``lattice_basis``."""
+    columns = [[P_inv[row][col] for row in range(3)] for col in range(3)]
+    zero = list(reduce_mod_lattice(_zero(), lattice_basis))
+    seen: dict[tuple[Fraction, ...], list[Fraction]] = {tuple(zero): zero}
+    queue = [zero]
+    for current in queue:
+        for col in columns:
+            candidate = [current[i] + col[i] for i in range(3)]
+            reduced = tuple(reduce_mod_lattice(candidate, lattice_basis))
+            if reduced not in seen:
+                vec = list(reduced)
+                seen[reduced] = vec
+                queue.append(vec)
+    return list(seen.values())
+
+
+def _enumerate_double_coset_exact_python(norm_ops, left_norm_ops, shifted_embeddings, lattice_basis):
+    """Arbitrary-precision Fraction fallback when scaled integer bounds exceed int64."""
+    right_dedup: dict[tuple, tuple] = {}
+    for op_y in shifted_embeddings:
+        for n1 in norm_ops:
+            reduced = _reduce_translation(_compose(op_y, n1), lattice_basis)
+            right_dedup.setdefault(_op_key(reduced), reduced)
+    dedup: dict[tuple, tuple] = {}
+    for n2 in left_norm_ops:
+        for right_op in right_dedup.values():
+            reduced = _reduce_translation(_compose(n2, right_op), lattice_basis)
+            dedup.setdefault(_op_key(reduced), reduced)
+    return list(dedup.values())
+
+
+def _enumerate_double_coset_images(norm_ops, left_norm_ops, shifted_embeddings, lattice_basis):
+    """Exact evaluation of ``n_2 ∘ (P_inv, y_0 + s) ∘ n_1 (mod T_G)`` using scaled int64 arrays."""
+    den_r1 = lcm(1, *(v.denominator for R, _ in norm_ops for row in R for v in row))
+    den_t1 = lcm(1, *(v.denominator for _, t in norm_ops for v in t))
+    den_r2 = lcm(1, *(v.denominator for R, _ in left_norm_ops for row in R for v in row))
+    den_t2 = lcm(1, *(v.denominator for _, t in left_norm_ops for v in t))
+    den_a0 = lcm(1, *(v.denominator for A, _ in shifted_embeddings for row in A for v in row))
+    den_y0 = lcm(1, *(v.denominator for _, y in shifted_embeddings for v in y))
+    den_lat = lcm(1, *(v.denominator for row in lattice_basis for v in row))
+
+    s1_a = den_a0 * den_r1
+    s1_t = lcm(den_a0 * den_t1, den_y0, den_lat)
+    s2_a = den_r2 * s1_a
+    s2_t = lcm(den_r2 * s1_t, den_t2, den_lat)
+
+    max_r1 = max(abs(int(v * den_r1)) for R, _ in norm_ops for row in R for v in row)
+    max_t1 = max(abs(int(v * (s1_t // den_a0))) for _, t in norm_ops for v in t)
+    max_r2 = max(abs(int(v * den_r2)) for R, _ in left_norm_ops for row in R for v in row)
+    max_t2 = max(abs(int(v * s2_t)) for _, t in left_norm_ops for v in t)
+    max_a0 = max(abs(int(v * den_a0)) for A, _ in shifted_embeddings for row in A for v in row)
+    max_y0 = max(abs(int(v * s1_t)) for _, y in shifted_embeddings for v in y)
+    max_b2 = max(abs(int(v * s2_t)) for row in lattice_basis for v in row)
+
+    bound_mat = 9 * max_r2 * max_a0 * max_r1
+    bound_s1_vec = 3 * max_a0 * max_t1 + max_y0 + 3 * max_b2
+    bound_s2_vec = 3 * max_r2 * bound_s1_vec * max(1, s2_t // (den_r2 * s1_t)) + max_t2 + 3 * max_b2
+    if max(bound_mat, bound_s2_vec, s2_a, s2_t) >= 2**60:
+        return _enumerate_double_coset_exact_python(norm_ops, left_norm_ops, shifted_embeddings, lattice_basis)
+
+    B1 = np.array([[int(v * s1_t) for v in row] for row in lattice_basis], dtype=np.int64)
+    B2 = np.array([[int(v * s2_t) for v in row] for row in lattice_basis], dtype=np.int64)
+    r1_mats = np.array([[[int(v * den_r1) for v in row] for row in R] for R, _ in norm_ops], dtype=np.int64)
+    t1_vecs = np.array([[int(v * (s1_t // den_a0)) for v in t] for _, t in norm_ops], dtype=np.int64)
+    r2_mats = np.array([[[int(v * den_r2) for v in row] for row in R] for R, _ in left_norm_ops], dtype=np.int64)
+    t2_vecs = np.array([[int(v * s2_t) for v in t] for _, t in left_norm_ops], dtype=np.int64)
+
+    def _reduce_rows(mats, vecs, basis):
+        vecs = vecs.copy()
+        for axis in range(3):
+            quotient = np.floor_divide(vecs[:, axis], basis[axis, axis])
+            vecs -= quotient[:, None] * basis[axis]
+        return np.concatenate([mats.reshape(len(mats), 9), vecs], axis=1)
+
+    right_seen: dict[bytes, np.ndarray] = {}
+    for A, y in shifted_embeddings:
+        A_int = np.array([[int(v * den_a0) for v in row] for row in A], dtype=np.int64)
+        y_int = np.array([int(v * s1_t) for v in y], dtype=np.int64)
+        mats = A_int @ r1_mats
+        vecs = (t1_vecs @ A_int.T) + y_int
+        for row in _reduce_rows(mats, vecs, B1):
+            right_seen.setdefault(row.tobytes(), row)
+
+    right_arr = np.array(list(right_seen.values()), dtype=np.int64)
+    r_mats = right_arr[:, :9].reshape(-1, 3, 3)
+    r_vecs_scaled = right_arr[:, 9:] * (s2_t // (den_r2 * s1_t))
+
+    final_seen: dict[bytes, np.ndarray] = {}
+    for R2, t2 in zip(r2_mats, t2_vecs):
+        mats = R2 @ r_mats
+        vecs = (r_vecs_scaled @ R2.T) + t2
+        for row in _reduce_rows(mats, vecs, B2):
+            final_seen.setdefault(row.tobytes(), row)
+
+    out = []
+    for row in final_seen.values():
+        m = [[Fraction(int(row[3 * i + j]), s2_a) for j in range(3)] for i in range(3)]
+        v = [Fraction(int(row[9 + i]), s2_t) for i in range(3)]
+        out.append((m, v))
+    return out
+
+
 def _build_affine_images_for_ita(
     ita: int,
     hall: str,
@@ -204,44 +320,50 @@ def _build_affine_images_for_ita(
     centering_translations=None,
 ):
     lattice_basis = _translation_lattice_basis(centering_translations)
-    base_ops = [(_identity(), _zero())]
-    base_ops.extend(
-        (_qmat(affine_matrix(symop)), _qvec(affine_vector(symop)))
-        for symop in _euclidean_symops_for_hall(normalizer_data, hall)
-    )
-    base_ops.extend(
-        _invert(
-            (
-                _qmat(_isomorphic_subgroup_transform_matrix(item)),
-                _qvec(_isomorphic_subgroup_origin_shift(item)),
+
+    norm_pool: dict[tuple, tuple] = {}
+    for op in [
+        (_identity(), _zero()),
+        *(
+            (_qmat(affine_matrix(symop)), _qvec(affine_vector(symop)))
+            for symop in _euclidean_symops_for_hall(normalizer_data, hall)
+        ),
+    ]:
+        norm_pool.setdefault(_op_key(op), op)
+    norm_ops = list(norm_pool.values())
+
+    left_pool: dict[tuple, tuple] = {}
+    for op in norm_ops:
+        reduced = _reduce_translation(op, lattice_basis)
+        left_pool.setdefault(_op_key(reduced), reduced)
+    left_norm_ops = list(left_pool.values())
+
+    inv_pool: dict[tuple, tuple] = {}
+    for op in [
+        (_identity(), _zero()),
+        *(
+            _invert(
+                (
+                    _qmat(_isomorphic_subgroup_transform_matrix(item)),
+                    _qvec(_isomorphic_subgroup_origin_shift(item)),
+                )
             )
-        )
-        for item in isomorphic_subgroups_data[str(int(ita))]["items"]
-    )
+            for item in isomorphic_subgroups_data[str(int(ita))]["items"]
+        ),
+    ]:
+        inv_pool.setdefault(_op_key(op), op)
 
-    # The pool keeps exact representatives: a lattice translation of G applied
-    # before a cell-enlarging inverse embedding is not one after it, so pool
-    # elements must not be reduced before they are multiplied.
-    pool: dict[tuple, tuple] = {}
-    for op in base_ops:
-        pool.setdefault(_op_key(op), op)
-    pool_ops = list(pool.values())
+    shifted_embeddings = []
+    for P_inv, y0 in inv_pool.values():
+        for shift in integer_preimage_shifts(P_inv, lattice_basis):
+            shifted_embeddings.append((P_inv, [y0[i] + shift[i] for i in range(3)]))
 
-    # Images differing by a lattice translation of G (centring included)
-    # applied last are the same image; reduce every result, then deduplicate.
-    dedup: dict[tuple, tuple] = {}
-    for op in pool_ops:
-        op = _reduce_translation(op, lattice_basis)
-        dedup.setdefault(_op_key(op), op)
-    for op1 in pool_ops:
-        for op2 in pool_ops:
-            op = _reduce_translation(_compose(op2, op1), lattice_basis)
-            dedup.setdefault(_op_key(op), op)
+    images = _enumerate_double_coset_images(norm_ops, left_norm_ops, shifted_embeddings, lattice_basis)
 
     return {
         "it_number": int(ita),
         "hall": hall,
-        "affine_images": [_serialize_op(op) for op in dedup.values()],
+        "affine_images": [_serialize_op(op) for op in images],
     }
 
 

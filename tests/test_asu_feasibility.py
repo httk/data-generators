@@ -242,6 +242,7 @@ def test_dependent_coordinates_need_only_the_independent_degrees_of_freedom():
     from data_generators.asu_branch_feasibility import (
         build_first_orbit_parameterization,
         build_full_coord_from_wyckoff,
+        coord_hits_direct_space_asu_mod_lattice,
     )
 
     assert len(build_first_orbit_parameterization('x,y,-x-y')['forms']) == 2
@@ -251,5 +252,25 @@ def test_dependent_coordinates_need_only_the_independent_degrees_of_freedom():
     )
     with pytest.raises(ValueError, match='Expected 2 dof values'):
         build_full_coord_from_wyckoff('x,y,-x-y', ['1/5', '1/3', '1/7'])
-    # Proportional forms keep their single parameter.
+    # Proportional forms keep their single parameter, including non-unit leading coefficients.
     assert build_full_coord_from_wyckoff('x,2x,1/4', ['3/8']).tolist() == pytest.approx([3 / 8, 3 / 4, 1 / 4])
+    assert build_full_coord_from_wyckoff('2x,x,1/4', ['3/4']).tolist() == pytest.approx([1 / 2, 3 / 4, 1 / 4])
+    assert build_full_coord_from_wyckoff('-2x,-x,0', ['3/5']).tolist() == pytest.approx(
+        build_full_coord_from_wyckoff('-2x,-x,0', ['8/5']).tolist()
+    )
+
+    shifted_asu = {
+        'shape_only_cuts': [],
+        'cuts': [
+            cut([1, 0, 0], Fraction(-3, 2)),
+            cut([-1, 0, 0], 2),
+            cut([0, 1, 0]),
+            cut([0, -1, 0], 1),
+            cut([0, 0, 1]),
+            cut([0, 0, -1], 1),
+        ],
+    }
+    pt_hit = build_full_coord_from_wyckoff('x,0,0', ['3/4'])
+    pt_miss = build_full_coord_from_wyckoff('x,0,0', ['1/4'])
+    assert coord_hits_direct_space_asu_mod_lattice(pt_hit, shifted_asu, tol=0)
+    assert not coord_hits_direct_space_asu_mod_lattice(pt_miss, shifted_asu, tol=0)

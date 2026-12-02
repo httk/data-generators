@@ -543,15 +543,18 @@ entry label (ITB A1.4.2.7) instead of one per Hall setting, for lookup by
 - Collection `pointgroups`: as in `symmetry_basics`.
 
 The record of a primary label is the `symmetry_basics` record of its Hall
-setting. The three space group 68 Hall settings with two labels (origin choice
-1, `68:1`/`68:1ba-c`, `68:1cab`/`68:1-cba`, `68:1bca`/`68:1a-cb`) have a second
-record for the alias label, which differs in the fields that depend on the
-label: `setting_it_nc`, `it_coordinate_system_code`, `setting_plaintext`,
-`hm_entry`, `hm_entry_markup`, the Wyckoff letters in `wyckoff` and
-`wyckoff_sets` (the positions are the same), and `setting_alias_wyckoff_letters`.
-In every record that field lists the other label of the Hall setting, with the
-record's own letter of each position (`letter`) and its letter under the other
-label (`alias_letter`). The symmetry operations, symbols and all other fields
+setting, except on the three space group 68 Hall settings with two labels
+(origin choice 1, `68:1`/`68:1ba-c`, `68:1cab`/`68:1-cba`,
+`68:1bca`/`68:1a-cb`). Those settings have a second record for the alias label;
+both records restrict `hm_short_aliases`, `hm_full_aliases` and
+`hm_extended_aliases` (and their `_markup` lists) to their own label's
+pre-e-glide symbols, and the alias record also differs in `setting_it_nc`,
+`it_coordinate_system_code`, `setting_plaintext`, `hm_entry`,
+`hm_entry_markup`, the Wyckoff letters in `wyckoff` and `wyckoff_sets` (the
+positions are the same), and `setting_alias_wyckoff_letters`. In every record
+that field lists the other label of the Hall setting, with the record's own
+letter of each position (`letter`) and its letter under the other label
+(`alias_letter`). The symmetry operations, modern symbols and all other fields
 are those of the Hall setting.
 
 Indices, all into `spacegroups_per_hm_entry`:
@@ -938,13 +941,13 @@ Per-setting transformation data, one record per Hermann-Mauguin entry label.
 
 - Collection `transformations_per_hm_entry`: 530 records. The three space
   group 68 alias labels have their own conventional `hall_to_it_std_transform`,
-  and the Wyckoff letters of the row's own setting are those of its label (from
-  `setting_alias_wyckoff_letters` in `symmetry_basics`): the parent letters of the
-  `baernighausen` transforms and the parent and child letters of the
-  `isomorphic_subgroups`. The child letters of a `baernighausen` transform belong
-  to the target, which is named by its Hall entry, and are those of that entry's
-  `symmetry_basics` record (its primary label). The other sections are the same
-  in both rows of a Hall setting.
+  and their `isomorphic_subgroups` and `baernighausen` sections are transported
+  through that setting transform and partitioned against their own label's
+  Wyckoff table (parent and child positions for `isomorphic_subgroups`; parent
+  positions for `baernighausen`). The child letters of a `baernighausen`
+  transform belong to the target, which is named by its Hall entry, and are
+  those of that entry's `symmetry_basics` record (its primary label). The other
+  sections are the same in both rows of a Hall setting.
 - Index `index_hm_entry_to_transformations_per_hm_entry`.
 
 Record fields:
@@ -1028,34 +1031,33 @@ and `affine_images`, a list of records with an `affine_transformation`
 (`matrix` and `vector`, acting as x′ = matrix·x + vector in the standard
 basis) each.
 
-The images of one space group are built from a pool: the identity, the
-operations of the generic-metric Euclidean normalizer of the reference setting
-(the list published as `euclidean_normalizer` in `transformations_hm_entry`,
-with its translations in [0, 1) and centring translates as separate
-operations) and the exact inverses (P⁻¹, −P⁻¹p) of the transformations (P, p)
-of `isomorphic_subgroups_std`. Listed are every pool element and every product
-X₂X₁ of two pool elements (X₁ acts first).
+The images of one space group are the Euclidean-normalizer double-coset images
+X ≡ n₂ ∘ Y₀ ∘ (I, u) ∘ n₁ (mod T_G) over all transformations (P₀, p₀) of
+`isomorphic_subgroups_std` (indices 1 to 9, plus the identity), where
+Y₀ = (P₀⁻¹, −P₀⁻¹p₀), n₁ and n₂ run over the generic-metric discrete
+Euclidean normalizer operations of the reference setting (the list published
+as `euclidean_normalizer` in `transformations_hm_entry`, with translations in
+[0, 1) and centring translates as separate operations), and u ∈ ℤ³ runs over
+one integer lattice translation per coset of (P₀⁻¹ℤ³ + T_G) / T_G.
 
 Two images that differ by a translation of G applied last give the same image
 subgroup. The translation of every listed image is therefore reduced modulo
-the full translation lattice of G, centring translations included, and the
-list has no two entries that are equal after that reduction. Only results are
-reduced; the pool elements enter the products exactly as described above. A
-lattice translation c applied *before* a cell-enlarging inverse embedding is
-not a lattice translation after it: (P⁻¹, P⁻¹c) is the inverse embedding of
-the subgroup conjugated by c, a different image, and it is listed (for C2
-with the b axis tripled, P⁻¹ occurs with the shifts 0 and (0, 2/3, 0)). What
-the pool does not contain is not listed: conjugates of an embedded subgroup by
-integer lattice translations of G, and products of three or more pool
-elements. Inverse subgroup embeddings have non-integer determinants, so not
-every image is a symmetry or normalizer operation of the same cell.
+the full translation lattice T_G of G, centring translations included, and the
+list has no two entries that are equal after that reduction. Both centring
+translations c (in n₁) and integer translations u ∈ ℤ³ applied *before* a
+cell-enlarging inverse embedding Y₀ produce distinct cosets modulo T_G: for C2
+with the b axis tripled, P⁻¹ occurs with the shifts 0, (0, 1/3, 0) (from
+u = (0, 1, 0)) and (0, 2/3, 0) (from c = (1/2, 1/2, 0)), plus their normalizer
+translates. Two proper inverse embeddings Y₂Y₁ are not multiplied, so the set
+is closed under left and right multiplication by the Euclidean normalizer
+while staying strictly within the index-1..9 classes of
+`isomorphic_subgroups_std`. Inverse subgroup embeddings have non-integer
+determinants, so not every image is a symmetry or normalizer operation of the
+same cell.
 
-Size is a known limitation. The number of images grows with the square of the
-pool size, and the pool is largest where the isomorphic-subgroup table is
-largest: P1 and P-1 have more than 220,000 images each, about two thirds of
-the whole table, while no other space group has more than about 11,000. That
-is why the triclinic images are in a file of their own; a consumer that does
-not handle IT numbers 1 and 2 never needs to read it.
+The two triclinic groups have the largest sublattice tables (59,264 images for
+P-1 and 7,408 for P1) and are published in a file of their own so that a
+consumer that does not handle IT numbers 1 and 2 never needs to read it.
 
 ### Canonical and composed datasets
 
@@ -1124,7 +1126,7 @@ from this repository alone.
 
 | File | Content | Derived from |
 | --- | --- | --- |
-| `symbols_source.json` | One row per tabulated setting (527 rows): the `n:c` setting code, the Hermann-Mauguin entry label of the setting (with alias labels), its short, full and extended Hermann-Mauguin symbols, the corresponding symbols of the standard setting, the pre-e-glide extended symbol where there is one, and a flag on rows whose symbols were inferred rather than read from the table. | Volume A, table 1.5.4.4 (space-group symbols for various settings), joined with the entry labels of Volume B, table A1.4.2.7 |
+| `symbols_source.json` | One row per tabulated setting (527 rows): the `n:c` setting code, the Hermann-Mauguin entry label of the setting (with alias labels), its short, full and extended Hermann-Mauguin symbols, the corresponding symbols of the standard setting, the pre-e-glide short, full and extended symbols where there are any (including per-alias lists on space group 68), and a flag on rows whose symbols were inferred rather than read from the table. | Volume A, table 1.5.4.4 (space-group symbols for various settings), joined with the entry labels of Volume B, table A1.4.2.7 |
 | `hall_aliases.json` | 54 pairs of Hall symbols that denote the same setting: the spelling in Volume B table A1.4.2.7 against an older Hall-symbol listing. | Volume B, table A1.4.2.7, compared with an older Hall-symbol table |
 | `baernighausen_IT_editorial_choices.json` | For 539 (supergroup, subgroup, index) relations, the transformation (P, p) to publish, given explicitly: the one that agrees with the transformation printed in the International Tables subgroup listings. Every hint is verified by the generator as a valid embedding before it is used; relations without an entry get the generator's own default choice. | Comparison of generator output with the maximal-subgroup and Wyckoff-splitting listings of the International Tables |
 

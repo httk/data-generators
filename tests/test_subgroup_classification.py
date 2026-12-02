@@ -17,6 +17,27 @@ def test_translation_and_point_group_losses():
     assert bh._subgroup_classification(2, 1, 1, 1, [[2, 0, 0], [0, 1, 0], [0, 0, 1]]) == (None, None)
     assert bh._subgroup_classification(2, 2, 2, 1, IDENTITY) == ('k', 'loss_of_centering_translation')
     assert bh._subgroup_classification(2, 2, 1, 1, IDENTITY) == (None, None)
+    # A non-integral P of unit determinant (e.g. hexagonal -> rhombohedral cell) does not keep the cell.
+    non_integral_det1 = [[F(2, 3), F(-1, 3), F(-1, 3)], [F(1, 3), F(1, 3), F(-2, 3)], [F(1), F(1), F(1)]]
+    assert bh._subgroup_classification(3, 3, 3, 1, non_integral_det1) == ('k', 'enlarged_unit_cell')
+
+
+def test_hall_k_subtype_uses_the_hall_cell_centring():
+    import data_generators.baernighausen_hall as bnh
+
+    old = bnh._SG_DATA
+    bnh._SG_DATA = {
+        'r_3': {'it_number': 146},
+        'p_3*': {'it_number': 146},
+        'p_3': {'it_number': 143},
+    }
+    try:
+        (hex_rec,) = bnh.baernighausen_step_hall('r_3', 'p_3', indices={3})
+        (rhomb_rec,) = bnh.baernighausen_step_hall('p_3*', 'p_3', indices={3})
+        assert (hex_rec['subgroup_type'], hex_rec['k_subtype']) == ('k', 'loss_of_centering_translation')
+        assert (rhomb_rec['subgroup_type'], rhomb_rec['k_subtype']) == ('k', 'enlarged_unit_cell')
+    finally:
+        bnh._SG_DATA = old
 
 
 def test_exact_subgroup_check_does_not_round_origins_or_ignore_lattice():

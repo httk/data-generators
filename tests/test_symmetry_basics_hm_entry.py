@@ -23,6 +23,12 @@ LABEL_FIELDS = {
     "setting_plaintext",
     "hm_entry",
     "hm_entry_markup",
+    "hm_short_aliases",
+    "hm_short_aliases_markup",
+    "hm_full_aliases",
+    "hm_full_aliases_markup",
+    "hm_extended_aliases",
+    "hm_extended_aliases_markup",
     "wyckoff",
     "wyckoff_sets",
     "setting_alias_wyckoff_letters",
@@ -70,9 +76,28 @@ def test_one_record_per_label_and_the_indices(basics, collections):
 def test_primary_records_are_the_hall_records_without_the_label_alias_lists(basics, collections):
     records = collections["spacegroups_per_hm_entry"]
     by_hall = collections["index_hall_entry_to_spacegroups_per_hm_entry"]
+    symbol_alias_fields = {
+        "hm_short_aliases",
+        "hm_short_aliases_markup",
+        "hm_full_aliases",
+        "hm_full_aliases_markup",
+        "hm_extended_aliases",
+        "hm_extended_aliases_markup",
+    }
     for hall_record in basics["data"]["spacegroups"]:
         expected = {k: v for k, v in hall_record.items() if k not in ("hm_entry_aliases", "setting_it_nc_aliases")}
-        assert records[by_hall[hall_record["hall_entry"]]] == expected
+        primary = records[by_hall[hall_record["hall_entry"]]]
+        if not hall_record.get("hm_entry_aliases"):
+            assert primary == expected
+            continue
+        assert {k: v for k, v in primary.items() if k not in symbol_alias_fields} == {
+            k: v for k, v in expected.items() if k not in symbol_alias_fields
+        }
+        old_short = hall_record["hm_entry"].split(":", 1)[0].strip()
+        assert primary["hm_short_aliases"] == [old_short]
+        assert len(primary["hm_full_aliases"]) == 1
+        assert len(primary["hm_extended_aliases"]) == 1
+        assert primary["hm_extended_aliases"][0].splitlines()[0] == old_short
 
 
 def test_alias_records_have_the_setting_fields_and_wyckoff_data_of_their_label(basics, collections):
@@ -96,6 +121,14 @@ def test_alias_records_have_the_setting_fields_and_wyckoff_data_of_their_label(b
         assert record["it_coordinate_system_code"] == code
         assert record["setting_plaintext"] == f"origin choice 1, {code[1:]}"
         assert record["hm_entry"] in primary_aliases(basics, hall)
+        old_short = record["hm_entry"].split(":", 1)[0].strip()
+        assert record["hm_short_aliases"] == [old_short]
+        assert len(record["hm_full_aliases"]) == 1
+        assert len(record["hm_extended_aliases"]) == 1
+        assert record["hm_extended_aliases"][0].splitlines()[0] == old_short
+        hall_record = next(item for item in basics["data"]["spacegroups"] if item["hall_entry"] == hall)
+        for field in ("hm_short_aliases", "hm_full_aliases", "hm_extended_aliases"):
+            assert primary[field] + record[field] == hall_record[field]
         (back,) = record["setting_alias_wyckoff_letters"]
         assert (back["setting_it_nc"], back["hm_entry"]) == (primary["setting_it_nc"], primary["hm_entry"])
         forward = {
