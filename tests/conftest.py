@@ -2,6 +2,7 @@
 
 * Subprocesses started by tests (``python -m data_generators...``) do not see
   pytest's ``pythonpath`` setting, so ``src`` is exported through ``PYTHONPATH``.
+* ``data_generators`` is imported first so that cctbx is loaded before numpy.
 * The generated files under ``data/`` and ``build-data/`` are not tracked in
   git. A test that needs one is skipped, with the missing path as the reason,
   when the data has not been built, instead of failing with a traceback.
@@ -15,6 +16,9 @@ import os
 from pathlib import Path
 
 import pytest
+
+# Loads cctbx before any test module imports numpy (see data_generators/__init__.py).
+import data_generators  # noqa: F401,E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"

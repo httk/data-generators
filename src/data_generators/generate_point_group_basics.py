@@ -8,8 +8,9 @@ Data sources:
   - cctbx (sgtbx): symmetry operations, crystal system, Laue class
   - spgrep: irreducible representations (character tables)
 
-Note: cctbx and spgrep segfault when imported together, so cctbx is run
-in a subprocess and its output is passed to the main process via JSON.
+Note: cctbx crashes when it is loaded after numpy, which spgrep imports.  The
+package loads cctbx first (see ``data_generators/__init__.py``); the cctbx
+extraction still runs in a subprocess and passes its output as JSON.
 
 Keys in point_group_basics.json are the Hermann-Mauguin point group symbols
 as returned by cctbx (e.g. '1', '-1', '2/m', '4mm', 'm-3m').

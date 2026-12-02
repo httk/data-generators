@@ -49,8 +49,6 @@ Output shape::
     }
 """
 
-# cctbx must be imported before numpy; this intentional order conflicts with isort.
-# ruff: noqa: I001
 from __future__ import annotations
 
 import argparse
@@ -61,7 +59,7 @@ from collections.abc import Sequence
 from fractions import Fraction
 from pathlib import Path
 
-from cctbx import sgtbx  # must be imported before numpy
+from cctbx import sgtbx
 
 import numpy as np
 

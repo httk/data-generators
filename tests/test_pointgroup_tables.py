@@ -17,10 +17,6 @@ import sys
 from fractions import Fraction
 from pathlib import Path
 
-# cctbx must be loaded before numpy in any process that uses both (other test
-# modules of this suite import cctbx), otherwise the interpreter segfaults.
-from cctbx import sgtbx  # noqa: F401
-
 import numpy as np
 import pytest
 
@@ -728,8 +724,8 @@ def test_projected_polynomials_span_the_declared_representations(pointgroups):
 
 _INVARIANCE_SCRIPT = r'''
 import json, random
+import data_generators.generate_point_group_basics as g  # loads cctbx before numpy
 import numpy as np
-import data_generators.generate_point_group_basics as g
 
 cctbx = g._extract_cctbx_data({hm: sg for hm, sg, _, _ in g._PG_TABLE})
 original = g.spgrep.get_crystallographic_pointgroup_irreps_from_symmetry

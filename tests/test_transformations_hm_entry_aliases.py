@@ -1,10 +1,6 @@
 """Alias H-M rows transport transforms and Wyckoff splittings through their own setting."""
 
-# cctbx must be imported before numpy; the generator module imports both.
-# ruff: noqa: I001
 from fractions import Fraction
-
-from cctbx import sgtbx  # noqa: F401
 
 import pytest
 
@@ -38,8 +34,7 @@ SG68_ALIAS_PAIRS = (
 
 def _splitting_multiset(record: dict) -> dict[str, list[str]]:
     return {
-        group["parent"]: sorted(split["letter"] for split in group["splits"])
-        for group in record["wyckoff_splitting"]
+        group["parent"]: sorted(split["letter"] for split in group["splits"]) for group in record["wyckoff_splitting"]
     }
 
 
@@ -65,13 +60,21 @@ def test_alias_row_matches_direct_transport_from_standard_setting(hall_key, _pri
         std_iso = [
             (
                 1,
-                [[Fraction(1), Fraction(0), Fraction(0)], [Fraction(0), Fraction(1), Fraction(0)], [Fraction(0), Fraction(0), Fraction(1)]],
+                [
+                    [Fraction(1), Fraction(0), Fraction(0)],
+                    [Fraction(0), Fraction(1), Fraction(0)],
+                    [Fraction(0), Fraction(0), Fraction(1)],
+                ],
                 [Fraction(0), Fraction(0), Fraction(0)],
                 False,
             ),
             (
                 3,
-                [[Fraction(3), Fraction(0), Fraction(0)], [Fraction(0), Fraction(1), Fraction(0)], [Fraction(0), Fraction(0), Fraction(1)]],
+                [
+                    [Fraction(3), Fraction(0), Fraction(0)],
+                    [Fraction(0), Fraction(1), Fraction(0)],
+                    [Fraction(0), Fraction(0), Fraction(1)],
+                ],
                 [Fraction(0), Fraction(0), Fraction(0)],
                 True,
             ),

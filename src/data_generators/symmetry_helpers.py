@@ -2,7 +2,7 @@
 
 These small helpers operate on cctbx space-group objects and rotation types but
 do not import cctbx themselves, so they are cheap to share across the generator
-modules without affecting the cctbx-before-numpy import ordering.
+modules.
 """
 
 from __future__ import annotations

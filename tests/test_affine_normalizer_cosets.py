@@ -1,6 +1,6 @@
 from fractions import Fraction
 
-from cctbx import sgtbx  # noqa: F401 - initialize native libraries before numpy
+from cctbx import sgtbx
 
 import numpy as np
 import pytest

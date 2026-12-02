@@ -149,7 +149,7 @@ from math import gcd
 from pathlib import Path
 from typing import Any
 
-from cctbx import sgtbx  # must be imported before numpy
+from cctbx import sgtbx
 
 import numpy as np
 
