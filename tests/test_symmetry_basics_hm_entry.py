@@ -13,8 +13,8 @@ from data_generators.generate_basics_hall import (
     wyckoff_sets_for_sg,
 )
 from data_generators.generate_symmetry_basics_hm_entry import (
-    _restrict_label_symbol_aliases,
     build_collections,
+    label_records,
 )
 from data_generators.setting_conventions import wyckoff_letter_map
 
@@ -24,12 +24,12 @@ LABEL_FIELDS = {
     "setting_plaintext",
     "hm_entry",
     "hm_entry_markup",
-    "hm_short_aliases",
-    "hm_short_aliases_markup",
-    "hm_full_aliases",
-    "hm_full_aliases_markup",
-    "hm_extended_aliases",
-    "hm_extended_aliases_markup",
+    "hm_short_old",
+    "hm_short_old_markup",
+    "hm_full_old",
+    "hm_full_old_markup",
+    "hm_extended_old",
+    "hm_extended_old_markup",
     "wyckoff",
     "wyckoff_sets",
     "setting_alias_wyckoff_letters",
@@ -74,31 +74,21 @@ def test_one_record_per_label_and_the_indices(basics, collections):
     assert collections["pointgroups"] == basics["data"]["pointgroups"]
 
 
+HALL_ONLY_FIELDS = {
+    "hm_entry_aliases",
+    "setting_it_nc_aliases",
+    *(f"hm_{kind}_old_aliases{suffix}" for kind in ("short", "full", "extended") for suffix in ("", "_markup")),
+}
+
+
 def test_primary_records_are_the_hall_records_without_the_label_alias_lists(basics, collections):
     records = collections["spacegroups_per_hm_entry"]
     by_hall = collections["index_hall_entry_to_spacegroups_per_hm_entry"]
-    symbol_alias_fields = {
-        "hm_short_aliases",
-        "hm_short_aliases_markup",
-        "hm_full_aliases",
-        "hm_full_aliases_markup",
-        "hm_extended_aliases",
-        "hm_extended_aliases_markup",
-    }
     for hall_record in basics["data"]["spacegroups"]:
-        expected = {k: v for k, v in hall_record.items() if k not in ("hm_entry_aliases", "setting_it_nc_aliases")}
         primary = records[by_hall[hall_record["hall_entry"]]]
-        if not hall_record.get("hm_entry_aliases"):
-            assert primary == expected
-            continue
-        assert {k: v for k, v in primary.items() if k not in symbol_alias_fields} == {
-            k: v for k, v in expected.items() if k not in symbol_alias_fields
-        }
-        old_short = hall_record["hm_entry"].split(":", 1)[0].strip()
-        assert primary["hm_short_aliases"] == [old_short]
-        assert len(primary["hm_full_aliases"]) == 1
-        assert len(primary["hm_extended_aliases"]) == 1
-        assert primary["hm_extended_aliases"][0].splitlines()[0] == old_short
+        assert primary == {k: v for k, v in hall_record.items() if k not in HALL_ONLY_FIELDS}
+        if "hm_short_old" in primary:
+            assert primary["hm_short_old"] == primary["hm_entry"].split(":", 1)[0].strip()
 
 
 def test_alias_records_have_the_setting_fields_and_wyckoff_data_of_their_label(basics, collections):
@@ -123,13 +113,12 @@ def test_alias_records_have_the_setting_fields_and_wyckoff_data_of_their_label(b
         assert record["setting_plaintext"] == f"origin choice 1, {code[1:]}"
         assert record["hm_entry"] in primary_aliases(basics, hall)
         old_short = record["hm_entry"].split(":", 1)[0].strip()
-        assert record["hm_short_aliases"] == [old_short]
-        assert len(record["hm_full_aliases"]) == 1
-        assert len(record["hm_extended_aliases"]) == 1
-        assert record["hm_extended_aliases"][0].splitlines()[0] == old_short
+        assert record["hm_short_old"] == old_short
+        assert record["hm_extended_old"].splitlines()[0].strip() == old_short
         hall_record = next(item for item in basics["data"]["spacegroups"] if item["hall_entry"] == hall)
-        for field in ("hm_short_aliases", "hm_full_aliases", "hm_extended_aliases"):
-            assert primary[field] + record[field] == hall_record[field]
+        for kind in ("short", "full", "extended"):
+            for suffix in ("", "_markup"):
+                assert [record[f"hm_{kind}_old{suffix}"]] == hall_record[f"hm_{kind}_old_aliases{suffix}"]
         (back,) = record["setting_alias_wyckoff_letters"]
         assert (back["setting_it_nc"], back["hm_entry"]) == (primary["setting_it_nc"], primary["hm_entry"])
         forward = {
@@ -143,33 +132,55 @@ def primary_aliases(basics, hall):
     return record.get("hm_entry_aliases", [])
 
 
-def _shared_hall_symbols():
-    symbols = {
-        "hm_short_aliases": ["C c c a", "C c c b"],
-        "hm_full_aliases": ["C 2/c 2/c 2/a", "C 2/c 2/c 2/b"],
-        "hm_extended_aliases": ["C c c a\n n n b", "C c c b\n n n a"],
+def _shared_hall_record():
+    """A minimal Hall record of C c c a:1 / C c c b:1 with the old symbols of both labels."""
+    record = {
+        "hall_entry": "c_2_2_-1ac",
+        "it_number": 68,
+        "crystal_system": "orthorhombic",
+        "setting_it_nc": "68:1",
+        "hm_entry": "C c c a:1",
+        "hm_entry_aliases": ["C c c b:1"],
+        "setting_it_nc_aliases": ["68:1ba-c"],
+        "setting_alias_wyckoff_letters": [
+            {
+                "setting_it_nc": "68:1ba-c",
+                "hm_entry": "C c c b:1",
+                "transform_convention": "ita_origin_shift_and_axis_permutation",
+                "letters": [
+                    {"letter": "d", "alias_letter": "c"},
+                    {"letter": "c", "alias_letter": "d"},
+                    {"letter": "a", "alias_letter": "a"},
+                ],
+            }
+        ],
+        "wyckoff": [{"letter": "d"}, {"letter": "c"}, {"letter": "a"}],
     }
-    for field, values in list(symbols.items()):
-        symbols[f"{field}_markup"] = [{"unicode": value} for value in values]
-    return symbols
+    for kind, own, other in (
+        ("short", "C c c a", "C c c b"),
+        ("full", "C 2/c 2/c 2/a", "C 2/c 2/c 2/b"),
+        ("extended", "C c c a\n n n b", "C c c b\n n n a"),
+    ):
+        record[f"hm_{kind}_old"] = own
+        record[f"hm_{kind}_old_markup"] = {"unicode": own}
+        record[f"hm_{kind}_old_aliases"] = [other]
+        record[f"hm_{kind}_old_aliases_markup"] = [{"unicode": other}]
+    return record
 
 
-def test_each_label_keeps_only_its_own_old_symbols():
-    for hm_entry, index in (("C c c a:1", 0), ("C c c b:1", 1)):
-        record = _shared_hall_symbols()
-        _restrict_label_symbol_aliases(record, hm_entry)
-        assert record == {field: [values[index]] for field, values in _shared_hall_symbols().items()}
+def test_each_label_record_has_its_own_old_symbols():
+    primary, alias = label_records(_shared_hall_record())
+    assert (primary["hm_short_old"], alias["hm_short_old"]) == ("C c c a", "C c c b")
+    assert (primary["hm_full_old"], alias["hm_full_old"]) == ("C 2/c 2/c 2/a", "C 2/c 2/c 2/b")
+    assert alias["hm_extended_old"] == "C c c b\n n n a"
+    assert alias["hm_extended_old_markup"] == {"unicode": "C c c b\n n n a"}
+    for record in (primary, alias):
+        assert not [key for key in record if "_old_aliases" in key or key.endswith("_entry_aliases")]
 
 
-@pytest.mark.parametrize(
-    ("field", "value"),
-    [
-        ("hm_short_aliases", ["C c c a", "C c c e"]),
-        ("hm_full_aliases", ["C 2/c 2/c 2/a"]),
-        ("hm_extended_aliases_markup", None),
-    ],
-)
-def test_a_label_without_its_own_old_symbols_fails(field, value):
-    record = {**_shared_hall_symbols(), field: value}
+@pytest.mark.parametrize("field", ["hm_full_old_aliases", "hm_extended_old_aliases_markup"])
+def test_a_shared_hall_record_without_the_alias_old_symbols_fails(field):
+    record = _shared_hall_record()
+    del record[field]
     with pytest.raises(ValueError):
-        _restrict_label_symbol_aliases(record, "C c c b:1")
+        label_records(record)

@@ -452,8 +452,6 @@ SPACEGROUP: Schema = obj(
     {
         "hall_aliases": arr(NONEMPTY, min_items=1),
         "hall_aliases_markup": arr(MARKUP, min_items=1),
-        "hm_extended_aliases": arr(NONEMPTY, min_items=1),
-        "hm_extended_aliases_markup": arr(MARKUP, min_items=1),
         "setting_it_nc_aliases": arr(NONEMPTY, min_items=1),
         "setting_alias_wyckoff_letters": arr(
             obj(
@@ -467,10 +465,18 @@ SPACEGROUP: Schema = obj(
             min_items=1,
         ),
         "hm_entry_aliases": arr(NONEMPTY, min_items=1),
-        "hm_short_aliases": arr(NONEMPTY, min_items=1),
-        "hm_short_aliases_markup": arr(MARKUP, min_items=1),
-        "hm_full_aliases": arr(NONEMPTY, min_items=1),
-        "hm_full_aliases_markup": arr(MARKUP, min_items=1),
+        "hm_short_old": NONEMPTY,
+        "hm_short_old_markup": MARKUP,
+        "hm_short_old_aliases": arr(NONEMPTY, min_items=1),
+        "hm_short_old_aliases_markup": arr(MARKUP, min_items=1),
+        "hm_full_old": NONEMPTY,
+        "hm_full_old_markup": MARKUP,
+        "hm_full_old_aliases": arr(NONEMPTY, min_items=1),
+        "hm_full_old_aliases_markup": arr(MARKUP, min_items=1),
+        "hm_extended_old": NONEMPTY,
+        "hm_extended_old_markup": MARKUP,
+        "hm_extended_old_aliases": arr(NONEMPTY, min_items=1),
+        "hm_extended_old_aliases_markup": arr(MARKUP, min_items=1),
     },
 )
 
@@ -687,7 +693,11 @@ declare_counts(
 # One record per H-M entry label: the setting-label alias lists of the Hall
 # record do not apply, every label has its own record.
 SPACEGROUP_PER_HM_ENTRY: Schema = copy.deepcopy(SPACEGROUP)
-for _field in ("hm_entry_aliases", "setting_it_nc_aliases"):
+for _field in (
+    "hm_entry_aliases",
+    "setting_it_nc_aliases",
+    *(f"hm_{_kind}_old_aliases{_suffix}" for _kind in ("short", "full", "extended") for _suffix in ("", "_markup")),
+):
     del SPACEGROUP_PER_HM_ENTRY["properties"][_field]
 
 # collection name -> (record shape, exact number of records)

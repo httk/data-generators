@@ -1018,33 +1018,6 @@ def _hm_entry_markup(text, stack_fractions=True):
     return _triplet_markup(latex_text, unicode_text, html_text)
 
 
-def _unique_alias_triplets(triplets):
-    seen = set()
-    out = []
-    for text, latex, unicode_text, html_text in triplets:
-        key = _canonical_hm_text(text)
-        if not key or key in seen:
-            continue
-        seen.add(key)
-        out.append((str(text).strip(), latex, unicode_text, html_text))
-    return out
-
-
-def _alias_triplets_from_entry(entry, text_key, markup_key):
-    texts = list(entry.get(text_key) or [])
-    if not texts:
-        return []
-    markup_values = list(entry.get(markup_key) or [])
-    out = []
-    for i, text in enumerate(texts):
-        markup = markup_values[i] if i < len(markup_values) and isinstance(markup_values[i], dict) else {}
-        latex = markup.get("latex")
-        unicode_text = markup.get("unicode")
-        html_text = markup.get("html")
-        out.append((text, latex, unicode_text, html_text))
-    return out
-
-
 # ---------------------------------------------------------------------------
 # HM entry/symbol normalization and LaTeX
 # ---------------------------------------------------------------------------
@@ -1102,17 +1075,6 @@ def _hm_text_first_line_ascii(text, apply_e_glide_rename=True):
                 apply_e_glide_rename=apply_e_glide_rename,
             )
     return ""
-
-
-def _canonical_hm_text(text):
-    normalized_lines = []
-    for raw_line in str(text).splitlines():
-        if not raw_line.strip():
-            continue
-        indent = re.match(r"\s*", raw_line).group(0)
-        content = re.sub(r"\s+", " ", raw_line[len(indent) :].strip())
-        normalized_lines.append(indent + content)
-    return "\n".join(normalized_lines).strip()
 
 
 def _cctbx_short_hm_ascii(sgi):
@@ -3360,74 +3322,37 @@ def main():
             stack_fractions=crystal_system in {"monoclinic", "orthorhombic"},
         )
 
+    # The pre-e-glide (pre-2002) symbols of the 33 e-glide settings: the old
+    # symbol of the record's own H-M entry, and, on the three space group 68
+    # settings with two labels, the old symbol of each alias label (parallel to
+    # hm_entry_aliases).
     for hall_key, entry in output.items():
         crystal_system = str(entry.get("crystal_system", "")).strip().lower()
-        full_stack = 3 <= int(entry["it_number"]) <= 74
-        extended_stack = crystal_system == "monoclinic"
-
-        short_alias_triplets = _alias_triplets_from_entry(entry, "hm_short_aliases", "hm_short_aliases_markup")
-        full_alias_triplets = _alias_triplets_from_entry(entry, "hm_full_aliases", "hm_full_aliases_markup")
-        universal_alias_triplets = _alias_triplets_from_entry(
-            entry, "hm_extended_aliases", "hm_extended_aliases_markup"
-        )
-        for tabulated_row in hm_symbols_by_hall.get(hall_key, []):
-            short_alias_triplets.append(_hm_symbol_triplet(tabulated_row["hm_short"], stack_fractions=False))
-            full_alias_triplets.append(_hm_symbol_triplet(tabulated_row["hm_full"], stack_fractions=full_stack))
-            universal_alias_triplets.append(
-                _hm_symbol_triplet(tabulated_row["hm_extended"], stack_fractions=extended_stack)
-            )
-            for old_short in (
-                *([tabulated_row["hm_short_old"]] if tabulated_row.get("hm_short_old") else ()),
-                *tabulated_row.get("hm_short_old_aliases", ()),
-            ):
-                short_alias_triplets.append(_hm_symbol_triplet(old_short, stack_fractions=False))
-            for old_full in (
-                *([tabulated_row["hm_full_old"]] if tabulated_row.get("hm_full_old") else ()),
-                *tabulated_row.get("hm_full_old_aliases", ()),
-            ):
-                full_alias_triplets.append(_hm_symbol_triplet(old_full, stack_fractions=full_stack))
-            for old_extended in (
-                *([tabulated_row["hm_extended_old"]] if tabulated_row.get("hm_extended_old") else ()),
-                *tabulated_row.get("hm_extended_old_aliases", ()),
-            ):
-                universal_alias_triplets.append(_hm_symbol_triplet(old_extended, stack_fractions=extended_stack))
-
-            # The first line of an extended symbol is deliberately not added as
-            # an alias: it is either the short/full symbol itself or, where the
-            # table lists another coset representative first (F -4 3 n for
-            # No. 219, I 4 c c for No. 108), not a symbol of the group at all.
-
-        primary_short = _canonical_hm_text(entry["hm_short"])
-        primary_full = _canonical_hm_text(entry["hm_full"])
-        primary_universal = _canonical_hm_text(entry["hm_extended"])
-
-        short_alias_triplets = [
-            triplet
-            for triplet in _unique_alias_triplets(short_alias_triplets)
-            if _canonical_hm_text(triplet[0]) != primary_short
-        ]
-        full_alias_triplets = [
-            triplet
-            for triplet in _unique_alias_triplets(full_alias_triplets)
-            if _canonical_hm_text(triplet[0]) != primary_full
-        ]
-        universal_alias_triplets = [
-            triplet
-            for triplet in _unique_alias_triplets(universal_alias_triplets)
-            if _canonical_hm_text(triplet[0]) != primary_universal
-        ]
-
-        if short_alias_triplets:
-            entry["hm_short_aliases"] = [t for t, _, _, _ in short_alias_triplets]
-            entry["hm_short_aliases_markup"] = _triplets_markup_list(short_alias_triplets)
-
-        if full_alias_triplets:
-            entry["hm_full_aliases"] = [t for t, _, _, _ in full_alias_triplets]
-            entry["hm_full_aliases_markup"] = _triplets_markup_list(full_alias_triplets)
-
-        if universal_alias_triplets:
-            entry["hm_extended_aliases"] = [t for t, _, _, _ in universal_alias_triplets]
-            entry["hm_extended_aliases_markup"] = _triplets_markup_list(universal_alias_triplets)
+        stacks = {
+            "short": False,
+            "full": 3 <= int(entry["it_number"]) <= 74,
+            "extended": crystal_system == "monoclinic",
+        }
+        tabulated_rows = hm_symbols_by_hall.get(hall_key, [])
+        if len(tabulated_rows) > 1:
+            raise RuntimeError(f"Several symbol-table rows for Hall entry {hall_key!r}")
+        for tabulated_row in tabulated_rows:
+            for kind, stack_fractions in stacks.items():
+                old = tabulated_row.get(f"hm_{kind}_old")
+                if old:
+                    text, latex_text, unicode_text, html_text = _hm_symbol_triplet(old, stack_fractions=stack_fractions)
+                    entry[f"hm_{kind}_old"] = text
+                    entry[f"hm_{kind}_old_markup"] = _triplet_markup(latex_text, unicode_text, html_text)
+                old_aliases = tabulated_row.get(f"hm_{kind}_old_aliases")
+                if old_aliases:
+                    if not old or len(old_aliases) != len(entry.get("hm_entry_aliases", [])):
+                        raise RuntimeError(
+                            f"{hall_key}: hm_{kind}_old_aliases {old_aliases!r} are not parallel to "
+                            f"hm_entry_aliases {entry.get('hm_entry_aliases')!r}"
+                        )
+                    triplets = [_hm_symbol_triplet(value, stack_fractions=stack_fractions) for value in old_aliases]
+                    entry[f"hm_{kind}_old_aliases"] = [triplet[0] for triplet in triplets]
+                    entry[f"hm_{kind}_old_aliases_markup"] = _triplets_markup_list(triplets)
 
     ordered_spacegroup_keys = _ordered_spacegroup_keys(output, entries, hm_symbols_by_ita)
     spacegroups = [output[hall_key] for hall_key in ordered_spacegroup_keys]
@@ -3495,8 +3420,8 @@ def main():
         context=SYMMETRY_BASICS_JSONLD_CONTEXT,
     )
 
-    alias_count = sum(1 for v in output.values() if "hm_short_aliases" in v)
-    print(f"\nWrote {out_path}  ({len(output)} Hall symbol entries, " f"{alias_count} with legacy HM alias fields)")
+    old_count = sum(1 for v in output.values() if "hm_short_old" in v)
+    print(f"\nWrote {out_path}  ({len(output)} Hall symbol entries, {old_count} with pre-e-glide symbols)")
 
 
 if __name__ == "__main__":

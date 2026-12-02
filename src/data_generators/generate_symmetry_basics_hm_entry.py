@@ -21,9 +21,14 @@ that depend on the label:
   letters of the record (``letter``) and under the other label
   (``alias_letter``).
 
-``hm_entry_aliases`` and ``setting_it_nc_aliases`` are dropped: every label
-has a record of its own.  The space-group symbols (short, full, extended)
-are those of the Hall setting and are the same for both labels.
+- the pre-e-glide symbols ``hm_short_old``, ``hm_full_old`` and
+  ``hm_extended_old`` (and their ``_markup``), which are the label's own: the
+  Hall record lists the alias label's in ``hm_*_old_aliases``.
+
+``hm_entry_aliases``, ``setting_it_nc_aliases`` and the ``hm_*_old_aliases``
+lists are dropped: every label has a record of its own.  The current
+space-group symbols (short, full, extended) are those of the Hall setting and
+are the same for both labels.
 
 Output shape::
 
@@ -70,7 +75,14 @@ _GEN_DIR = Path(__file__).resolve().parent
 _ROOT = _GEN_DIR.parents[1]
 _DATA_DIR = _ROOT / "data"
 
-_HALL_ONLY_FIELDS = ("hm_entry_aliases", "setting_it_nc_aliases")
+_OLD_SYMBOL_KINDS = ("short", "full", "extended")
+# The old symbol of a record's own label, and the list of the alias labels' old symbols on a Hall record.
+_OLD_SYMBOL_FIELDS = tuple(f"hm_{kind}_old{suffix}" for kind in _OLD_SYMBOL_KINDS for suffix in ("", "_markup"))
+_HALL_ONLY_FIELDS = (
+    "hm_entry_aliases",
+    "setting_it_nc_aliases",
+    *(field.replace("_old", "_old_aliases", 1) for field in _OLD_SYMBOL_FIELDS),
+)
 
 
 def _setting_code(setting_it_nc: str) -> str:
@@ -89,31 +101,6 @@ def _relabel_wyckoff_sets(wyckoff_sets: list[list[str]], letter_map: dict[str, s
     return sorted(sets, key=lambda group: wyckoff_letter_sort_key(group[-1]), reverse=True)
 
 
-def _restrict_label_symbol_aliases(target: dict, hm_entry: str) -> None:
-    """Restrict the pre-2002 symbol aliases of a shared-Hall record to the label's own old symbols.
-
-    The Hall record lists the old symbols of all its labels in parallel
-    ``hm_{short,full,extended}_aliases`` lists (and their ``_markup`` lists);
-    the label's entry is the one whose short symbol is the label without its
-    setting suffix.  A missing entry or lists of different lengths are errors,
-    since keeping the lists would publish the other label's symbols.
-    """
-    old_short = str(hm_entry).split(":", 1)[0].strip()
-    short_aliases = target.get("hm_short_aliases")
-    if not isinstance(short_aliases, list) or old_short not in short_aliases:
-        raise ValueError(f"{hm_entry!r}: hm_short_aliases {short_aliases!r} do not contain {old_short!r}")
-    index = short_aliases.index(old_short)
-    n_aliases = len(short_aliases)
-    for field in ("hm_short_aliases", "hm_full_aliases", "hm_extended_aliases"):
-        for key in (field, f"{field}_markup"):
-            values = target.get(key)
-            if not isinstance(values, list) or len(values) != n_aliases:
-                raise ValueError(
-                    f"{hm_entry!r}: {key} {values!r} is not parallel to hm_short_aliases {short_aliases!r}"
-                )
-            target[key] = [values[index]]
-
-
 def label_records(record: dict) -> list[dict]:
     """Return the records of every H-M label of the Hall-setting ``record``, primary label first."""
     primary = {key: value for key, value in record.items() if key not in _HALL_ONLY_FIELDS}
@@ -127,6 +114,14 @@ def label_records(record: dict) -> list[dict]:
     if len(aliases) != 1:
         raise ValueError(f"{record['hall_entry']}: more than two labels are not supported")
     (alias,) = aliases
+    for field in _OLD_SYMBOL_FIELDS:
+        alias_field = field.replace("_old", "_old_aliases", 1)
+        if (field in record) != (alias_field in record) or (
+            alias_field in record and (not isinstance(record[alias_field], list) or len(record[alias_field]) != 1)
+        ):
+            raise ValueError(
+                f"{record['hall_entry']}: {alias_field} does not give the old symbol of {alias['hm_entry']!r}"
+            )
 
     crystal_system = str(record["crystal_system"]).strip().lower()
     full_stack = 3 <= int(record["it_number"]) <= 74
@@ -156,6 +151,8 @@ def label_records(record: dict) -> list[dict]:
             value = alias["hm_entry"]
         elif key == "hm_entry_markup":
             value = _hm_entry_markup(alias["hm_entry"], stack_fractions=full_stack)
+        elif key in _OLD_SYMBOL_FIELDS:
+            (value,) = record[key.replace("_old", "_old_aliases", 1)]
         elif key == "wyckoff":
             value = _relabel_wyckoff(value, letter_map)
         elif key == "wyckoff_sets":
@@ -170,8 +167,6 @@ def label_records(record: dict) -> list[dict]:
                 }
             ]
         other[key] = value
-    _restrict_label_symbol_aliases(primary, str(record["hm_entry"]))
-    _restrict_label_symbol_aliases(other, str(alias["hm_entry"]))
     return [primary, other]
 
 

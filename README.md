@@ -280,8 +280,13 @@ Indices, all into `spacegroups`:
   setting.
 - `hm_short`, `hm_full`, `hm_extended` (each with `_markup`): setting-specific
   short, full and extended Hermann-Mauguin symbols.
-- `hm_short_aliases`, `hm_full_aliases`, `hm_extended_aliases` (optional, each
-  with `_markup`): alternate spellings of the corresponding symbol.
+- `hm_short_old`, `hm_full_old`, `hm_extended_old` (optional, each with
+  `_markup`): the symbols of the setting's `hm_entry` before the e-glide
+  notation was introduced, on the 33 settings of groups 39, 41, 64, 67 and 68.
+- `hm_short_old_aliases`, `hm_full_old_aliases`, `hm_extended_old_aliases`
+  (optional, each with `_markup`): the old symbols of the alias labels,
+  parallel to `hm_entry_aliases`, on the three space group 68 settings with
+  two labels (for `68:1`, the old symbols of `C c c b:1`).
 - `hm_short_std`, `hm_full_std` (each with `_markup`): short and full
   Hermann-Mauguin symbols of the reference (IT-standard) setting of the
   space-group type, e.g. `P 21/c` and `P 1 21/c 1` for every setting of
@@ -293,8 +298,8 @@ Indices, all into `spacegroups`:
   `it_coordinate_system_code`. Full symbols of the orthorhombic groups 47-74
   in non-standard settings are derived from the standard full symbol by the
   axis permutation of the setting. Groups 39, 41, 64, 67 and 68 use the
-  e-glide spelling; the symbols used before it was introduced are listed as
-  aliases and in `spacegroup_symbols` (`*_old`).
+  e-glide spelling; the symbols used before it was introduced are the
+  `*_old` fields, here and in `spacegroup_symbols`.
 - `hm_cctbx_universal`: the universal Hermann-Mauguin symbol cctbx uses for
   the setting, with the current (e-glide) spelling; a diagnostic field, not an
   International Tables symbol. The generator checks that cctbx parses each
@@ -539,17 +544,17 @@ entry label (ITB A1.4.2.7) instead of one per Hall setting, for lookup by
 - Collection `spacegroups_per_hm_entry`: 530 records, in the order of
   `spacegroups` with the record of an alias label right after the record of its
   primary label. The fields are those of `spacegroups` without
-  `hm_entry_aliases` and `setting_it_nc_aliases`.
+  `hm_entry_aliases`, `setting_it_nc_aliases` and the `hm_*_old_aliases`
+  lists.
 - Collection `pointgroups`: as in `symmetry_basics`.
 
 The record of a primary label is the `symmetry_basics` record of its Hall
 setting, except on the three space group 68 Hall settings with two labels
 (origin choice 1, `68:1`/`68:1ba-c`, `68:1cab`/`68:1-cba`,
-`68:1bca`/`68:1a-cb`). Those settings have a second record for the alias label;
-both records restrict `hm_short_aliases`, `hm_full_aliases` and
-`hm_extended_aliases` (and their `_markup` lists) to their own label's
-pre-e-glide symbols, and the alias record also differs in `setting_it_nc`,
-`it_coordinate_system_code`, `setting_plaintext`, `hm_entry`,
+`68:1bca`/`68:1a-cb`). Those settings have a second record for the alias
+label, which differs in the old symbols `hm_short_old`, `hm_full_old` and
+`hm_extended_old` (and their `_markup`; the Hall record's `hm_*_old_aliases`),
+`setting_it_nc`, `it_coordinate_system_code`, `setting_plaintext`, `hm_entry`,
 `hm_entry_markup`, the Wyckoff letters in `wyckoff` and `wyckoff_sets` (the
 positions are the same), and `setting_alias_wyckoff_letters`. In every record
 that field lists the other label of the Hall setting, with the record's own
@@ -588,7 +593,8 @@ Compact symbol table transcribed from the International Tables symbol listings
 Record fields: `setting_it_nc`, `hall_entry`, `hall`, `it_number`,
 `hm_entry`, `hm_short`, `hm_full`, `hm_extended`, `inferred`, and optionally
 `hm_entry_aliases`, `setting_it_nc_aliases`, `hm_short_old`, `hm_full_old` and `hm_extended_old` (the
-symbols used before the e-glide notation was introduced). The three space
+symbols of the row's `hm_entry` used before the e-glide notation was
+introduced, as in `symmetry_basics`). The three space
 group 68 settings with alias labels also have `hm_short_old_aliases`,
 `hm_full_old_aliases` and `hm_extended_old_aliases`: the pre-e-glide symbols
 of each alias label, parallel to `hm_entry_aliases` (for `C c c b:1`:
