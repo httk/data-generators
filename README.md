@@ -530,6 +530,45 @@ Point-group class labels, Mulliken symbols and Schoenflies symbols:
   rendered through the shared subscript table above (`C₂ᵥ`, `D₆ₕ`, `Cᵢ`, `Cₛ`,
   `D₂ₔ`, `D₃ₔ`, `Tₔ`), matching the `spacegroups` records (`D₂ₔ¹`).
 
+### `data/symmetry_basics_hm_entry.json.gz`
+
+The data of `symmetry_basics` with one space-group record per Hermann-Mauguin
+entry label (ITB A1.4.2.7) instead of one per Hall setting, for lookup by
+`hm_entry` together with `transformations_hm_entry`.
+
+- Collection `spacegroups_per_hm_entry`: 530 records, in the order of
+  `spacegroups` with the record of an alias label right after the record of its
+  primary label. The fields are those of `spacegroups` without
+  `hm_entry_aliases` and `setting_it_nc_aliases`.
+- Collection `pointgroups`: as in `symmetry_basics`.
+
+The record of a primary label is the `symmetry_basics` record of its Hall
+setting. The three space group 68 Hall settings with two labels (origin choice
+1, `68:1`/`68:1ba-c`, `68:1cab`/`68:1-cba`, `68:1bca`/`68:1a-cb`) have a second
+record for the alias label, which differs in the fields that depend on the
+label: `setting_it_nc`, `it_coordinate_system_code`, `setting_plaintext`,
+`hm_entry`, `hm_entry_markup`, the Wyckoff letters in `wyckoff` and
+`wyckoff_sets` (the positions are the same), and `setting_alias_wyckoff_letters`.
+In every record that field lists the other label of the Hall setting, with the
+record's own letter of each position (`letter`) and its letter under the other
+label (`alias_letter`). The symmetry operations, symbols and all other fields
+are those of the Hall setting.
+
+Indices, all into `spacegroups_per_hm_entry`:
+
+- `index_hm_entry_to_spacegroups_per_hm_entry`: by `hm_entry` (530 keys).
+- `index_setting_it_nc_to_spacegroups_per_hm_entry`: by `setting_it_nc` (530 keys).
+- `index_hall_entry_to_spacegroups_per_hm_entry`: by `hall_entry` (527 keys); a
+  Hall setting with two labels points to the record of its primary label, whose
+  Wyckoff letters are the ones data keyed by Hall entry uses (for example the
+  child letters of the `baernighausen` transforms of `transformations_hm_entry`).
+- `index_it_number_to_std_spacegroups_per_hm_entry` and
+  `index_it_number_to_spglib_default_spacegroups_per_hm_entry`: as the
+  corresponding indices of `symmetry_basics`.
+
+Lookup by symmetry operations (`index_symop_key_to_spacegroups`) stays in
+`symmetry_basics`: the operations do not determine the label.
+
 ### `data/spacegroup_symbols.json.gz`
 
 Compact symbol table transcribed from the International Tables symbol listings
@@ -1023,7 +1062,7 @@ not handle IT numbers 1 and 2 never needs to read it.
 | Role | Published files |
 | --- | --- |
 | Canonical | `symmetry_basics.json.gz`, `spacegroup_symbols.json.gz`, `maximal_subgroup_relations.json.gz`, `affine_normalizer_cosets.json.gz`, `spacegroup_setting_transforms.json.gz`, `baernighausen_std.json.gz`, `backward_lift_criteria_std.json.gz`, `isomorphic_subgroups_std.json.gz`, `continuous_euclidean_normalizer_std.json.gz` |
-| Composed | `transformations_std.json.gz`, `transformations_hm_entry.json.gz`, `same_space_group_affine_images_std.json.gz`, `same_space_group_affine_images_triclinic_std.json.gz` |
+| Composed | `symmetry_basics_hm_entry.json.gz`, `transformations_std.json.gz`, `transformations_hm_entry.json.gz`, `same_space_group_affine_images_std.json.gz`, `same_space_group_affine_images_triclinic_std.json.gz` |
 
 The composed files exist for direct per-setting and per-type lookup without
 matrix arithmetic on the consumer's side. Most of their content repeats or
@@ -1031,6 +1070,9 @@ transports the canonical files: `transformations_std` repeats the four
 standard-setting files and the standard-setting normalizer cosets, and
 `transformations_hm_entry` repeats the setting transforms and normalizer
 cosets and carries the Bärnighausen data transported to every Hall setting.
+`symmetry_basics_hm_entry` repeats `symmetry_basics` with one record per H-M
+entry label, relabelling the Wyckoff positions of the three space group 68
+alias labels with `setting_alias_wyckoff_letters`.
 
 The Hall-setting `isomorphic_subgroups` and `baernighausen` sections are exact
 transports of the standard-setting tables through the published setting

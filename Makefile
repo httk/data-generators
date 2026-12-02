@@ -17,6 +17,7 @@ HTTK_SCHEMA_SOURCES := $(wildcard $(HTTK_SCHEMA_DEFS)/datasets/*.json \
 LEGACY_DATA_STEM := spgpinfo_sitesym_orbits_affine
 JSON_ARTIFACTS := \
 	data/symmetry_basics.json.gz \
+	data/symmetry_basics_hm_entry.json.gz \
 	data/spacegroup_symbols.json.gz \
 	data/maximal_subgroup_relations.json.gz \
 	data/transformations_hm_entry.json.gz \
@@ -123,6 +124,9 @@ $(BUILD_DATA_DIR)/point_group_basics.json.gz: | $(BUILD_DATA_DIR)
 
 data/symmetry_basics.json.gz: src/data_generators/symbols_source.json src/data_generators/hall_aliases.json $(BUILD_DATA_DIR)/point_group_basics.json.gz
 	cd data && $(RUN_MODULE) data_generators.generate_basics_hall --point-group-basics ../$(BUILD_DATA_DIR)/point_group_basics.json.gz
+
+data/symmetry_basics_hm_entry.json.gz: data/symmetry_basics.json.gz
+	cd data && $(RUN_MODULE) data_generators.generate_symmetry_basics_hm_entry --symmetry-basics symmetry_basics.json.gz
 
 data/spacegroup_symbols.json.gz: src/data_generators/symbols_source.json
 	cd data && rm -f symbols.json symbols.json.gz && $(RUN_MODULE) data_generators.generate_symbols

@@ -681,9 +681,16 @@ declare_counts(
     n_distinct_orthogonal_cosets=("distinct", "orthogonal_affine_normalizer_cosets", "coset_id"),
 )
 
+# One record per H-M entry label: the setting-label alias lists of the Hall
+# record do not apply, every label has its own record.
+SPACEGROUP_PER_HM_ENTRY: Schema = copy.deepcopy(SPACEGROUP)
+for _field in ("hm_entry_aliases", "setting_it_nc_aliases"):
+    del SPACEGROUP_PER_HM_ENTRY["properties"][_field]
+
 # collection name -> (record shape, exact number of records)
 COLLECTION_SHAPES: dict[str, tuple[Schema, int]] = {
     "spacegroups": (SPACEGROUP, 527),
+    "spacegroups_per_hm_entry": (SPACEGROUP_PER_HM_ENTRY, 530),
     "pointgroups": (POINTGROUP, 32),
     "spacegroup_symbols": (SPACEGROUP_SYMBOLS, 527),
     "maximal_subgroup_relations": (MAXIMAL_SUBGROUP_RELATIONS, 230),
@@ -762,6 +769,23 @@ INDEX_SPECS: dict[str, IndexSpec] = {
     "index_it_number_to_spglib_default_spacegroups": IndexSpec(
         "spacegroups", "it_number", one_row_per_key_value=True, key_pattern=_IT_KEY
     ),
+    "index_hm_entry_to_spacegroups_per_hm_entry": IndexSpec("spacegroups_per_hm_entry", "hm_entry", bijective=True),
+    "index_setting_it_nc_to_spacegroups_per_hm_entry": IndexSpec(
+        "spacegroups_per_hm_entry", "setting_it_nc", bijective=True
+    ),
+    # A Hall entry with two labels points to the record of its primary label.
+    "index_hall_entry_to_spacegroups_per_hm_entry": IndexSpec(
+        "spacegroups_per_hm_entry", "hall_entry", one_row_per_key_value=True
+    ),
+    "index_it_number_to_std_spacegroups_per_hm_entry": IndexSpec(
+        "spacegroups_per_hm_entry",
+        "it_number",
+        row_filter=lambda row: bool(row.get("is_reference_setting")),
+        key_pattern=_IT_KEY,
+    ),
+    "index_it_number_to_spglib_default_spacegroups_per_hm_entry": IndexSpec(
+        "spacegroups_per_hm_entry", "it_number", one_row_per_key_value=True, key_pattern=_IT_KEY
+    ),
     "index_hall_entry_to_spacegroup_symbols": IndexSpec("spacegroup_symbols", "hall_entry", bijective=True),
     "index_hm_entry_to_spacegroup_symbols": IndexSpec("spacegroup_symbols", "hm_entry", alias_field="hm_entry_aliases"),
     "index_setting_it_nc_to_spacegroup_symbols": IndexSpec(
@@ -826,6 +850,16 @@ DATASET_SHAPES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "index_setting_it_nc_to_spacegroups",
             "index_it_number_to_std_spacegroups",
             "index_it_number_to_spglib_default_spacegroups",
+        ),
+    ),
+    "symmetry_basics_hm_entry": (
+        ("spacegroups_per_hm_entry", "pointgroups"),
+        (
+            "index_hm_entry_to_spacegroups_per_hm_entry",
+            "index_setting_it_nc_to_spacegroups_per_hm_entry",
+            "index_hall_entry_to_spacegroups_per_hm_entry",
+            "index_it_number_to_std_spacegroups_per_hm_entry",
+            "index_it_number_to_spglib_default_spacegroups_per_hm_entry",
         ),
     ),
     "spacegroup_symbols": (

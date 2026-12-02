@@ -1,0 +1,109 @@
+"""symmetry_basics_hm_entry: one space-group record per H-M entry label, derived from symmetry_basics."""
+
+# cctbx must be imported before numpy; the generator modules import both.
+# ruff: noqa: I001
+import json
+
+from cctbx import sgtbx
+
+import pytest
+
+from conftest import load_generated
+from data_generators.generate_basics_hall import (
+    _wyckoff_map_to_list,
+    wyckoff_for_hall,
+    wyckoff_sets_for_sg,
+)
+from data_generators.generate_symmetry_basics_hm_entry import build_collections
+from data_generators.setting_conventions import wyckoff_letter_map
+
+LABEL_FIELDS = {
+    "setting_it_nc",
+    "it_coordinate_system_code",
+    "setting_plaintext",
+    "hm_entry",
+    "hm_entry_markup",
+    "wyckoff",
+    "wyckoff_sets",
+    "setting_alias_wyckoff_letters",
+}
+
+
+@pytest.fixture(scope="module")
+def basics():
+    return load_generated("data/symmetry_basics.json.gz")
+
+
+@pytest.fixture(scope="module")
+def collections(basics):
+    return build_collections(basics)
+
+
+def _json(value):
+    return json.loads(json.dumps(value))
+
+
+def test_one_record_per_label_and_the_indices(basics, collections):
+    records = collections["spacegroups_per_hm_entry"]
+    hall_records = basics["data"]["spacegroups"]
+    labels = {label for record in hall_records for label in [record["hm_entry"], *record.get("hm_entry_aliases", [])]}
+    assert len(records) == 530
+    assert {record["hm_entry"] for record in records} == labels
+    by_hm_entry = collections["index_hm_entry_to_spacegroups_per_hm_entry"]
+    by_nc = collections["index_setting_it_nc_to_spacegroups_per_hm_entry"]
+    assert sorted(by_hm_entry.values()) == sorted(by_nc.values()) == list(range(530))
+    assert all(records[position]["hm_entry"] == key for key, position in by_hm_entry.items())
+    assert all(records[position]["setting_it_nc"] == key for key, position in by_nc.items())
+    # A Hall entry points to the record of its primary label, the label of the Hall record.
+    by_hall = collections["index_hall_entry_to_spacegroups_per_hm_entry"]
+    assert {records[by_hall[record["hall_entry"]]]["hm_entry"] for record in hall_records} == {
+        record["hm_entry"] for record in hall_records
+    }
+    for name in ("index_it_number_to_std_spacegroups", "index_it_number_to_spglib_default_spacegroups"):
+        moved = collections[f"{name}_per_hm_entry"]
+        assert {key: records[position]["hall_entry"] for key, position in moved.items()} == {
+            key: hall_records[position]["hall_entry"] for key, position in basics["indicies"][name].items()
+        }
+    assert collections["pointgroups"] == basics["data"]["pointgroups"]
+
+
+def test_primary_records_are_the_hall_records_without_the_label_alias_lists(basics, collections):
+    records = collections["spacegroups_per_hm_entry"]
+    by_hall = collections["index_hall_entry_to_spacegroups_per_hm_entry"]
+    for hall_record in basics["data"]["spacegroups"]:
+        expected = {k: v for k, v in hall_record.items() if k not in ("hm_entry_aliases", "setting_it_nc_aliases")}
+        assert records[by_hall[hall_record["hall_entry"]]] == expected
+
+
+def test_alias_records_have_the_setting_fields_and_wyckoff_data_of_their_label(basics, collections):
+    records = collections["spacegroups_per_hm_entry"]
+    by_hall = collections["index_hall_entry_to_spacegroups_per_hm_entry"]
+    aliases = [record for record in records if records[by_hall[record["hall_entry"]]] is not record]
+    assert sorted(record["setting_it_nc"] for record in aliases) == ["68:1-cba", "68:1a-cb", "68:1ba-c"]
+    for record in aliases:
+        primary = records[by_hall[record["hall_entry"]]]
+        differing = {key for key in primary if primary[key] != record[key]}
+        assert differing <= LABEL_FIELDS
+        assert {"setting_it_nc", "hm_entry", "wyckoff", "setting_alias_wyckoff_letters"} <= differing
+        assert set(record) == set(primary)
+        code = record["setting_it_nc"].split(":", 1)[1]
+        hall = record["hall_entry"]
+        sgi = sgtbx.space_group_info(symbol=f"Hall: {hall.replace('_', ' ')}")
+        # The relabelled Wyckoff data are those generate_basics_hall computes for the label.
+        assert primary["wyckoff"] == _json(_wyckoff_map_to_list(wyckoff_for_hall(hall, sgi)))
+        assert record["wyckoff"] == _json(_wyckoff_map_to_list(wyckoff_for_hall(hall, sgi, code)))
+        assert record["wyckoff_sets"] == wyckoff_sets_for_sg(sgi, letter_map=wyckoff_letter_map(hall, code))
+        assert record["it_coordinate_system_code"] == code
+        assert record["setting_plaintext"] == f"origin choice 1, {code[1:]}"
+        assert record["hm_entry"] in primary_aliases(basics, hall)
+        (back,) = record["setting_alias_wyckoff_letters"]
+        assert (back["setting_it_nc"], back["hm_entry"]) == (primary["setting_it_nc"], primary["hm_entry"])
+        forward = {
+            pair["letter"]: pair["alias_letter"] for pair in primary["setting_alias_wyckoff_letters"][0]["letters"]
+        }
+        assert {pair["alias_letter"]: pair["letter"] for pair in back["letters"]} == forward
+
+
+def primary_aliases(basics, hall):
+    (record,) = [record for record in basics["data"]["spacegroups"] if record["hall_entry"] == hall]
+    return record.get("hm_entry_aliases", [])
