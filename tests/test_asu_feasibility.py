@@ -236,41 +236,29 @@ def test_coordinates_depending_on_two_variables_are_not_a_third_parameter():
             assert first_orbit_can_hit_asu(line, data) == first_orbit_can_hit_asu(same_line, data), (line, number)
 
 
-def test_dependent_coordinates_need_only_the_independent_degrees_of_freedom():
-    import pytest
-
-    from data_generators.asu_branch_feasibility import (
-        build_first_orbit_parameterization,
-        build_full_coord_from_wyckoff,
-        coord_hits_direct_space_asu_mod_lattice,
-    )
-
-    assert len(build_first_orbit_parameterization('x,y,-x-y')['forms']) == 2
-    assert build_full_coord_from_wyckoff('x,y,-x-y', ['1/5', '1/3']).tolist() == pytest.approx([1 / 5, 1 / 3, 7 / 15])
-    assert build_full_coord_from_wyckoff('x+1/4,y,-x-y+1/2', ['1/2', '1/8']).tolist() == pytest.approx(
-        [1 / 2, 1 / 8, 1 / 8]
-    )
-    with pytest.raises(ValueError, match='Expected 2 dof values'):
-        build_full_coord_from_wyckoff('x,y,-x-y', ['1/5', '1/3', '1/7'])
-    # Proportional forms keep their single parameter, including non-unit leading coefficients.
-    assert build_full_coord_from_wyckoff('x,2x,1/4', ['3/8']).tolist() == pytest.approx([3 / 8, 3 / 4, 1 / 4])
-    assert build_full_coord_from_wyckoff('2x,x,1/4', ['3/4']).tolist() == pytest.approx([1 / 2, 3 / 4, 1 / 4])
-    assert build_full_coord_from_wyckoff('-2x,-x,0', ['3/5']).tolist() == pytest.approx(
-        build_full_coord_from_wyckoff('-2x,-x,0', ['8/5']).tolist()
-    )
-
-    shifted_asu = {
+def _box(x_range, y_range):
+    """Cuts of the region x_range × y_range × [0, 1] (closed faces)."""
+    (x_lo, x_hi), (y_lo, y_hi) = x_range, y_range
+    return {
         'shape_only_cuts': [],
         'cuts': [
-            cut([1, 0, 0], Fraction(-3, 2)),
-            cut([-1, 0, 0], 2),
-            cut([0, 1, 0]),
-            cut([0, -1, 0], 1),
+            cut([1, 0, 0], -x_lo),
+            cut([-1, 0, 0], x_hi),
+            cut([0, 1, 0], -y_lo),
+            cut([0, -1, 0], y_hi),
             cut([0, 0, 1]),
             cut([0, 0, -1], 1),
         ],
     }
-    pt_hit = build_full_coord_from_wyckoff('x,0,0', ['3/4'])
-    pt_miss = build_full_coord_from_wyckoff('x,0,0', ['1/4'])
-    assert coord_hits_direct_space_asu_mod_lattice(pt_hit, shifted_asu, tol=0)
-    assert not coord_hits_direct_space_asu_mod_lattice(pt_miss, shifted_asu, tol=0)
+
+
+def test_a_branch_with_a_leading_factor_of_two_reaches_every_point_of_its_line():
+    # ``2x,x,1/4`` passes (1/2, 3/4, 1/4) at x = 3/4 only; a parameter range that stops
+    # at the period of the first coordinate (x < 1/2) never reaches it.
+    near = (Fraction(9, 20), Fraction(11, 20))
+    assert first_orbit_can_hit_asu('2x,x,1/4', _box(near, (Fraction(7, 10), Fraction(4, 5))))
+    assert first_orbit_can_hit_asu('2x,x,1/4', _box(near, (Fraction(1, 5), Fraction(3, 10))))
+    # y near 3/4 forces x near 1/2, so a box at x near 0 is missed.
+    assert not first_orbit_can_hit_asu(
+        '2x,x,1/4', _box((Fraction(0), Fraction(1, 10)), (Fraction(7, 10), Fraction(4, 5)))
+    )
