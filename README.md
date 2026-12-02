@@ -898,10 +898,14 @@ Record fields: `it_number` and `continuous_normalizer` with `dimension`
 Per-setting transformation data, one record per Hermann-Mauguin entry label.
 
 - Collection `transformations_per_hm_entry`: 530 records. The three space
-  group 68 alias labels have their own conventional `hall_to_it_std_transform`.
-  Their other sections use the shared Hall setting and its primary Wyckoff letters.
-  Use `setting_alias_wyckoff_letters` in `symmetry_basics` to express those letters
-  under the alias label.
+  group 68 alias labels have their own conventional `hall_to_it_std_transform`,
+  and the Wyckoff letters of the row's own setting are those of its label (from
+  `setting_alias_wyckoff_letters` in `symmetry_basics`): the parent letters of the
+  `baernighausen` transforms and the parent and child letters of the
+  `isomorphic_subgroups`. The child letters of a `baernighausen` transform belong
+  to the target, which is named by its Hall entry, and are those of that entry's
+  `symmetry_basics` record (its primary label). The other sections are the same
+  in both rows of a Hall setting.
 - Index `index_hm_entry_to_transformations_per_hm_entry`.
 
 Record fields:
